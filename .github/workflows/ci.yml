@@ -1,0 +1,118 @@
+# Every check on every push to main and every pull request (the user's call, 2026-11-14: they don't run locally).
+#   checks: the API types being up to date with the code, the web app's lint (with the motion check), typecheck,
+#           build and vitest.
+#   e2e:    scripts/e2e.sh, the headless walkthrough with its fakes; screenshots and logs are kept as an artifact.
+# The .NET tests aren't run (the user's call, 2026-12-02): the old ones, in the private tests repo, are kept only for
+# reference; new ones come in this repo.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  MSBUILDDISABLENODEREUSE: "1"
+  NODE_VERSION: "26.13.0"
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.1xx"
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci --prefix web
+
+      # The API alone: the solution also lists the private tests, which this checkout doesn't have.
+      - name: Build
+        run: dotnet build src/StroopwafelCast.Api
+
+      - name: API types are up to date
+        run: |
+          npm --prefix web run gen:api
+          git diff --exit-code -- web/openapi.json web/src/api/schema.d.ts || {
+            echo "::error::web/openapi.json or schema.d.ts is stale: run dotnet build and npm --prefix web run gen:api, and commit both."
+            exit 1
+          }
+
+      - name: Lint
+        run: npm --prefix web run lint
+
+      # tsc -b and vite build: the typecheck, and the open-source licenses list the build writes, which fails on a
+      # bundled package without a license text (docs/third-party-licenses.md).
+      - name: Typecheck and build the web app
+        run: npm --prefix web run build
+
+      - name: Web tests
+        run: npm --prefix web test
+
+  e2e:
+    name: Walkthrough
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.1xx"
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: ffmpeg (cached)
+        uses: actions/cache@v4
+        with:
+          path: .tools/ffmpeg
+          key: jellyfin-ffmpeg-${{ hashFiles('scripts/get-ffmpeg.sh') }}
+
+      - run: bash scripts/get-ffmpeg.sh
+      - run: npm ci --prefix web
+
+      - name: DVD authoring tools (the test DVD, scripts/make-test-dvd.sh)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq dvdauthor genisoimage
+
+      - name: Chromium
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+
+      - name: Walkthrough
+        env:
+          E2E_WORK: ${{ runner.temp }}/e2e
+        run: scripts/e2e.sh "$RUNNER_TEMP/e2e/shots"
+
+      - name: Keep the screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: walkthrough
+          path: |
+            ${{ runner.temp }}/e2e/shots
+            ${{ runner.temp }}/e2e/*.log
+          retention-days: 7
+          if-no-files-found: ignore

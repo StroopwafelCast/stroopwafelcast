@@ -1,0 +1,12 @@
+**/bin/
+**/obj/
+**/node_modules/
+web/dist/
+data/
+.tools/
+.git/
+tests/
+docs/
+*.db
+*.db-shm
+*.db-wal

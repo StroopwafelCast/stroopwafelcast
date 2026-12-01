@@ -1,0 +1,90 @@
+# StroopwafelCast
+
+A self-hosted media server (Jellyfin-like): ASP.NET Core 10 + EF Core (SQLite) backend and a React + shadcn/ui frontend. The plan and milestones are in `docs/plan.md`.
+
+**Name:** the app is **StroopwafelCast** everywhere (2026-11-28): UI text, projects, namespaces, the `StroopwafelCast:` config section, `STROOPWAFELCAST_*` variables, `stroopwafelcast.*` storage keys, `X-StroopwafelCast-*` headers. Lowercase `stroopwafelcast` for the image, repo, files and keys. Logo: a stroopwafel with a play button and broadcast arcs, and the wordmark (`web/src/assets/stroopwafelcast.png`, `mark.png`, favicon and app icons), all drawn by `scripts/render-logo.mjs`: change the script, not the PNGs.
+
+**Upgrade from before the rename:** until 0.8.1 it was NetNietFlix (Marquee in code). The old names live only in `Core/Configuration/LegacyNames.cs`, `Api/Legacy/`, `web/src/lib/legacy-storage.ts` and their tests, plus the upgrade notes in `docs/install.md` (the old images, `ljfloor/netnietflix` and `ljfloor/stroopwafelcast`, get no updates since 0.9.3). 0.9.x carries an old install over (database, backups, logs, saved passwords, sign-ins, radio links, settings, browser storage, `.marqueeignore`). **1.0.0, the first public release, removes all of it**; everyone running the app must have started 0.9 first.
+
+## Rules that apply everywhere
+
+- Node isn't on PATH in non-interactive shells: `export PATH=$HOME/.nvm/versions/node/v26.13.0/bin:$PATH` (the nvm default is an alpha). `npm run dev` at the repo root starts the API (http://localhost:5180) and Vite (http://localhost:5173, open this one). Dev data is in `./data`.
+- **Tests run on GitHub Actions, not here** (the user's call). Locally: build, typecheck and lint, and at most the tests of what changed (`dotnet test --filter …`); never the full suites or `scripts/e2e.sh` unless the user asks. After a push, follow the run with `gh run watch` and fix what fails. Push only when the user asks.
+- `tests/` is a submodule of the private `StroopwafelCast/stroopwafelcast-tests` (the corpora hold real file names), **kept only for reference** (the user's call, 2026-12-02): CI doesn't run it, and new, generic tests are to come in this repo. `xbox/` is the Xbox app's own repo (`StroopwafelCast/stroopwafelcast-xbox`), cloned here and ignored: commit its changes there.
+- Write dotnet output to a file rather than piping it into `tail` or `grep` (leftover MSBuild nodes hold the pipe open), or set `MSBUILDDISABLENODEREUSE=1`.
+- Never open browsers or windows on the user's display. UI checks run headless (Playwright).
+- Tests and the e2e never touch the real TV stick, the RTL-SDR or the real TMDB key: `StroopwafelCastFactory` turns them off.
+- **Media folders are read-only.** Never write anything next to media; generated data goes in the data directory.
+- **Scan fast, prepare later:** a scan only does what people need to see and browse; anything made ahead of time runs in the background after it, gives way to people watching, and nothing waits for it.
+- **API:** after `dotnet build`, run `npm --prefix web run gen:api` and commit `web/openapi.json` and `schema.d.ts`. State-changing requests send `X-StroopwafelCast-Request: 1`. Every `DateTime` is UTC; no `DateTimeOffset`.
+- **UI:** compact (Mira: 28px controls, 12px text) and snappy (nothing longer than 150 ms, `transition-colors` only; `npm --prefix web run lint` checks). Anything new on a watching or listening page must work by D-pad in TV mode.
+- The user's phone is an iPhone (every browser there is WebKit): keep phone layouts and playback working there. When playback fails, ask for a screenshot of the failure screen rather than guessing.
+- Keep the docs current: a change in behaviour goes into the file for its subject, and a new subject gets a file and a row below. `README.md` is the public front page: a new feature people would look for goes in its list.
+
+## Documentation index
+
+The rest of this guidance lives in `docs/`, one file per subject. Read the "Start here" files before changing anything, then the files for what you're changing. The files link to each other; a name in the prose such as "Chapters in Playback" is a bullet in that file.
+
+### Start here
+
+| File | What is in it |
+|---|---|
+| [layout.md](docs/layout.md) | The projects and folders: the API host, Core's domain services by folder, the tests, the web app. |
+| [development.md](docs/development.md) | Running the dev servers (`dev:lan`, `dotnet watch` quirks, polling, the orphaned-app guard), ffmpeg and welle-cli tools, the CI policy and keeping CI quick, every test command, the e2e walkthrough and its fakes, hardware tests. |
+| [api-conventions.md](docs/api-conventions.md) | Generated API types, build-time side effects, JSON, status codes and validation, CSRF, UTC times, read-only media folders. |
+| [ui-rules.md](docs/ui-rules.md) | Density, motion, shadcn components, ScrollRow, the home-screen app, safe areas, text fields on touch screens, icons, data fetching. |
+| [plan.md](docs/plan.md) | The plan: context, the stack and its versions, the data model, and every milestone (M0–M20) with the user's choices. |
+| [install.md](docs/install.md) | The install guide people get (not for Claude): Docker, coming from NetNietFlix, updating, video conversion, TrueNAS, TV and radio hardware, recording TV, music apps, an Xbox. |
+
+### Libraries
+
+| File | What is in it |
+|---|---|
+| [scanning.md](docs/scanning.md) | Read-only scanning, the naming fallbacks for films, episodes, seasons and extras, Needs attention, scan fast prepare later, when scans run and folder watching. |
+| [metadata.md](docs/metadata.md) | TMDB: the built-in key, per-library fetching, the scan phase, lookup order and matching, state rules, seasons and episode groups, images and the artwork prefetch. |
+| [collections.md](docs/collections.md) | TMDB's and admins' collections: membership, editing, images, when one shows. |
+| [browsing.md](docs/browsing.md) | User data, item lists, search, library order, the sidebar, filters, genres, person bios, the item context menu, item pages, the phone drawer, web query options. |
+| [users.md](docs/users.md) | User management, display names, pictures, sessions that follow the database. |
+| [watch-history-import.md](docs/watch-history-import.md) | Importing watch history from Jellyfin, Emby and Plex: the page, sign-ins, matching, pictures, merging, Plex's servers and people, live tests. |
+
+### Playback
+
+| File | What is in it |
+|---|---|
+| [playback.md](docs/playback.md) | Methods (direct, remux, audio, transcode), converted streams fed through MSE in parts, the iPhone, the failure screen, file-relative time, progress, what's next, carried-over user data, chapters, speed, the player route, clicks and taps. |
+| [subtitles.md](docs/subtitles.md) | Subtitles drawn by the player: embedded text tracks, sidecars, picture subtitles burned in. |
+| [transcoding.md](docs/transcoding.md) | NVENC and CPU paths, exact starts, sizes, burn-in, limits, measured speeds. |
+| [auto-quality.md](docs/auto-quality.md) | Auto following the connection: speed measurement, stepping down and up, speeds per network, the speed test, dropped frames, switches spliced onto the buffer. |
+| [seek-previews.md](docs/seek-previews.md) | Trickplay thumbnails: made in the background, DVD titles, the video being played first, the per-library switch. |
+| [skip-intro.md](docs/skip-intro.md) | Intros and credits from shared sound, dark credits, scene cuts, chapters first, the background pass, the per-library switch. |
+| [dvd-discs.md](docs/dvd-discs.md) | DVD copies with their menus: reading discs, scanning, playing titles, angles, subtitles, prepared menus, the virtual machine in the browser, the intro, the disc's own Resume. |
+
+### Live TV and radio
+
+| File | What is in it |
+|---|---|
+| [live-tv.md](docs/live-tv.md) | Playlists and guides, parsing, mapping, channel identity and numbers, logos and programme pictures, playing, the shared proxy and its URLs, ad breaks, groups, slates, order and favourites, the guide page. |
+| [live-tv-conversion.md](docs/live-tv-conversion.md) | Playlist channels converted to our own HLS (which, copy or transcode, inputs), connection limits, Xtream Codes accounts. |
+| [tv-tuners.md](docs/tv-tuners.md) | The DVB stick: the Linux DVB API, driver quirks, scanning, the guide from the air, watching, viewers, the live player's window, the simulator. |
+| [tv-recording.md](docs/tv-recording.md) | Recording programmes and series: converted and as broadcast, relayed channels, who wins a tuner, recordings as items, rows as history, series rules, conflicts. |
+| [radio.md](docs/radio.md) | Radio playlists and the RTL-SDR: one station on FM and DAB+, playing, the stick and rtl_tcp, the FM demodulator and RDS, DAB+ through welle-cli, logos, frequency correction, scans, the player bar, the simulator. |
+
+### Music
+
+| File | What is in it |
+|---|---|
+| [music.md](docs/music.md) | Music libraries: items, tags, the naming rules (after Platenkast), scans, covers, the API, the player and queue, playlists, the UI, tests. |
+| [music-online-info.md](docs/music-online-info.md) | Artists' pictures, bios and album covers from MusicBrainz, Wikidata, Wikipedia, Deezer and the Cover Art Archive: matching, what's stored, when, merged name variants. |
+| [subsonic.md](docs/subsonic.md) | The OpenSubsonic API for music apps: app passwords (the user menu's Music apps…), turning it off (Administration → Music), responses, ids, methods, streams and conversions, radio as endless AAC. |
+
+### Across the app
+
+| File | What is in it |
+|---|---|
+| [tv-layout.md](docs/tv-layout.md) | The 10-foot layout: telling an Xbox, controller input, spatial navigation, toolbars, sounds, layout scale, button glyphs, the players, the controller test page. |
+| [sign-in-with-a-code.md](docs/sign-in-with-a-code.md) | Signing a TV in with a code a signed-in phone approves: the codes, their limits, the API, the sign-in page and `/link`, phishing. |
+| [third-party-licenses.md](docs/third-party-licenses.md) | About → Open-source licenses: the web app's list from the build (Vite plugin), the server's from its deps.json and the notices the build copies, the programs in the image, the fallback texts and the fail-on-missing rule, the page and its TV scrolling. |
+| [discovery.md](docs/discovery.md) | Finding the server on the network: why Docker's bridge needs a scan, the server's id, the UDP answer, the Xbox app's broadcast and scan. |
+| [xbox-app.md](docs/xbox-app.md) | The Xbox app: its own repo (cloned into `xbox/`, where its README has the app itself), what the web app does inside it, its pictures. |
+| [administration.md](docs/administration.md) | Administration → System: the folder picker, logs, status and storage, activity, tasks; and watching work live (`MediaWorkGate`, live scans, the task spinner). |
+| [docker.md](docs/docker.md) | The image, the Dockerfile and entrypoint, health, proxies and backups, hardware in containers, the e2e against the image, what was verified. |

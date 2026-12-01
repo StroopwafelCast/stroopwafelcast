@@ -1,0 +1,27 @@
+# .NET
+bin/
+obj/
+*.user
+.vs/
+.idea/
+TestResults/
+
+# Node
+node_modules/
+web/dist/
+*.tsbuildinfo
+
+# Local runtime state
+/data/
+/.tools/
+*.db
+*.db-shm
+*.db-wal
+
+# Misc
+.DS_Store
+playwright-report/
+test-results/
+
+# The Xbox app's own repo (StroopwafelCast/stroopwafelcast-xbox), cloned here to work on it next to the server
+/xbox/

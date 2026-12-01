@@ -1,0 +1,130 @@
+using System.Globalization;
+using StroopwafelCast.Core.Playback;
+using StroopwafelCast.Core.Probing;
+
+namespace StroopwafelCast.Core.LiveTv.Tuners;
+
+/// <summary>
+/// What ffmpeg reads: its input options ending with <c>-i …</c>, the <c>-map</c> of the picture and the sound, and
+/// whether the picture is copied as it is.
+/// </summary>
+public sealed record LiveTranscodeInput(IReadOnlyList<string> InputArgs, string VideoMap, string AudioMap, bool Copy);
+
+/// <summary>
+/// ffmpeg arguments for one live channel: a transport stream on stdin (a tuner's service, an HTTP MPEG-TS stream) or
+/// an input ffmpeg opens itself (HLS) → H.264 + AAC as HLS (MPEG-TS segments) in a folder, a sliding window of
+/// <paramref name="windowSegments"/>. H.264 every browser plays (8-bit 4:2:0, progressive, up to 1080p) is copied
+/// (<see cref="CanCopy"/>); anything else is transcoded with M6's helpers: NVDEC where Turing decodes the codec, CUDA
+/// filters, NVENC; deinterlaced at field rate only when the probe says interlaced (on progressive video that would
+/// double the frame rate and halve the bitrate cap); keyframes by time. The CPU path stops at 720p and never doubles
+/// the frame rate (libx264 manages one 1080p50 stream at 1.7× on this machine, not two). The sound is always AAC:
+/// AC-3, E-AC-3, MP2 and LATM are never trusted in a browser.
+/// </summary>
+public static class LiveTranscode
+{
+    public const int SegmentSeconds = 2;
+    public const int CpuMaxWidth = 1280, CpuMaxHeight = 720;
+
+    /// <summary>A transport stream on stdin. Default probing waits 5 s (7 with a listed PID that never gets packets); the stream is known from our probe.</summary>
+    public static readonly IReadOnlyList<string> PipedInput =
+        ["-analyzeduration", "500000", "-probesize", "1000000", "-fpsprobesize", "0", "-f", "mpegts", "-i", "pipe:0"];
+
+    public static bool IsInterlaced(ProbeStream video) => video.FieldOrder is "tt" or "bb" or "tb" or "bt";
+
+    /// <summary>
+    /// H.264 every browser decodes as it is: 8-bit 4:2:0, progressive (TS often says "unknown": taken as progressive,
+    /// as for transcodes), not HDR or turned, up to 1080p and 60 fps.
+    /// </summary>
+    public static bool CanCopy(ProbeStream video) =>
+        video.Codec == "h264"
+        && video.PixelFormat is null or "yuv420p" or "yuvj420p"
+        && (video.BitDepth ?? 8) == 8
+        && !IsInterlaced(video)
+        && !TranscodePlan.IsHdr(video)
+        && video.Rotation is null or 0
+        && video.Width is > 0 and <= 1920 && video.Height is > 0 and <= 1080
+        && (video.FrameRate ?? 0) <= 61;
+
+    public static List<string> Arguments(LiveTranscodeInput input, ProbeStream video, ProbeStream audio, TranscodeEncoder encoder, int maxrateKbps,
+        string folder, string prefix, int windowSegments, bool append, out TranscodeOutput output)
+    {
+        var args = new List<string> { "-nostdin", "-hide_banner", "-v", "error" };
+        if (input.Copy)
+        {
+            args.AddRange(["-fflags", "+genpts+discardcorrupt"]);
+            args.AddRange(input.InputArgs);
+            args.AddRange(["-map", input.VideoMap, "-map", input.AudioMap, "-c:v", "copy"]);
+            var (w, h) = TranscodePlan.DisplaySize(video);
+            output = new TranscodeOutput(w, h, 0, false, encoder, $"{TranscodePlan.Name(video)} {video.Width}×{video.Height} copied");
+        }
+        else
+        {
+            var gpu = encoder == TranscodeEncoder.Nvenc;
+            var gpuDecode = gpu && TranscodePlan.NvdecDecodes(video);
+            var hdr = TranscodePlan.IsHdr(video);
+            var interlaced = IsInterlaced(video);
+            var (displayWidth, displayHeight) = TranscodePlan.DisplaySize(video);
+            var (width, height) = gpu
+                ? TranscodePlan.Fit(displayWidth, displayHeight, 1920, 1080)
+                : TranscodePlan.Fit(displayWidth, displayHeight, CpuMaxWidth, CpuMaxHeight);
+            var maxrate = Math.Min(maxrateKbps, TranscodePlan.MaxrateKbps(width, height, null));
+
+            if (gpu) args.AddRange(["-init_hw_device", "cuda=cu:0", "-filter_hw_device", "cu"]);
+            if (gpuDecode) args.AddRange(["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"]);
+            args.AddRange(["-fflags", "+genpts+discardcorrupt"]);
+            args.AddRange(input.InputArgs);
+
+            var chain = new List<string>();
+            if (gpu)
+            {
+                chain.Add("format=nv12|p010le|cuda");
+                chain.Add("hwupload");
+                if (interlaced) chain.Add("bwdif_cuda=1:-1:1"); // 1080i50 → 50p
+                if (hdr)
+                {
+                    chain.Add($"scale_cuda=w={width}:h={height}:format=p010le:reset_sar=1");
+                    chain.Add("tonemap_cuda=format=nv12:tonemap=bt2390:p=bt709:t=bt709:m=bt709");
+                }
+                else chain.Add($"scale_cuda=w={width}:h={height}:format=nv12:reset_sar=1");
+                chain.Add("setsar=1");
+            }
+            else
+            {
+                if (interlaced) chain.Add("bwdif=0:-1:1");
+                chain.Add($"scale={width}:{height}:flags=bicubic");
+                chain.Add("setsar=1");
+                chain.Add(hdr ? "tonemapx=tonemap=bt2390:p=bt709:t=bt709:m=bt709:format=yuv420p" : "format=yuv420p");
+            }
+            args.AddRange(["-map", input.VideoMap, "-map", input.AudioMap, "-vf", string.Join(',', chain)]);
+
+            var rate = $"{maxrate}k";
+            var buffer = $"{maxrate * 2}k";
+            var keyframes = $"expr:gte(t,n_forced*{SegmentSeconds})";
+            args.AddRange(gpu
+                ? ["-c:v", "h264_nvenc", "-preset", "p4", "-tune", "hq", "-rc", "vbr", "-cq", "23", "-b:v", "0", "-maxrate", rate, "-bufsize", buffer,
+                    "-bf", "0", "-spatial-aq", "1", "-profile:v", "high", "-g", "600", "-forced-idr", "1", "-force_key_frames", keyframes]
+                : ["-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-maxrate", rate, "-bufsize", buffer,
+                    "-bf", "0", "-profile:v", "high", "-g", "600", "-force_key_frames", keyframes]);
+            output = new TranscodeOutput(width, height, maxrate, gpuDecode, encoder,
+                $"{TranscodePlan.Name(video)} {video.Width}×{video.Height}{(interlaced ? "i" : "")} → H.264 {width}×{height}");
+        }
+        args.AddRange(audio.Channels == 1 ? ["-c:a", "aac", "-b:a", "128k", "-ac", "1"] : ["-c:a", "aac", "-b:a", "192k", "-ac", "2"]);
+        args.AddRange(["-ar", "48000", "-sn", "-dn", "-map_metadata", "-1", "-max_muxing_queue_size", "4096"]);
+
+        var flags = "delete_segments+independent_segments+program_date_time+temp_file";
+        // A restart continues the same playlist: ffmpeg reads it, keeps the media sequence and marks a discontinuity.
+        if (append) flags += "+append_list";
+        args.AddRange(["-f", "hls", "-hls_time", SegmentSeconds.ToString(CultureInfo.InvariantCulture),
+            "-hls_list_size", windowSegments.ToString(CultureInfo.InvariantCulture), "-hls_delete_threshold", "8",
+            "-hls_flags", flags, "-hls_segment_type", "mpegts",
+            "-hls_segment_filename", Path.Combine(folder, prefix + "-%d.ts"),
+            "-progress", "pipe:2", "-stats_period", "5",
+            Path.Combine(folder, PlaylistName)]);
+        return args;
+    }
+
+    public const string PlaylistName = "index.m3u8";
+
+    /// <summary>The <c>-map</c> of a transport stream's PID.</summary>
+    public static string Pid(int pid) => "0:i:" + pid.ToString(CultureInfo.InvariantCulture);
+}

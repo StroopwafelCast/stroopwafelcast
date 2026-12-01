@@ -1,0 +1,136 @@
+import { useState } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useNavigate } from "@tanstack/react-router"
+import { fetchClient } from "@/api/client"
+import { navigationQuery } from "@/api/queries"
+import { clearUserData, setSession } from "@/api/session"
+import { Icon } from "@/components/icon"
+import { ChangePasswordDialog } from "@/components/layout/change-password-dialog"
+import { MusicAppsDialog } from "@/components/layout/music-apps"
+import { ProfileDialog } from "@/components/layout/profile-dialog"
+import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { UserAvatar } from "@/components/user-avatar"
+import {
+  InfoIcon,
+  LogoutIcon,
+  MusicAppsIcon,
+  PasswordIcon,
+  ServerIcon,
+  SettingsIcon,
+  SignInCodeIcon,
+  TvLayoutIcon,
+  UserIcon,
+} from "@/lib/icons"
+import { changeServer, inXboxApp, setTvOn, useTv } from "@/lib/tv/tv-mode"
+import { useMe } from "@/lib/use-me"
+
+/**
+ * The signed-in person's menu (the top bar, and the TV layout's tabs): profile, password, music apps (while an admin
+ * allows them), signing a TV in with its code (not on the TV itself), TV layout, the server (in the Xbox app), sign out.
+ */
+export function UserMenu() {
+  const me = useMe()
+  const tv = useTv()
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const [changingPassword, setChangingPassword] = useState(false)
+  const [editingProfile, setEditingProfile] = useState(false)
+  const [musicApps, setMusicApps] = useState(false)
+  const offersMusicApps = !!useQuery(navigationQuery()).data?.musicApps
+
+  const logout = async () => {
+    await fetchClient.POST("/api/auth/logout")
+    setSession(queryClient, null)
+    await navigate({ to: "/login", search: {} })
+    clearUserData(queryClient)
+  }
+
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={<Button variant="ghost" size="sm" className="gap-1.5" />}
+        >
+          {me.imageHash ? <UserAvatar user={me} /> : <Icon icon={UserIcon} />}
+          <span className="max-w-32 truncate">{me.displayName}</span>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-44 tv:w-auto">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>
+              {me.displayName}
+              <span className="block text-[0.625rem] font-normal text-muted-foreground">
+                {me.displayName !== me.username && `${me.username} · `}
+                {me.isAdmin ? "Administrator" : "User"}
+              </span>
+            </DropdownMenuLabel>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          {/* The TV layout has no sidebar: Administration is here (with the Xbox cursor, or a computer). */}
+          {tv && me.isAdmin && (
+            <DropdownMenuItem onClick={() => void navigate({ to: "/admin" })}>
+              <Icon icon={SettingsIcon} />
+              Administration
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem onClick={() => void navigate({ to: "/about" })}>
+            <Icon icon={InfoIcon} />
+            About
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setEditingProfile(true)}>
+            <Icon icon={UserIcon} />
+            Profile…
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setChangingPassword(true)}>
+            <Icon icon={PasswordIcon} />
+            Change password…
+          </DropdownMenuItem>
+          {offersMusicApps && (
+            <DropdownMenuItem onClick={() => setMusicApps(true)}>
+              <Icon icon={MusicAppsIcon} />
+              Music apps…
+            </DropdownMenuItem>
+          )}
+          {!tv && (
+            <DropdownMenuItem onClick={() => void navigate({ to: "/link" })}>
+              <Icon icon={SignInCodeIcon} />
+              Sign in a TV…
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuCheckboxItem
+            checked={tv}
+            onCheckedChange={(on) => setTvOn(on)}
+          >
+            <Icon icon={TvLayoutIcon} />
+            TV layout
+          </DropdownMenuCheckboxItem>
+          {inXboxApp() && (
+            <DropdownMenuItem onClick={changeServer}>
+              <Icon icon={ServerIcon} />
+              Change server…
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem onClick={logout}>
+            <Icon icon={LogoutIcon} />
+            Sign out
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <ProfileDialog open={editingProfile} onOpenChange={setEditingProfile} />
+      <ChangePasswordDialog
+        open={changingPassword}
+        onOpenChange={setChangingPassword}
+      />
+      <MusicAppsDialog open={musicApps} onOpenChange={setMusicApps} />
+    </>
+  )
+}

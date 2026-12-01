@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="-50 -50 100 100"><g transform="scale(1)">
+  <defs><clipPath id="c"><circle r="40"/></clipPath></defs>
+  <g transform="translate(-6 6)">
+    <circle r="40" fill="#d98c2b"/>
+    <g clip-path="url(#c)" stroke="#a85d12" stroke-width="3.2" fill="none"><path d="M-156 -60 l120 120 M-156 60 l120 -120"/><path d="M-144 -60 l120 120 M-144 60 l120 -120"/><path d="M-132 -60 l120 120 M-132 60 l120 -120"/><path d="M-120 -60 l120 120 M-120 60 l120 -120"/><path d="M-108 -60 l120 120 M-108 60 l120 -120"/><path d="M-96 -60 l120 120 M-96 60 l120 -120"/><path d="M-84 -60 l120 120 M-84 60 l120 -120"/><path d="M-72 -60 l120 120 M-72 60 l120 -120"/><path d="M-60 -60 l120 120 M-60 60 l120 -120"/><path d="M-48 -60 l120 120 M-48 60 l120 -120"/><path d="M-36 -60 l120 120 M-36 60 l120 -120"/><path d="M-24 -60 l120 120 M-24 60 l120 -120"/><path d="M-12 -60 l120 120 M-12 60 l120 -120"/><path d="M0 -60 l120 120 M0 60 l120 -120"/><path d="M12 -60 l120 120 M12 60 l120 -120"/><path d="M24 -60 l120 120 M24 60 l120 -120"/><path d="M36 -60 l120 120 M36 60 l120 -120"/></g>
+    <circle r="38" fill="none" stroke="#f0b45a" stroke-width="4"/>
+    <circle r="19" fill="#4a2508"/>
+    <path d="M-6 -10 L12 0 L-6 10 Z" fill="#ffe3b0" stroke="#ffe3b0" stroke-width="3" stroke-linejoin="round"/>
+  </g>
+  <g transform="translate(-6 6)" fill="none" stroke="#d98c2b" stroke-width="4.5" stroke-linecap="round">
+    <path d="M16 -43.9 A46.7 46.7 0 0 1 43.9 -16"/>
+    <path d="M19 -52.3 A55.6 55.6 0 0 1 52.3 -19"/>
+  </g></g></svg>

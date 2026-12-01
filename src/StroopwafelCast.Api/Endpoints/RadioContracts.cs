@@ -1,0 +1,79 @@
+using StroopwafelCast.Core.Entities;
+
+namespace StroopwafelCast.Api.Endpoints;
+
+public enum StationSource
+{
+    Internet,
+    Tuner,
+}
+
+/// <summary>A station for the Radio page and the player bar.</summary>
+public sealed record RadioStationSummary(
+    Guid Id,
+    string Name,
+    string? Group,
+    ImageRef? Logo,
+    StationSource Source,
+    string? Where, // "FM 98.9 · DAB+ 11C" (tuner stations only)
+    IReadOnlyList<RadioBand> Bands,
+    bool Weak, // its DAB+ came in weakly at the last scan (it plays FM when it can)
+    bool Live, // streaming in StroopwafelCast now (someone listens)
+    string? NowPlaying,
+    bool Favorite); // starred by the user asking
+
+public sealed record RadioPlayInfo(RadioStationSummary Station, string Url);
+
+public sealed record NowPlayingItem(DateTime At, string Text);
+
+/// <summary>What the station said it plays (dated, oldest first) and its last slide's hash (DAB+ slideshow).</summary>
+public sealed record RadioNowResponse(IReadOnlyList<NowPlayingItem> Entries, string? Slide);
+
+public sealed record RadioReceptionResponse(RadioBand Band, string Label, long FrequencyHz, string? EnsembleLabel, double? SignalDb, ReceptionQuality Quality);
+
+public sealed record AdminRadioStation(
+    Guid Id,
+    string Name,
+    bool NameLocked,
+    string? Group,
+    ImageRef? Logo,
+    StationSource Source,
+    Guid SourceId,
+    string SourceName,
+    string? StreamUrl,
+    int? ServiceId,
+    IReadOnlyList<RadioReceptionResponse> Receptions,
+    bool PreferFm,
+    bool Hidden,
+    bool Live);
+
+/// <summary>An admin's change to a station. A name renames it (refreshes keep it); an empty name gives it back its own.</summary>
+public sealed record UpdateRadioStationRequest(string? Name, bool? Hidden, bool? PreferFm);
+
+/// <summary>A listener's sleep timer: its playlists end after <c>Seconds</c> (null clears it).</summary>
+public sealed record RadioSleepRequest(string Viewer, int? Seconds);
+
+public sealed record NavigationResponse(bool LiveTv, bool Radio, bool MusicApps);
+
+public sealed record RadioDeviceResponse(string Key, string Name, bool Added);
+
+/// <summary>Sticks found now, and why none can be used or DAB+ can't be decoded (missing librtlsdr or welle-cli).</summary>
+public sealed record RadioDevicesResponse(IReadOnlyList<RadioDeviceResponse> Devices, string? Problem, string? DabProblem);
+
+public sealed record RadioTunerRequest(string? Name, string? DeviceKey, bool? Fm, bool? Dab);
+
+public sealed record RadioTunerResponse(
+    Guid Id,
+    string Name,
+    string DeviceKey,
+    string DeviceName,
+    bool Connected,
+    bool Fm,
+    bool Dab,
+    int StationCount,
+    DateTime? LastScanAt,
+    string? LastError,
+    bool Scanning,
+    StroopwafelCast.Core.Radio.RadioScanProgress? Progress,
+    StroopwafelCast.Core.Radio.RadioScanSummary? Summary,
+    string? State);

@@ -1,0 +1,267 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using StroopwafelCast.Core.LiveTv.Tuners;
+using Microsoft.Extensions.Logging;
+
+namespace StroopwafelCast.Core.Radio.Sdr;
+
+/// <summary>
+/// RTL-SDR sticks through librtlsdr. librtlsdr unbinds the kernel's DVB driver from the stick while it's open and
+/// binds it back on close, so nothing needs blacklisting. Keys are <c>rtlsdr:{vendor}:{product}:{serial}</c> (most
+/// generic sticks share serial 00000001; then the USB port is added).
+/// </summary>
+public sealed class LibRtlSdrBackend(ILoggerFactory loggers, string sysUsbRoot = "/sys/bus/usb/devices") : IRadioBackend
+{
+    public bool Simulated => false;
+    public string? Problem { get; private set; }
+
+    private sealed record UsbStick(string Path, string Vendor, string Product, string? Serial, int Bus, int Address);
+
+    public IReadOnlyList<RadioDevice> Discover() => Enumerate().Select(e => e.Device).ToList();
+
+    private unsafe List<(RadioDevice Device, uint Index)> Enumerate()
+    {
+        uint count;
+        try
+        {
+            count = LibRtlSdr.GetDeviceCount();
+            Problem = null;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            Problem = "Install librtlsdr on the server (apt install rtl-sdr) to use an RTL-SDR stick.";
+            return [];
+        }
+        var sticks = UsbSticks();
+        var result = new List<(RadioDevice, uint)>();
+        var manufacturer = stackalloc byte[256];
+        var product = stackalloc byte[256];
+        var serial = stackalloc byte[256];
+        for (uint i = 0; i < count; i++)
+        {
+            string m = "", p = "", s = "";
+            if (LibRtlSdr.GetDeviceUsbStrings(i, manufacturer, product, serial) == 0)
+            {
+                m = LibRtlSdr.Text(manufacturer);
+                p = LibRtlSdr.Text(product);
+                s = LibRtlSdr.Text(serial);
+            }
+            // The sysfs stick for this index: by serial when that's unique, else in bus order.
+            var bySerial = sticks.Where(st => st.Serial == s).ToList();
+            var stick = bySerial.Count == 1 ? bySerial[0] : sticks.ElementAtOrDefault((int)i);
+            var duplicate = sticks.Count(st => st.Serial == s) > 1;
+            var key = stick is null
+                ? $"rtlsdr:index:{i}"
+                : $"rtlsdr:{stick.Vendor}:{stick.Product}:{s}{(duplicate ? ":" + Path.GetFileName(stick.Path) : "")}";
+            var name = $"RTL-SDR ({$"{m} {p}".Trim()})";
+            result.Add((new RadioDevice(key, name), i));
+        }
+        return result;
+    }
+
+    private List<UsbStick> UsbSticks()
+    {
+        var sticks = new List<UsbStick>();
+        try
+        {
+            foreach (var dir in Directory.EnumerateDirectories(sysUsbRoot))
+            {
+                var vendor = Read(dir, "idVendor");
+                var product = Read(dir, "idProduct");
+                if (vendor is null || product is null || !RtlSdr.IsRtlSdr(vendor, product)) continue;
+                sticks.Add(new UsbStick(dir, vendor, product, Read(dir, "serial"),
+                    int.TryParse(Read(dir, "busnum"), out var bus) ? bus : 0, int.TryParse(Read(dir, "devnum"), out var dev) ? dev : 0));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+        return [.. sticks.OrderBy(s => s.Bus).ThenBy(s => s.Address)];
+    }
+
+    private static string? Read(string dir, string name)
+    {
+        try
+        {
+            var path = Path.Combine(dir, name);
+            return File.Exists(path) ? File.ReadAllText(path).Trim() : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    public IIqSource Open(RadioDevice device)
+    {
+        var found = Enumerate().FirstOrDefault(e => e.Device.Key == device.Key);
+        if (found.Device is null) throw new RadioTunerException("The radio tuner isn't connected.");
+        return new RtlSdrDevice(found.Index, device.Name, loggers.CreateLogger<RtlSdrDevice>());
+    }
+}
+
+/// <summary>One open stick: <c>rtlsdr_read_async</c> on its own thread, buffers handed to subscribers.</summary>
+public sealed unsafe class RtlSdrDevice : IIqSource
+{
+    private readonly nint _device;
+    private readonly ILogger _logger;
+    private readonly IqFanout _fanout;
+    private readonly CancellationTokenSource _lost = new();
+    private readonly Lock _gate = new();
+    private GCHandle _self;
+    private Thread? _reader;
+    private bool _disposed;
+    private int _discard;
+    private int _ppm;
+    private const uint Buffers = 16;
+    private const uint BufferLength = 32 * 1024;
+
+    public RtlSdrDevice(uint index, string name, ILogger logger)
+    {
+        _logger = logger;
+        _fanout = new IqFanout(logger);
+        Name = name;
+        var result = LibRtlSdr.Open(out _device, index);
+        if (result < 0 || _device == 0)
+            throw new RadioTunerException(result == -6 /* LIBUSB_ERROR_BUSY */ || result == -3 /* LIBUSB_ERROR_ACCESS */
+                ? "The radio tuner is in use by another program, or StroopwafelCast may not open it (the plugdev group)."
+                : $"The radio tuner couldn't be opened ({result}).");
+        TunerType = LibRtlSdr.GetTunerType(_device);
+        var count = LibRtlSdr.GetTunerGains(_device, null);
+        var gains = new int[Math.Max(0, count)];
+        if (count > 0)
+            fixed (int* g = gains)
+                LibRtlSdr.GetTunerGains(_device, g);
+        Gains = gains;
+        _self = GCHandle.Alloc(this);
+        SetGain(null);
+    }
+
+    public string Name { get; }
+    public long CenterHz { get; private set; }
+    public int SampleRate { get; private set; }
+    public int TunerType { get; }
+    public IReadOnlyList<int> Gains { get; }
+    public CancellationToken Lost => _lost.Token;
+
+    public void Tune(long centerHz, int sampleRate)
+    {
+        lock (_gate)
+        {
+            if (_disposed) return;
+            if (sampleRate != SampleRate)
+            {
+                Stop();
+                Retry(() => LibRtlSdr.SetSampleRate(_device, (uint)sampleRate), "set the sample rate");
+                SampleRate = sampleRate;
+            }
+            if (centerHz != CenterHz)
+            {
+                Retry(() => LibRtlSdr.SetCenterFreq(_device, (uint)centerHz), "tune");
+                CenterHz = centerHz;
+                // The buffers already on their way still hold the old frequency: drop them.
+                Interlocked.Exchange(ref _discard, (int)(Buffers * BufferLength));
+            }
+            if (_reader is null) Start();
+        }
+    }
+
+    public void SetGain(int? tenthsDb)
+    {
+        if (tenthsDb is { } gain)
+        {
+            LibRtlSdr.SetTunerGainMode(_device, 1);
+            LibRtlSdr.SetTunerGain(_device, Gains.Count == 0 ? gain : Gains.MinBy(g => Math.Abs(g - gain)));
+        }
+        else LibRtlSdr.SetTunerGainMode(_device, 0);
+    }
+
+    /// <summary>
+    /// Corrects the tuner and the sample rate for the crystal's error. librtlsdr retunes itself, but a stalled transfer
+    /// (−9) can leave that half done, so the rate and frequency are set again here (−2: it had this correction already).
+    /// </summary>
+    public void SetFrequencyCorrection(int ppm)
+    {
+        lock (_gate)
+        {
+            if (_disposed || ppm == _ppm) return;
+            var running = _reader is not null;
+            Stop();
+            Retry(() => LibRtlSdr.SetFreqCorrection(_device, ppm) is var r && r == -2 ? 0 : r, "correct its frequency");
+            _ppm = ppm;
+            if (SampleRate != 0) Retry(() => LibRtlSdr.SetSampleRate(_device, (uint)SampleRate), "set the sample rate");
+            if (CenterHz != 0)
+            {
+                Retry(() => LibRtlSdr.SetCenterFreq(_device, (uint)CenterHz), "tune");
+                Interlocked.Exchange(ref _discard, (int)(Buffers * BufferLength));
+            }
+            if (running) Start();
+        }
+    }
+
+    public IDisposable Subscribe(Action<byte[]> onSamples, string name) => _fanout.Subscribe(onSamples, name);
+
+    private void Start()
+    {
+        LibRtlSdr.ResetBuffer(_device);
+        var reader = new Thread(() =>
+        {
+            // 16 buffers of 32 KB in flight (~0.13 s at 2 Msps): enough slack, and little to drop after a retune.
+            var result = LibRtlSdr.ReadAsync(_device, &OnSamples, GCHandle.ToIntPtr(_self), Buffers, BufferLength);
+            if (result < 0 && !_disposed)
+            {
+                _logger.LogWarning("Radio: {Device} stopped delivering ({Result}); unplugged?", Name, result);
+                _lost.Cancel();
+            }
+        }) { IsBackground = true, Name = "rtlsdr read" };
+        _reader = reader;
+        reader.Start();
+    }
+
+    private void Stop()
+    {
+        if (_reader is not { } reader) return;
+        LibRtlSdr.CancelAsync(_device);
+        reader.Join(TimeSpan.FromSeconds(3));
+        _reader = null;
+    }
+
+    [UnmanagedCallersOnly]
+    private static void OnSamples(byte* buffer, uint length, nint context)
+    {
+        if (GCHandle.FromIntPtr(context).Target is not RtlSdrDevice device) return;
+        if (Volatile.Read(ref device._discard) > 0 && Interlocked.Add(ref device._discard, -(int)length) + (int)length > 0) return;
+        var copy = new byte[length];
+        new ReadOnlySpan<byte>(buffer, (int)length).CopyTo(copy);
+        device._fanout.Publish(copy);
+    }
+
+    /// <summary>
+    /// Right after librtlsdr takes the stick from the kernel's DVB driver, a USB control transfer can stall (−9, the
+    /// driver's last requests being cancelled): try again a few times before giving up.
+    /// </summary>
+    private void Retry(Func<int> call, string what)
+    {
+        var result = 0;
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            result = call();
+            if (result >= 0) return;
+            Thread.Sleep(100 * (attempt + 1));
+        }
+        throw new RadioTunerException($"The radio tuner couldn't {what} ({result}).");
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            Stop();
+            _fanout.CompleteAll();
+            LibRtlSdr.Close(_device);
+            if (_self.IsAllocated) _self.Free();
+        }
+    }
+}

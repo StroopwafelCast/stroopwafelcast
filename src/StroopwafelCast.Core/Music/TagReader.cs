@@ -1,0 +1,133 @@
+using ATL;
+
+namespace StroopwafelCast.Core.Music;
+
+/// <summary>
+/// Reads audio files' tags and embedded pictures with ATL.NET, always through a stream opened with
+/// <see cref="FileAccess.Read"/>: media folders are never written to.
+/// </summary>
+public static class TagReader
+{
+    /// <summary>Raise when what's read changes: every file's tags are then read again once, on the next scan.</summary>
+    public const int Version = 1;
+
+    static TagReader()
+    {
+        // The rules decide what an untagged file is called, not the library.
+        Settings.UseFileNameWhenNoTitle = false;
+        // ID3v2.3 has no way to hold several artists: a "/" is part of the name (AC/DC), as Platenkast found.
+        Settings.ID3v2_separatev2v3Values = false;
+        Settings.OutputStacktracesToConsole = false;
+        Settings.DisplayValueSeparator = Separator;
+    }
+
+    /// <summary>What ATL puts between the values of a multi-value field.</summary>
+    private const char Separator = '\u001f';
+
+    /// <summary>The tags of one file; <see cref="AudioTags.Unreadable"/> when it can't be read as audio.</summary>
+    public static AudioTags Read(string path)
+    {
+        try
+        {
+            using var stream = Open(path);
+            var track = new Track(stream, MimeOf(path));
+            if (track.AudioFormat is null || track.AudioFormat.ID < 0 || track.DurationMs <= 0 && track.Bitrate <= 0)
+                return new AudioTags { Unreadable = true };
+            var extra = track.AdditionalFields ?? new Dictionary<string, string>();
+            return new AudioTags
+            {
+                Title = Clean(track.Title),
+                Artists = Values(track.Artist),
+                Album = Clean(track.Album),
+                AlbumArtists = Values(track.AlbumArtist),
+                SortArtist = Clean(track.SortArtist),
+                SortAlbumArtist = Clean(track.SortAlbumArtist),
+                Track = track.TrackNumber is > 0 and var t ? t : null,
+                Disc = track.DiscNumber is > 0 and var d ? d : null,
+                Year = track.Year is > 0 and < 10000 and var y ? y : null,
+                Genres = Values(track.Genre),
+                Compilation = new[] { "TCMP", "COMPILATION", "cpil", "WM/IsCompilation" }
+                    .Any(k => extra.TryGetValue(k, out var v) && v.Trim() is "1" or "true" or "True"),
+                DurationMs = (long)Math.Round(track.DurationMs),
+                Bitrate = track.Bitrate > 0 ? track.Bitrate * 1000L : null,
+                SampleRate = track.SampleRate > 0 ? (int)track.SampleRate : null,
+                Channels = track.ChannelsArrangement?.NbChannels is > 0 and var c ? c : null,
+                Codec = CodecOf(path, track),
+                HasPicture = track.EmbeddedPictures.Count > 0,
+            };
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // ATL throws all kinds of things at broken files; the file is still listed under its name.
+            return new AudioTags { Unreadable = true };
+        }
+    }
+
+    /// <summary>The file's cover (the front cover, else the first picture), or null when it has none.</summary>
+    public static byte[]? ReadPicture(string path)
+    {
+        try
+        {
+            using var stream = Open(path);
+            var track = new Track(stream, MimeOf(path));
+            var pictures = track.EmbeddedPictures;
+            var picture = pictures.FirstOrDefault(p => p.PicType == PictureInfo.PIC_TYPE.Front) ?? pictures.FirstOrDefault();
+            return picture?.PictureData is { Length: > 0 } data ? data : null;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return null;
+        }
+    }
+
+    private static FileStream Open(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 4096);
+
+    /// <summary>The media type of an audio file by its extension: what the browser is told, and what ATL reads it as.</summary>
+    public static string MimeOf(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".mp3" => "audio/mpeg",
+        ".flac" => "audio/flac",
+        ".m4a" or ".m4b" or ".mp4" or ".alac" => "audio/mp4",
+        ".aac" => "audio/aac",
+        ".ogg" or ".oga" => "audio/ogg",
+        ".opus" => "audio/ogg",
+        ".wav" => "audio/wav",
+        ".wma" => "audio/x-ms-wma",
+        ".aif" or ".aiff" => "audio/aiff",
+        ".ape" => "audio/x-ape",
+        ".wv" => "audio/x-wavpack",
+        _ => "application/octet-stream",
+    };
+
+    private static string? CodecOf(string path, Track track)
+    {
+        var lossless = track.CodecFamily == ATL.AudioData.AudioDataIOFactory.CF_LOSSLESS;
+        var format = track.AudioFormat.ShortName ?? "";
+        return Path.GetExtension(path).ToLowerInvariant() switch
+        {
+            ".mp3" => "mp3",
+            ".flac" => "flac",
+            ".m4a" or ".m4b" or ".mp4" or ".alac" => lossless ? "alac" : "aac",
+            ".aac" => "aac",
+            ".opus" => "opus",
+            ".ogg" or ".oga" => format.Contains("opus", StringComparison.OrdinalIgnoreCase) ? "opus"
+                : format.Contains("flac", StringComparison.OrdinalIgnoreCase) ? "flac" : "vorbis",
+            ".wma" => lossless ? "wmalossless" : "wmav2",
+            ".wav" or ".aif" or ".aiff" => "pcm",
+            ".ape" => "ape",
+            ".wv" => "wavpack",
+            _ => null,
+        };
+    }
+
+    private static string? Clean(string? value)
+    {
+        var trimmed = value?.Replace(Separator, ';').Trim().TrimEnd('\0').Trim();
+        return string.IsNullOrWhiteSpace(trimmed) ? null : trimmed;
+    }
+
+    private static List<string> Values(string? value) =>
+        string.IsNullOrWhiteSpace(value)
+            ? []
+            : value.Split(Separator).Select(v => v.Trim().TrimEnd('\0').Trim()).Where(v => v.Length > 0).Distinct().ToList();
+}

@@ -1,0 +1,68 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <UserSecretsId>stroopwafelcast-api-4f6c1d2e</UserSecretsId>
+    <!-- Build-time OpenAPI document, consumed by web/ (npm run gen:api). -->
+    <OpenApiDocumentsDirectory>$(MSBuildProjectDirectory)/../../web</OpenApiDocumentsDirectory>
+    <OpenApiGenerateDocumentsOptions>--file-name openapi</OpenApiGenerateDocumentsOptions>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\StroopwafelCast.Core\StroopwafelCast.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.14" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.14">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" Version="10.0.14">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Scalar.AspNetCore" Version="2.19.0" />
+    <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
+    <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
+  </ItemGroup>
+
+  <!-- The standard texts for packages that ship no license file of their own (docs/third-party-licenses.md). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Licenses\*.txt" LogicalName="Licenses.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!--
+    Open-source licenses (docs/third-party-licenses.md): the .nuspec and license files of every package with files in
+    the app go to third-party/{id}/{version}/ in the build and publish output, where ThirdPartyNotices reads them. Which
+    packages are listed comes from the app's deps.json, so a publish lists exactly what it ships. MSBuild's globs are
+    case-sensitive on Linux: every top-level file is a candidate and a case-insensitive pattern picks.
+  -->
+  <Target Name="CollectThirdPartyNotices" BeforeTargets="AssignTargetPaths" DependsOnTargets="ResolvePackageAssets"
+          Condition="'$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <_ThirdPartyPackage Include="@(RuntimeCopyLocalItems->'%(NuGetPackageId)/%(NuGetPackageVersion)')"
+                          Condition="'%(RuntimeCopyLocalItems.NuGetPackageId)' != ''" />
+      <_ThirdPartyPackage Include="@(NativeCopyLocalItems->'%(NuGetPackageId)/%(NuGetPackageVersion)')"
+                          Condition="'%(NativeCopyLocalItems.NuGetPackageId)' != ''" />
+      <!-- Without a runtime identifier (dev, tests) native libraries for every platform are runtime targets. -->
+      <_ThirdPartyPackage Include="@(RuntimeTargetsCopyLocalItems->'%(NuGetPackageId)/%(NuGetPackageVersion)')"
+                          Condition="'%(RuntimeTargetsCopyLocalItems.NuGetPackageId)' != ''" />
+    </ItemGroup>
+    <RemoveDuplicates Inputs="@(_ThirdPartyPackage)">
+      <Output TaskParameter="Filtered" ItemName="_ThirdPartyPackageOnce" />
+    </RemoveDuplicates>
+    <ItemGroup>
+      <_ThirdPartyFolder Include="@(_ThirdPartyPackageOnce)">
+        <Folder>$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))$([System.String]::Copy('%(Identity)').ToLowerInvariant())/</Folder>
+      </_ThirdPartyFolder>
+      <_ThirdPartyCandidate Include="%(_ThirdPartyFolder.Folder)*">
+        <Package>%(_ThirdPartyFolder.Identity)</Package>
+      </_ThirdPartyCandidate>
+      <_ThirdPartyFile Include="@(_ThirdPartyCandidate)"
+                       Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(_ThirdPartyCandidate.Filename)%(_ThirdPartyCandidate.Extension)', '(?i)^(?!.*\.rtf$)(.+\.nuspec|(licen[cs]e|copying|notices?|third-?party-?notices)\b.*)$'))" />
+      <None Include="@(_ThirdPartyFile)" Link="third-party/%(_ThirdPartyFile.Package)/%(_ThirdPartyFile.Filename)%(_ThirdPartyFile.Extension)"
+            CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    </ItemGroup>
+  </Target>
+
+</Project>

@@ -1,0 +1,71 @@
+// Draws the logo (a stroopwafel with a play button, broadcasting) and writes every PNG made from it.
+// Run from the repo root: node scripts/render-logo.mjs  (headless Chromium from web/node_modules; font: Ubuntu).
+import { existsSync, writeFileSync } from "node:fs"
+import { createRequire } from "node:module"
+
+const { chromium } = createRequire(new URL("../web/package.json", import.meta.url))("playwright")
+
+const lattice = Array.from({ length: 17 }, (_, i) => i * 12 - 156)
+  .map((o) => `<path d="M${o} -60 l120 120 M${o} 60 l120 -120"/>`)
+  .join("")
+
+// 100 x 100, centred on 0,0.
+const mark = `
+  <defs><clipPath id="c"><circle r="40"/></clipPath></defs>
+  <g transform="translate(-6 6)">
+    <circle r="40" fill="#d98c2b"/>
+    <g clip-path="url(#c)" stroke="#a85d12" stroke-width="3.2" fill="none">${lattice}</g>
+    <circle r="38" fill="none" stroke="#f0b45a" stroke-width="4"/>
+    <circle r="19" fill="#4a2508"/>
+    <path d="M-6 -10 L12 0 L-6 10 Z" fill="#ffe3b0" stroke="#ffe3b0" stroke-width="3" stroke-linejoin="round"/>
+  </g>
+  <g transform="translate(-6 6)" fill="none" stroke="#d98c2b" stroke-width="4.5" stroke-linecap="round">
+    <path d="M16 -43.9 A46.7 46.7 0 0 1 43.9 -16"/>
+    <path d="M19 -52.3 A55.6 55.6 0 0 1 52.3 -19"/>
+  </g>`
+
+const markSvg = (size, { background, scale = 1, radius = 0 } = {}) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="-50 -50 100 100">` +
+  (background ? `<rect x="-50" y="-50" width="100" height="100" rx="${radius}" fill="${background}"/>` : "") +
+  `<g transform="scale(${scale})">${mark}</g></svg>`
+
+const wordmark = `<div id="w" style="display:inline-block;white-space:nowrap;font:700 80px/98px Ubuntu,sans-serif;
+  letter-spacing:-1.5px;padding:0 4px;color:#dc9230">Stroopwafel<span style="color:#bd6c17">Cast</span></div>`
+
+const browser = await chromium.launch()
+const page = await browser.newPage({ viewport: { width: 1200, height: 600 } })
+async function png(file, html, selector) {
+  await page.setContent(`<style>html,body{margin:0;background:transparent}svg{display:block}</style>${html}`)
+  await page.evaluate(() => document.fonts.ready)
+  await page.locator(selector).screenshot({ path: file, omitBackground: true })
+}
+const dark = "#1c120a"
+writeFileSync("web/src/assets/stroopwafelcast-mark.svg", markSvg(128) + "\n")
+await png("web/src/assets/stroopwafelcast.png", wordmark, "#w")
+await png("web/src/assets/mark.png", markSvg(128, { scale: 0.96 }), "svg")
+await png("web/public/favicon.png", markSvg(64, { background: dark, radius: 18, scale: 0.86 }), "svg")
+await png("web/public/apple-touch-icon.png", markSvg(180, { background: dark, scale: 0.82 }), "svg")
+await png("web/public/icon-192.png", markSvg(192, { background: dark, scale: 0.82 }), "svg")
+await png("web/public/icon-512.png", markSvg(512, { background: dark, scale: 0.82 }), "svg")
+await png("web/public/icon-512-maskable.png", markSvg(512, { background: dark, scale: 0.66 }), "svg")
+
+// The Xbox app (its own repo, cloned into xbox/; docs/xbox-app.md): tiles and splash at 100 % and 200 %, and the
+// address page's logo. Skipped when it isn't cloned there.
+// The mark beside the wordmark, `height` high.
+const lockup = (height) =>
+  `<div style="display:flex;align-items:center;gap:${height * 0.12}px">${markSvg(height)}` +
+  `<div style="white-space:nowrap;font:700 ${height * 0.46}px/1 Ubuntu,sans-serif;letter-spacing:${-height * 0.009}px;` +
+  `color:#dc9230">Stroopwafel<span style="color:#bd6c17">Cast</span></div></div>`
+const box = (width, height, inner, background = "transparent") =>
+  `<div id="b" style="width:${width}px;height:${height}px;display:flex;align-items:center;justify-content:center;` +
+  `background:${background}">${inner}</div>`
+const xbox = "xbox/StroopwafelCast.Xbox/Assets"
+for (const [scale, s] of existsSync(xbox) ? [["scale-100", 1], ["scale-200", 2]] : []) {
+  await png(`${xbox}/Square44x44Logo.${scale}.png`, markSvg(44 * s, { scale: 0.96 }), "svg")
+  await png(`${xbox}/StoreLogo.${scale}.png`, markSvg(50 * s, { background: dark, scale: 0.82 }), "svg")
+  await png(`${xbox}/Square150x150Logo.${scale}.png`, markSvg(150 * s, { background: dark, scale: 0.6 }), "svg")
+  await png(`${xbox}/Wide310x150Logo.${scale}.png`, box(310 * s, 150 * s, lockup(44 * s), dark), "#b")
+  await png(`${xbox}/SplashScreen.${scale}.png`, box(620 * s, 300 * s, lockup(96 * s)), "#b")
+}
+if (existsSync(xbox)) await png(`${xbox}/Lockup.png`, `<div id="b" style="display:inline-block;padding:0 4px">${lockup(192)}</div>`, "#b")
+await browser.close()

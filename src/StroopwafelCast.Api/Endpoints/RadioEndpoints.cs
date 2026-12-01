@@ -1,0 +1,330 @@
+using System.Globalization;
+using System.Security.Claims;
+using StroopwafelCast.Api.Auth;
+using StroopwafelCast.Api.Infrastructure;
+using StroopwafelCast.Core.Data;
+using StroopwafelCast.Core.Entities;
+using StroopwafelCast.Core.LiveTv;
+using StroopwafelCast.Core.LiveTv.Hls;
+using StroopwafelCast.Core.LiveTv.Tuners;
+using StroopwafelCast.Core.Radio;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.EntityFrameworkCore;
+
+namespace StroopwafelCast.Api.Endpoints;
+
+/// <summary>
+/// Radio: stations from radio playlists and radio tuners, played through StroopwafelCast (one conversion per station, shared
+/// by everyone listening), with what they say they play; and their admin.
+/// </summary>
+public static class RadioEndpoints
+{
+    public static void MapRadioEndpoints(this IEndpointRouteBuilder api)
+    {
+        var group = api.MapGroup("/radio").WithTags("Radio").RequireAuthorization();
+        group.MapGet("/stations", Stations);
+        group.MapGet("/stations/{id:guid}/play", Play);
+        group.MapPost("/stations/{id:guid}/leave", (Guid id, string? viewer, HttpContext http, RadioHub hub) =>
+        {
+            hub.Leave(id, LiveTvProxyEndpoint.Viewer(http, viewer));
+            return TypedResults.NoContent();
+        });
+        group.MapPut("/sleep", Results<NoContent, ValidationProblem> (RadioSleepRequest request, HttpContext http, RadioHub hub) =>
+        {
+            if (!LiveTvProxyEndpoint.IsPlayerId(request.Viewer))
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["viewer"] = ["Not a player id."] });
+            if (request.Seconds is < 0 or > 24 * 3600)
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["seconds"] = ["Between 0 and 24 hours."] });
+            hub.SetSleep(LiveTvProxyEndpoint.Viewer(http, request.Viewer), request.Seconds is { } s ? TimeSpan.FromSeconds(s) : null);
+            return TypedResults.NoContent();
+        });
+        group.MapPut("/stations/{id:guid}/favorite", async Task<Results<NoContent, NotFound>> (
+            Guid id, FavoriteRequest request, ClaimsPrincipal principal, StroopwafelCastDbContext db, CancellationToken ct) =>
+        {
+            if (!await db.RadioStations.AnyAsync(s => s.Id == id, ct)) return TypedResults.NotFound();
+            var userId = principal.GetUserId();
+            if (!request.Favorite)
+                await db.UserStationFavorites.Where(f => f.UserId == userId && f.StationId == id).ExecuteDeleteAsync(ct);
+            else if (!await db.UserStationFavorites.AnyAsync(f => f.UserId == userId && f.StationId == id, ct))
+            {
+                db.UserStationFavorites.Add(new UserStationFavorite { UserId = userId, StationId = id });
+                await db.SaveChangesAsync(ct);
+            }
+            return TypedResults.NoContent();
+        });
+        group.MapGet("/stations/{id:guid}/now", NowPlaying);
+        group.MapGet("/stations/{id:guid}/slide", Slide);
+
+        var admin = group.MapGroup("").RequireAuthorization(Policies.Admin);
+        admin.MapGet("/sources", Sources);
+        admin.MapGet("/admin/stations", AdminStations);
+        admin.MapPut("/stations/{id:guid}", UpdateStation);
+        admin.MapPost("/stations/{id:guid}/move", MoveStation);
+        admin.MapDelete("/stations/order", async (StroopwafelCastDbContext db, CancellationToken ct) =>
+        {
+            await db.RadioStations.Where(s => s.DisplayOrder != null).ExecuteUpdateAsync(s => s.SetProperty(x => x.DisplayOrder, (int?)null), ct);
+            return TypedResults.NoContent();
+        });
+        admin.MapGet("/streams", (RadioHub hub) => hub.Streams().ToList());
+        admin.MapGet("/tuners/devices", async (RadioPool pool, StroopwafelCastDbContext db, CancellationToken ct) =>
+        {
+            var added = await db.RadioTunerSources.Select(t => t.DeviceKey).ToListAsync(ct);
+            var devices = pool.Discover();
+            return new RadioDevicesResponse(devices.Select(d => new RadioDeviceResponse(d.Key, d.Name, added.Contains(d.Key))).ToList(),
+                devices.Count == 0 ? pool.Backend.Problem : null, pool.Dab.Problem);
+        });
+        admin.MapPost("/tuners", CreateTuner);
+        admin.MapPut("/tuners/{id:guid}", UpdateTuner);
+        admin.MapDelete("/tuners/{id:guid}", DeleteTuner);
+        admin.MapPost("/tuners/{id:guid}/scan", async Task<Results<Accepted, NotFound>> (Guid id, StroopwafelCastDbContext db, RadioQueue queue, CancellationToken ct) =>
+        {
+            if (!await db.RadioTunerSources.AnyAsync(t => t.Id == id, ct)) return TypedResults.NotFound();
+            queue.Enqueue(id);
+            return TypedResults.Accepted((string?)null);
+        });
+        admin.MapPost("/tuners/{id:guid}/stop-scan", (Guid id, RadioQueue queue) =>
+        {
+            queue.Stop(id);
+            return TypedResults.NoContent();
+        });
+    }
+
+    /// <summary>
+    /// Which of Live TV and Radio the sidebar shows (only what has something to watch or listen to), and whether the user
+    /// menu offers Music apps.
+    /// </summary>
+    public static void MapNavigationEndpoints(this IEndpointRouteBuilder api) =>
+        api.MapGet("/navigation", async (StroopwafelCastDbContext db, Subsonic.MusicSettingsStore music, CancellationToken ct) =>
+                new NavigationResponse(
+                    // Recordings stay reachable when every channel went.
+                    await db.TvChannels.AnyAsync(c => !c.Hidden, ct) || await db.Recordings.AnyAsync(r => r.DeletedAt == null && r.Status != RecordingStatus.Cancelled, ct),
+                    await db.RadioStations.AnyAsync(s => !s.Hidden, ct),
+                    (await music.GetAsync(ct)).MusicApps))
+            .WithTags("Navigation").RequireAuthorization();
+
+    // ---- Listening ------------------------------------------------------------------------------------------------
+
+    private sealed record Row(RadioStation Station, string? SourceUserAgent, string? SourceReferrer, string? DeviceKey);
+
+    /// <summary>The admin's order (drag and drop), then by name; stations added since the last move come last.</summary>
+    internal static IOrderedQueryable<RadioStation> InOrder(IQueryable<RadioStation> stations) =>
+        stations.OrderBy(s => s.DisplayOrder == null).ThenBy(s => s.DisplayOrder).ThenBy(s => s.Name).ThenBy(s => s.Id);
+
+    private static async Task<List<RadioStationSummary>> SummariesAsync(StroopwafelCastDbContext db, RadioHub hub, IQueryable<RadioStation> stations,
+        Guid userId, CancellationToken ct)
+    {
+        var rows = await InOrder(stations.AsNoTracking()).ToListAsync(ct);
+        var ids = rows.Select(s => s.Id).ToList();
+        var receptions = (await db.RadioReceptions.AsNoTracking().Where(r => ids.Contains(r.StationId)).ToListAsync(ct))
+            .ToLookup(r => r.StationId);
+        var favorites = (await db.UserStationFavorites.AsNoTracking().Where(f => f.UserId == userId).Select(f => f.StationId).ToListAsync(ct))
+            .ToHashSet();
+        return rows.Select(s => Summary(s, receptions[s.Id].ToList(), hub, favorites.Contains(s.Id))).ToList();
+    }
+
+    private static RadioStationSummary Summary(RadioStation s, List<RadioReception> receptions, RadioHub hub, bool favorite = false)
+    {
+        var live = hub.IsStreaming(s.Id);
+        var bands = receptions.Select(r => r.Band).Distinct().Order().ToList();
+        var weak = receptions.Any(r => r.Band == RadioBand.Dab) && receptions.Where(r => r.Band == RadioBand.Dab).All(r => r.Quality == ReceptionQuality.Weak);
+        // Where a tuner station comes in; an internet station's stream host means nothing to a listener.
+        string? where = s.RadioTunerSourceId is null ? null : string.Join(" · ", receptions.OrderBy(r => r.Band).Select(Label));
+        return new RadioStationSummary(s.Id, s.Name, s.Group, ItemQueries.Ref(s.LogoImageId, s.LogoImageHash),
+            s.RadioTunerSourceId is null ? StationSource.Internet : StationSource.Tuner, where, bands, weak, live,
+            live ? hub.NowPlayingOf(s.Id)?.Latest : null, favorite);
+    }
+
+    public static string Label(RadioReception r) => r.Band == RadioBand.Fm
+        ? "FM " + (r.FrequencyHz / 1e6).ToString("0.0#", CultureInfo.InvariantCulture)
+        : "DAB+ " + r.Label;
+
+    private static async Task<List<RadioStationSummary>> Stations(ClaimsPrincipal principal, StroopwafelCastDbContext db, RadioHub hub, CancellationToken ct) =>
+        await SummariesAsync(db, hub, db.RadioStations.Where(s => !s.Hidden), principal.GetUserId(), ct);
+
+    private static async Task<Results<Ok<RadioPlayInfo>, NotFound, ProblemHttpResult>> Play(
+        Guid id, string? viewer, StroopwafelCastDbContext db, RadioHub hub, LiveProxyTokens tokens, HttpContext http, CancellationToken ct)
+    {
+        if (await StationInfoAsync(db, id, ct) is not { } found) return TypedResults.NotFound();
+        try
+        {
+            await hub.StartOrJoinAsync(found.Info, LiveTvProxyEndpoint.Viewer(http, viewer), ct);
+        }
+        catch (Exception ex) when (Problem(ex) is { } problem)
+        {
+            return problem;
+        }
+        var playlist = tokens.UrlFor(id, new Uri($"radio://{id:N}/{HlsFfmpeg.PlaylistName}"))!;
+        if (LiveTvProxyEndpoint.IsPlayerId(viewer)) playlist += $"?viewer={viewer}";
+        return TypedResults.Ok(new RadioPlayInfo(Summary(found.Station, found.Receptions, hub), playlist));
+    }
+
+    internal sealed record StationToPlay(RadioStation Station, List<RadioReception> Receptions, RadioStationInfo Info);
+
+    /// <summary>A visible station and what <see cref="RadioHub"/> needs to play it (also music apps' stream links).</summary>
+    internal static async Task<StationToPlay?> StationInfoAsync(StroopwafelCastDbContext db, Guid id, CancellationToken ct)
+    {
+        var row = await db.RadioStations.AsNoTracking().Where(s => s.Id == id && !s.Hidden)
+            .Select(s => new Row(s,
+                db.M3uSources.Where(p => p.Id == s.M3uSourceId).Select(p => p.UserAgent).FirstOrDefault(),
+                db.M3uSources.Where(p => p.Id == s.M3uSourceId).Select(p => p.Referrer).FirstOrDefault(),
+                db.RadioTunerSources.Where(t => t.Id == s.RadioTunerSourceId).Select(t => t.DeviceKey).FirstOrDefault()))
+            .FirstOrDefaultAsync(ct);
+        if (row is null) return null;
+        var s = row.Station;
+        var receptions = await db.RadioReceptions.AsNoTracking().Where(r => r.StationId == id).ToListAsync(ct);
+        // The tuner's other FM stations: a window placed to hold several can play them at the same time.
+        var neighbours = s.RadioTunerSourceId is { } tuner
+            ? await db.RadioReceptions.Where(r => r.Band == RadioBand.Fm)
+                .Join(db.RadioStations.Where(x => x.RadioTunerSourceId == tuner && !x.Hidden), r => r.StationId, x => x.Id, (r, _) => r.FrequencyHz)
+                .ToListAsync(ct)
+            : [];
+        var info = new RadioStationInfo(s.Id, s.Name, s.RadioTunerSourceId is null ? s.StreamUrl : null, s.UserAgent ?? row.SourceUserAgent,
+            s.Referrer ?? row.SourceReferrer, row.DeviceKey, s.ServiceId, s.PreferFm,
+            receptions.Select(r => new RadioReceptionInfo(r.Band, r.FrequencyHz, r.Label, r.EnsembleId, r.Quality, r.SignalDb)).ToList(), neighbours);
+        return new StationToPlay(s, receptions, info);
+    }
+
+    /// <summary>Why a station can't play, as a problem whose title the player shows.</summary>
+    internal static ProblemHttpResult? Problem(Exception ex) => ex switch
+    {
+        RadioTunerBusyException => TypedResults.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: ex.Message),
+        StationUnavailableException or ChannelUnavailableException => TypedResults.Problem(statusCode: StatusCodes.Status502BadGateway, title: ex.Message),
+        _ => null,
+    };
+
+    private static RadioNowResponse NowPlaying(Guid id, RadioHub hub)
+    {
+        var now = hub.NowPlayingOf(id);
+        return new RadioNowResponse(now?.Entries.Select(e => new NowPlayingItem(e.At, e.Text)).ToList() ?? [], now?.Slide?.Hash);
+    }
+
+    private static Results<FileContentHttpResult, NotFound> Slide(Guid id, RadioHub hub, HttpContext http)
+    {
+        if (hub.NowPlayingOf(id)?.Slide is not { } slide) return TypedResults.NotFound();
+        http.Response.Headers.CacheControl = "private, max-age=3600"; // the hash is in the URL
+        http.Response.Headers.XContentTypeOptions = "nosniff";
+        return TypedResults.File(slide.Bytes, slide.ContentType);
+    }
+
+    // ---- Admin ----------------------------------------------------------------------------------------------------
+
+    private static async Task<RadioSourcesResponse> Sources(StroopwafelCastDbContext db, LiveTvQueue queue, RadioQueue radioQueue, RadioPool pool, CancellationToken ct)
+    {
+        var playlists = (await db.M3uSources.AsNoTracking().Where(s => s.Purpose == SourcePurpose.Radio).OrderBy(s => s.CreatedAt).ToListAsync(ct))
+            .Select(p => LiveTvEndpoints.ToResponse(p, queue)).ToList();
+        var tuners = (await db.RadioTunerSources.AsNoTracking().OrderBy(t => t.CreatedAt).ToListAsync(ct))
+            .Select(t => TunerResponse(t, radioQueue, pool)).ToList();
+        return new RadioSourcesResponse(playlists, tuners, playlists.Any(p => p.Refreshing) || tuners.Any(t => t.Scanning));
+    }
+
+    private static RadioTunerResponse TunerResponse(RadioTunerSource t, RadioQueue queue, RadioPool pool) => new(
+        t.Id, t.Name, t.DeviceKey, t.DeviceName, pool.IsConnected(t.DeviceKey), t.ScanFm, t.ScanDab, t.StationCount, t.LastScanAt, t.LastError,
+        queue.IsScanning(t.Id), queue.Progress(t.Id), RadioStore.Summary(t.ScanSummaryJson), pool.Describe(t.DeviceKey));
+
+    private static async Task<Results<Created<RadioTunerResponse>, ValidationProblem>> CreateTuner(
+        RadioTunerRequest request, StroopwafelCastDbContext db, RadioPool pool, RadioQueue queue, CancellationToken ct)
+    {
+        var errors = new Dictionary<string, string[]>();
+        var device = pool.Discover().FirstOrDefault(d => d.Key == request.DeviceKey);
+        if (device is null) errors["deviceKey"] = ["That radio tuner isn't connected."];
+        else if (await db.RadioTunerSources.AnyAsync(t => t.DeviceKey == device.Key, ct)) errors["deviceKey"] = ["That radio tuner is added already."];
+        var name = (request.Name ?? "").Trim();
+        if (name.Length is 0 or > 128) errors["name"] = ["A name of 1 to 128 characters."];
+        var fm = request.Fm ?? true;
+        var dab = request.Dab ?? true;
+        if (!fm && !dab) errors["dab"] = ["Pick FM, DAB+ or both."];
+        if (errors.Count > 0) return TypedResults.ValidationProblem(errors);
+        var source = new RadioTunerSource { Name = name, DeviceKey = device!.Key, DeviceName = device.Name, ScanFm = fm, ScanDab = dab };
+        db.RadioTunerSources.Add(source);
+        await db.SaveChangesAsync(ct);
+        queue.Enqueue(source.Id);
+        return TypedResults.Created($"/api/radio/tuners/{source.Id}", TunerResponse(source, queue, pool));
+    }
+
+    private static async Task<Results<Ok<RadioTunerResponse>, NotFound, ValidationProblem>> UpdateTuner(
+        Guid id, RadioTunerRequest request, StroopwafelCastDbContext db, RadioPool pool, RadioQueue queue, CancellationToken ct)
+    {
+        var source = await db.RadioTunerSources.FirstOrDefaultAsync(t => t.Id == id, ct);
+        if (source is null) return TypedResults.NotFound();
+        if (request.Name is { } name)
+        {
+            name = name.Trim();
+            if (name.Length is 0 or > 128)
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["name"] = ["A name of 1 to 128 characters."] });
+            source.Name = name;
+        }
+        var bands = (request.Fm ?? source.ScanFm, request.Dab ?? source.ScanDab);
+        if (!bands.Item1 && !bands.Item2)
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["dab"] = ["Pick FM, DAB+ or both."] });
+        var rescan = bands != (source.ScanFm, source.ScanDab);
+        (source.ScanFm, source.ScanDab) = bands;
+        await db.SaveChangesAsync(ct);
+        if (rescan) queue.Enqueue(source.Id);
+        return TypedResults.Ok(TunerResponse(source, queue, pool));
+    }
+
+    private static async Task<Results<NoContent, NotFound>> DeleteTuner(
+        Guid id, StroopwafelCastDbContext db, RadioQueue queue, LiveTvQueue writer, RadioHub hub, CancellationToken ct)
+    {
+        await queue.CancelAsync(id);
+        await writer.CancelAsync(id);
+        await hub.StopAsync(await db.RadioStations.Where(s => s.RadioTunerSourceId == id).Select(s => s.Id).ToListAsync(ct), "its tuner was removed");
+        // Stations, their receptions and logos go with it through database cascades.
+        var deleted = await db.RadioTunerSources.Where(t => t.Id == id).ExecuteDeleteAsync(ct);
+        return deleted == 0 ? TypedResults.NotFound() : TypedResults.NoContent();
+    }
+
+    private static async Task<List<AdminRadioStation>> AdminStations(StroopwafelCastDbContext db, RadioHub hub, CancellationToken ct)
+    {
+        var stations = await InOrder(db.RadioStations.AsNoTracking()).ToListAsync(ct);
+        var receptions = (await db.RadioReceptions.AsNoTracking().ToListAsync(ct)).ToLookup(r => r.StationId);
+        var playlists = await db.M3uSources.AsNoTracking().Where(s => s.Purpose == SourcePurpose.Radio).ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        var tuners = await db.RadioTunerSources.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        return stations.Select(s => new AdminRadioStation(s.Id, s.Name, s.NameLocked, s.Group, ItemQueries.Ref(s.LogoImageId, s.LogoImageHash),
+            s.RadioTunerSourceId is null ? StationSource.Internet : StationSource.Tuner,
+            s.M3uSourceId ?? s.RadioTunerSourceId!.Value,
+            s.M3uSourceId is { } p ? playlists.GetValueOrDefault(p, "") : tuners.GetValueOrDefault(s.RadioTunerSourceId!.Value, ""),
+            s.RadioTunerSourceId is null ? s.StreamUrl : null, s.ServiceId,
+            receptions[s.Id].OrderBy(r => r.Band).Select(r => new RadioReceptionResponse(r.Band, r.Label, r.FrequencyHz, r.EnsembleLabel, r.SignalDb, r.Quality)).ToList(),
+            s.PreferFm, s.Hidden, hub.IsStreaming(s.Id))).ToList();
+    }
+
+    /// <summary>Moves a station right after another (or first) in the admin's order, which then covers every station.</summary>
+    private static async Task<Results<NoContent, NotFound, ValidationProblem>> MoveStation(
+        Guid id, MoveRequest request, StroopwafelCastDbContext db, CancellationToken ct)
+    {
+        var stations = await InOrder(db.RadioStations).ToListAsync(ct);
+        if (stations.All(s => s.Id != id)) return TypedResults.NotFound();
+        if (DisplayOrder.Move(stations.Select(s => s.Id).ToList(), id, request.After) is not { } order)
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["after"] = ["That station doesn't exist."] });
+        var byId = stations.ToDictionary(s => s.Id);
+        for (var i = 0; i < order.Count; i++) byId[order[i]].DisplayOrder = i + 1;
+        await db.SaveChangesAsync(ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<Results<NoContent, NotFound, ValidationProblem>> UpdateStation(
+        Guid id, UpdateRadioStationRequest request, StroopwafelCastDbContext db, RadioHub hub, CancellationToken ct)
+    {
+        var station = await db.RadioStations.FirstOrDefaultAsync(s => s.Id == id, ct);
+        if (station is null) return TypedResults.NotFound();
+        if (request.Name is { } name)
+        {
+            name = name.Trim();
+            if (name.Length > 256) return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["name"] = ["At most 256 characters."] });
+            if (name.Length == 0) station.NameLocked = false; // its own name comes back with the next refresh or scan
+            else
+            {
+                station.Name = name;
+                station.NameLocked = true;
+            }
+        }
+        if (request.Hidden is { } hidden) station.Hidden = hidden;
+        if (request.PreferFm is { } preferFm) station.PreferFm = preferFm;
+        await db.SaveChangesAsync(ct);
+        if (station.Hidden) await hub.StopAsync([station.Id], "it was hidden");
+        return TypedResults.NoContent();
+    }
+}
+
+public sealed record RadioSourcesResponse(IReadOnlyList<PlaylistResponse> Playlists, IReadOnlyList<RadioTunerResponse> Tuners, bool Busy);

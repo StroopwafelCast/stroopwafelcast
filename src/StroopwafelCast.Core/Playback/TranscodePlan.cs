@@ -1,0 +1,339 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using StroopwafelCast.Core.Probing;
+
+namespace StroopwafelCast.Core.Playback;
+
+/// <summary>
+/// A picture subtitle drawn into the video: an embedded stream of input 0, or a sidecar file read as a second input,
+/// with the frame size it was authored on (PGS: its presentation size; DVD: its canvas). <paramref name="SidecarStart"/>
+/// is the sidecar's first timestamp in seconds: ffmpeg measures an input's times and seeks from its first timestamp,
+/// so a sidecar input is seeked and offset with that in mind (see <see cref="TranscodePlan.Arguments"/>).
+/// </summary>
+/// <param name="DiscSubpicture">
+/// A DVD title's physical subpicture stream, carried in the disc pipe itself (<c>0:s:0</c>) with
+/// <paramref name="Palette"/> (16 "rrggbb": ffmpeg's dvdsub decoder gets none from a pipe).
+/// </param>
+public sealed record BurnIn(
+    int? StreamIndex, string? SidecarPath, int CanvasWidth, int CanvasHeight, double SidecarStart = 0, int? DiscSubpicture = null,
+    IReadOnlyList<string>? Palette = null);
+
+/// <summary>
+/// How to transcode: the box the picture must fit in (the device's screen for Auto, or the Quality menu's choice;
+/// never upscaled; orientation-free), the menu's height when the user chose one (lower bitrate caps), and an optional
+/// subtitle to burn in.
+/// </summary>
+public sealed record TranscodeRequest(int BoxWidth, int BoxHeight, int? QualityHeight, BurnIn? Burn);
+
+/// <summary>What a transcode produces, for the response headers, the player's info line and the log.</summary>
+public sealed record TranscodeOutput(int Width, int Height, int MaxrateKbps, bool GpuDecode, TranscodeEncoder Encoder, string Summary);
+
+/// <summary>
+/// Turns a source and a <see cref="TranscodeRequest"/> into ffmpeg arguments: H.264 in fragmented MP4, starting with
+/// an IDR frame exactly at the requested time. On NVENC everything after decoding stays on the GPU (CUDA filters,
+/// no copies through system memory); NVDEC decodes what Turing can, anything else is decoded in software and uploaded
+/// in the same graph (so ffmpeg's own silent software fallback, e.g. for H.264 High 10, also works).
+/// </summary>
+public static partial class TranscodePlan
+{
+    /// <summary>The CPU path stops at 1080p: libx264 needs about 9 cores for one 1080p stream already.</summary>
+    public const int CpuMaxWidth = 1920, CpuMaxHeight = 1080;
+
+    /// <summary>Video codecs and pixel formats the Turing NVDEC decodes (H.264 only 8-bit 4:2:0; HEVC not 4:2:2; no AV1).</summary>
+    public static bool NvdecDecodes(ProbeStream video)
+    {
+        var pix = video.PixelFormat ?? "yuv420p";
+        bool Is420(bool highBitDepth) => pix is "yuv420p" or "yuvj420p" || (highBitDepth && pix is "yuv420p10le" or "yuv420p12le");
+        return video.Codec switch
+        {
+            "h264" => Is420(false) && (video.BitDepth ?? 8) == 8,
+            "hevc" => Is420(true) || pix.StartsWith("yuv444p", StringComparison.Ordinal),
+            "vp9" => Is420(true),
+            "vc1" or "wmv3" or "mpeg1video" or "mpeg2video" or "mpeg4" or "vp8" => Is420(false),
+            _ => false,
+        };
+    }
+
+    public static bool IsHdr(ProbeStream video) =>
+        video.ColorTransfer is "smpte2084" or "arib-std-b67" || video.DvProfile is not null;
+
+    /// <summary>The picture as shown: square pixels (anamorphic DVD 720×576 at 64:45 → 1024×576), turned as the file says.</summary>
+    public static (int Width, int Height) DisplaySize(ProbeStream video)
+    {
+        double width = video.Width ?? 0, height = video.Height ?? 0;
+        if (Sar(video.SampleAspectRatio) is { } sar) width *= sar;
+        return video.Rotation is 90 or 270 ? (Even(height), Even(width)) : (Even(width), Even(height));
+    }
+
+    /// <summary>
+    /// Fits a picture into a box without upscaling, long side to long side (a portrait phone video in a landscape
+    /// box keeps its size), even dimensions.
+    /// </summary>
+    public static (int Width, int Height) Fit(int width, int height, int boxWidth, int boxHeight)
+    {
+        if (width <= 0 || height <= 0) return (Math.Max(2, Even(width)), Math.Max(2, Even(height)));
+        double longSide = Math.Max(width, height), shortSide = Math.Min(width, height);
+        double boxLong = Math.Max(boxWidth, boxHeight), boxShort = Math.Min(boxWidth, boxHeight);
+        var scale = Math.Min(1, Math.Min(boxLong / longSide, boxShort / shortSide));
+        return (Math.Max(2, Even(width * scale)), Math.Max(2, Even(height * scale)));
+    }
+
+    /// <summary>The bitrate cap: by pixel count for Auto (quality first: CQ 23 decides, this only caps), fixed for the Quality menu.</summary>
+    public static int MaxrateKbps(int width, int height, int? qualityHeight) => qualityHeight switch
+    {
+        >= 1440 => 16_000,
+        >= 1080 => 10_000,
+        >= 720 => 5_000,
+        > 0 => 2_000,
+        _ => ((long)width * height) switch
+        {
+            > 4_500_000 => 40_000,
+            > 2_300_000 => 20_000,
+            > 1_000_000 => 12_000,
+            > 450_000 => 6_000,
+            _ => 3_000,
+        },
+    };
+
+    /// <summary>
+    /// Where burned-in subtitles go: a canvas taller than the (cropped) picture means the film was cut out of that frame,
+    /// so the picture is padded back to it (black bars, as authored) and subtitles land where they were placed; any other
+    /// canvas is scaled onto the picture. A DVD canvas as wide as the stored video shares its pixel aspect.
+    /// </summary>
+    public static (int Height, int Top) PadFor(ProbeStream video, BurnIn burn, int outWidth, int outHeight)
+    {
+        double canvasAspect = burn.CanvasWidth / (double)Math.Max(1, burn.CanvasHeight);
+        if (burn.CanvasWidth == video.Width && Sar(video.SampleAspectRatio) is { } sar) canvasAspect *= sar;
+        var pictureAspect = outWidth / (double)outHeight;
+        if (canvasAspect >= pictureAspect * 0.98) return (outHeight, 0);
+        var padded = Even(outWidth / canvasAspect);
+        return (padded, Even((padded - outHeight) / 2.0));
+    }
+
+    public static List<string> Arguments(RemuxRequest request, TranscodeEncoder encoder, out TranscodeOutput output)
+    {
+        var t = request.Transcode ?? throw new ArgumentException("Not a transcode.", nameof(request));
+        var video = request.Source.Video ?? throw new RemuxException("The file has no video stream.");
+        var gpu = encoder == TranscodeEncoder.Nvenc;
+        var gpuDecode = gpu && NvdecDecodes(video);
+        var hdr = IsHdr(video);
+
+        var (displayWidth, displayHeight) = DisplaySize(video);
+        int boxWidth = t.BoxWidth, boxHeight = t.BoxHeight;
+        if (!gpu) (boxWidth, boxHeight) = (Math.Min(boxWidth, CpuMaxWidth), Math.Min(boxHeight, CpuMaxHeight));
+        var (width, height) = Fit(displayWidth, displayHeight, boxWidth, boxHeight);
+        var (frameHeight, padTop) = t.Burn is { } burn ? PadFor(video, burn, width, height) : (height, 0);
+        var maxrate = MaxrateKbps(width, frameHeight, t.QualityHeight);
+        var gop = Math.Max(12, (int)Math.Round((video.FrameRate is > 0 and < 121 ? video.FrameRate.Value : 25) * 2));
+
+        var args = new List<string> { "-nostdin", "-hide_banner", "-v", "error" };
+        if (gpu) args.AddRange(["-init_hw_device", "cuda=cu:0", "-filter_hw_device", "cu"]);
+        if (gpuDecode) args.AddRange(["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"]);
+        var disc = request.Source.Disc is not null;
+        if (disc)
+        {
+            // A disc title comes through stdin from the VOBU at or before the start (DvdTitleStream). ffmpeg can't seek a
+            // pipe, and an input -ss there misplaced the start by seconds, so the trim is an output option: decode from the
+            // VOBU, drop what comes before the start (under a second).
+            args.Add("-noautorotate");
+            if (t.Burn is { DiscSubpicture: not null } discBurn)
+            {
+                args.AddRange(["-canvas_size", $"{discBurn.CanvasWidth}x{discBurn.CanvasHeight}"]);
+                if (discBurn.Palette is { Count: 16 } palette) args.AddRange(["-palette", string.Join(',', palette)]);
+            }
+            args.AddRange(["-analyzeduration", "1000000", "-probesize", "2000000", "-f", "mpeg", "-i", "pipe:0"]);
+            if (request.DiscSkip > 0.001) args.AddRange(["-ss", request.DiscSkip.ToString("0.###", CultureInfo.InvariantCulture)]);
+        }
+        else
+        {
+            var seek = request.Start > 0 ? request.Start.ToString("0.###", CultureInfo.InvariantCulture) : null;
+            if (seek is not null) args.AddRange(["-ss", seek]);
+            args.Add("-noautorotate"); // turned explicitly below, on the GPU too
+            args.AddRange(["-i", "file:" + request.Source.FullPath]);
+            if (t.Burn is { } subtitles) args.AddRange(SubtitleInput(request, subtitles));
+        }
+        // The disc pipe holds only the picture, the chosen sound (and subtitles to draw in), in the order ffmpeg finds them.
+        var videoInput = disc ? "0:v:0" : $"0:{video.Index}";
+        var audioInput = disc ? "0:a:0" : $"0:{request.Audio.Index}";
+
+        var chain = new List<string>();
+        if (gpu)
+        {
+            chain.Add("format=nv12|p010le|cuda");
+            chain.Add("hwupload");
+            if (video.FieldOrder != "progressive") chain.Add("bwdif_cuda=0:-1:1"); // only frames flagged interlaced
+            chain.AddRange(video.Rotation switch
+            {
+                90 => ["transpose_cuda=dir=clock"],
+                270 => ["transpose_cuda=dir=cclock"],
+                180 => ["transpose_cuda=dir=clock", "transpose_cuda=dir=clock"],
+                _ => [],
+            });
+            if (hdr)
+            {
+                // Scale while still 10-bit, then tone-map to 8-bit SDR (Dolby Vision metadata applied too).
+                chain.Add($"scale_cuda=w={width}:h={height}:format=p010le:reset_sar=1");
+                chain.Add("tonemap_cuda=format=nv12:tonemap=bt2390:p=bt709:t=bt709:m=bt709");
+            }
+            else chain.Add($"scale_cuda=w={width}:h={height}:format=nv12:reset_sar=1");
+            // pad_cuda changes the pixel aspect to keep the old picture's shape; the bars are real pixels here.
+            if (frameHeight != height) chain.Add($"pad_cuda=w={width}:h={frameHeight}:x=0:y={padTop},setsar=1");
+        }
+        else
+        {
+            if (video.FieldOrder != "progressive") chain.Add("bwdif=0:-1:1");
+            chain.AddRange(video.Rotation switch
+            {
+                90 => ["transpose=clock"],
+                270 => ["transpose=cclock"],
+                180 => ["hflip", "vflip"],
+                _ => [],
+            });
+            chain.Add($"scale={width}:{height}:flags=bicubic");
+            chain.Add("setsar=1");
+            chain.Add(hdr ? "tonemapx=tonemap=bt2390:p=bt709:t=bt709:m=bt709:format=yuv420p" : "format=yuv420p");
+            if (frameHeight != height) chain.Add($"pad={width}:{frameHeight}:0:{padTop}");
+        }
+
+        string graph;
+        if (t.Burn is { } b)
+        {
+            var subtitle = b.DiscSubpicture is not null ? "0:s:0" : b.StreamIndex is { } index ? $"1:{index}" : "1:0";
+            var picture = $"[{videoInput}]{string.Join(',', chain)}[base]";
+            graph = gpu
+                ? $"{picture};[{subtitle}]scale={width}:{frameHeight},format=yuva420p,hwupload[sub];[base][sub]overlay_cuda=eof_action=pass[v]"
+                : $"{picture};[{subtitle}]scale={width}:{frameHeight}[sub];[base][sub]overlay=eof_action=pass,format=yuv420p[v]";
+        }
+        else graph = $"[{videoInput}]{string.Join(',', chain)}[v]";
+        args.AddRange(["-filter_complex", graph, "-map", "[v]", "-map", audioInput]);
+
+        var rate = $"{maxrate}k";
+        var buffer = $"{maxrate * 2}k";
+        // No B-frames: with them the first picture comes a few frames after the start (the encoder's reordering
+        // delay), and a browser asked to show the start of a replaced stream finds no picture there and waits forever.
+        // Costs ~10-15 % bitrate at the same quality; also a little faster.
+        args.AddRange(gpu
+            ? ["-c:v", "h264_nvenc", "-preset", "p4", "-tune", "hq", "-rc", "vbr", "-cq", "23", "-b:v", "0", "-maxrate", rate, "-bufsize", buffer,
+                "-bf", "0", "-spatial-aq", "1", "-profile:v", "high", "-g", gop.ToString(CultureInfo.InvariantCulture)]
+            : ["-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-maxrate", rate, "-bufsize", buffer,
+                "-bf", "0", "-profile:v", "high", "-g", gop.ToString(CultureInfo.InvariantCulture)]);
+        // The audio is always converted: a copied track starts at the source keyframe before the start (copies aren't
+        // trimmed), and the output would follow it, putting picture and subtitles a second or so late.
+        Remuxer.AddAudioAndOutput(args, request with { ConvertAudio = true });
+
+        output = new TranscodeOutput(width, frameHeight, maxrate, gpuDecode, encoder,
+            $"{Name(video)} {video.Width}×{video.Height} → H.264 {width}×{frameHeight}");
+        return args;
+    }
+
+    /// <summary>How far before the start the subtitles are read, so one already on screen there shows at once.</summary>
+    public const double SubtitleLead = 10;
+
+    /// <summary>
+    /// The subtitles as their own input (the film again for an embedded track, else the sidecar file), read from
+    /// <see cref="SubtitleLead"/> seconds before the start: ffmpeg only draws a subtitle from its own event, so one
+    /// that began before a seek point would otherwise stay away until the next. ffmpeg starts an input at its first
+    /// timestamp (a sidecar's first subtitle; the film's start for embedded tracks, already what -ss counts from) and
+    /// seeks from there, so the input is seeked and offset to make subtitle time T play at T - start, like the video.
+    /// </summary>
+    private static List<string> SubtitleInput(RemuxRequest request, BurnIn burn)
+    {
+        var first = burn.StreamIndex is null ? burn.SidecarStart : 0;
+        var from = request.Start - Math.Min(request.Start, SubtitleLead);
+        var seek = Math.Max(0, from - first);
+        var offset = seek + first - request.Start;
+        var args = new List<string>();
+        if (seek > 0.0005) args.AddRange(["-ss", seek.ToString("0.###", CultureInfo.InvariantCulture)]);
+        if (Math.Abs(offset) > 0.0005) args.AddRange(["-itsoffset", offset.ToString("0.###", CultureInfo.InvariantCulture)]);
+        args.AddRange(["-canvas_size", $"{burn.CanvasWidth}x{burn.CanvasHeight}", "-i", "file:" + (burn.SidecarPath ?? request.Source.FullPath)]);
+        return args;
+    }
+
+    /// <summary>"HEVC 10-bit", "MPEG-4", "H.264": for the log and the player's info line.</summary>
+    public static string Name(ProbeStream video)
+    {
+        var name = video.Codec switch
+        {
+            "hevc" => "HEVC",
+            "h264" => "H.264",
+            "mpeg4" => "MPEG-4",
+            "mpeg2video" => "MPEG-2",
+            "mpeg1video" => "MPEG-1",
+            "vc1" or "wmv3" => "VC-1",
+            "av1" => "AV1",
+            "vp9" => "VP9",
+            "vp8" => "VP8",
+            { } other => other.ToUpperInvariant(),
+            null => "Video",
+        };
+        if (video.BitDepth is > 8) name += $" {video.BitDepth}-bit";
+        if (video.DvProfile is { } dv) name += $" Dolby Vision {dv}";
+        else if (video.ColorTransfer == "smpte2084") name += " HDR10";
+        else if (video.ColorTransfer == "arib-std-b67") name += " HLG";
+        return name;
+    }
+
+    private static double? Sar(string? sar)
+    {
+        if (sar?.Split(':') is not [var n, var d]) return null;
+        if (!double.TryParse(n, NumberStyles.Float, CultureInfo.InvariantCulture, out var num)
+            || !double.TryParse(d, NumberStyles.Float, CultureInfo.InvariantCulture, out var den) || num <= 0 || den <= 0) return null;
+        var value = num / den;
+        return Math.Abs(value - 1) < 0.01 ? null : value;
+    }
+
+    private static int Even(double value) => (int)Math.Round(value / 2, MidpointRounding.AwayFromZero) * 2;
+
+    // ---- Subtitle canvases ---------------------------------------------------------------------------
+
+    /// <summary>
+    /// A PGS presentation size from its first segments: in a <c>.sup</c> file each segment starts with "PG", a 4-byte
+    /// PTS and DTS; in a Matroska packet the segments come bare. The Presentation Composition Segment (0x16) starts
+    /// with the width and height.
+    /// </summary>
+    public static (int Width, int Height)? PgsCanvas(ReadOnlySpan<byte> data)
+    {
+        var at = 0;
+        while (at + 3 <= data.Length)
+        {
+            if (data[at] == (byte)'P' && at + 1 < data.Length && data[at + 1] == (byte)'G') at += 10;
+            if (at + 3 > data.Length) return null;
+            var type = data[at];
+            var length = (data[at + 1] << 8) | data[at + 2];
+            if (type == 0x16 && at + 7 <= data.Length)
+            {
+                var width = (data[at + 3] << 8) | data[at + 4];
+                var height = (data[at + 5] << 8) | data[at + 6];
+                return width > 0 && height > 0 ? (width, height) : null;
+            }
+            if (type is < 0x14 or > 0x80) return null; // not a PGS segment
+            at += 3 + length;
+        }
+        return null;
+    }
+
+    [GeneratedRegex(@"^\s*size:\s*(\d+)\s*x\s*(\d+)", RegexOptions.Multiline | RegexOptions.IgnoreCase)]
+    private static partial Regex IdxSize();
+
+    [GeneratedRegex(@"^\s*timestamp:\s*(\d+):(\d+):(\d+):(\d+)", RegexOptions.Multiline | RegexOptions.IgnoreCase)]
+    private static partial Regex IdxTimestamp();
+
+    /// <summary>A <c>.sup</c> file's first presentation time in seconds (the "PG" header's 90 kHz PTS).</summary>
+    public static double SupStart(ReadOnlySpan<byte> data) =>
+        data.Length >= 6 && data[0] == (byte)'P' && data[1] == (byte)'G'
+            ? ((uint)data[2] << 24 | (uint)data[3] << 16 | (uint)data[4] << 8 | data[5]) / 90_000.0
+            : 0;
+
+    /// <summary>A VobSub <c>.idx</c> file's first "timestamp: 00:00:38:122".</summary>
+    public static double IdxStart(string idx) =>
+        IdxTimestamp().Match(idx) is { Success: true } m
+            ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) * 3600 + int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) * 60
+              + int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture) + int.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture) / 1000.0
+            : 0;
+
+    /// <summary>A VobSub <c>.idx</c> file's "size: 720x576" line.</summary>
+    public static (int Width, int Height)? IdxCanvas(string idx) =>
+        IdxSize().Match(idx) is { Success: true } m
+            ? (int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture))
+            : null;
+}

@@ -1,0 +1,229 @@
+using System.Security.Claims;
+using StroopwafelCast.Api.Auth;
+using StroopwafelCast.Core.Data;
+using StroopwafelCast.Core.Entities;
+using StroopwafelCast.Core.Images;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+
+namespace StroopwafelCast.Api.Endpoints;
+
+/// <param name="ImageHash">Their picture's version (<c>/api/users/{id}/image?v=…</c>), or null without one.</param>
+public sealed record UserResponse(Guid Id, string Username, string DisplayName, bool IsAdmin, DateTime CreatedAt, DateTime? LastLoginAt,
+    string? ImageHash)
+{
+    public static UserResponse From(User user) =>
+        new(user.Id, user.Username, user.DisplayName, user.IsAdmin, user.CreatedAt, user.LastLoginAt, user.ImageHash);
+}
+
+/// <param name="DisplayName">The name people see; empty or left out gives the username.</param>
+public sealed record CreateUserRequest(string Username, string Password, bool IsAdmin, string? DisplayName = null);
+
+/// <param name="DisplayName">The name people see; empty gives the username, left out keeps it.</param>
+public sealed record UpdateUserRequest(string Username, bool IsAdmin, string? DisplayName = null);
+
+public sealed record SetPasswordRequest(string Password);
+
+/// <summary>
+/// Administration → Users: admins add people, rename them (username and display name), give them a picture, make them
+/// admin, reset their password and remove them. Everyone changes their own display name and picture (<c>AuthEndpoints</c>).
+/// There's always an admin: nobody can remove themselves or change their own admin rights (only admins get here).
+/// </summary>
+public static class UserEndpoints
+{
+    public static void MapUserEndpoints(this IEndpointRouteBuilder api)
+    {
+        var group = api.MapGroup("/users").WithTags("Users").RequireAuthorization(Policies.Admin);
+        group.MapGet("/", async (StroopwafelCastDbContext db, CancellationToken ct) =>
+        {
+            var users = await db.Users.AsNoTracking().OrderBy(u => u.CreatedAt).ToListAsync(ct);
+            return users.Select(UserResponse.From).ToList();
+        });
+        group.MapPost("/", CreateAsync);
+        group.MapPut("/{id:guid}", UpdateAsync);
+        group.MapPut("/{id:guid}/password", SetPasswordAsync);
+        group.MapDelete("/{id:guid}", DeleteAsync);
+        // The picture itself as the body (any picture Skia reads); the client sends the file as is.
+        group.MapPut("/{id:guid}/image", SetImageAsync).ExcludeFromDescription();
+        group.MapDelete("/{id:guid}/image", RemoveImageAsync);
+        // Everyone signed in sees people's pictures (the top bar, and later wherever people show).
+        api.MapGet("/users/{id:guid}/image", ImageAsync).WithTags("Users").RequireAuthorization().ExcludeFromDescription();
+    }
+
+    private static async Task<Results<Ok<UserResponse>, ValidationProblem>> CreateAsync(
+        CreateUserRequest request, StroopwafelCastDbContext db, IPasswordHasher<User> hasher, CancellationToken ct)
+    {
+        var errors = UserRules.Validate(request.Username, request.Password);
+        UserRules.ValidateDisplayName(errors, request.DisplayName);
+        if (errors.Count > 0)
+            return TypedResults.ValidationProblem(errors);
+
+        var username = request.Username.Trim();
+        var user = new User
+        {
+            Username = username, NormalizedUsername = User.Normalize(username), DisplayName = request.DisplayName?.Trim() ?? "",
+            IsAdmin = request.IsAdmin,
+        };
+        user.PasswordHash = hasher.HashPassword(user, request.Password);
+        db.Users.Add(user);
+        if (!await SaveUniqueAsync(db, user, ct))
+            return NameTaken();
+        return TypedResults.Ok(UserResponse.From(user));
+    }
+
+    private static async Task<Results<Ok<UserResponse>, ValidationProblem, NotFound>> UpdateAsync(
+        Guid id, UpdateUserRequest request, ClaimsPrincipal principal, StroopwafelCastDbContext db, UserSessions sessions, CancellationToken ct)
+    {
+        var user = await db.Users.FindAsync([id], ct);
+        if (user is null)
+            return TypedResults.NotFound();
+
+        var errors = new Dictionary<string, string[]>();
+        UserRules.ValidateUsername(errors, request.Username);
+        UserRules.ValidateDisplayName(errors, request.DisplayName);
+        if (id == principal.GetUserId() && request.IsAdmin != user.IsAdmin)
+            errors["isAdmin"] = ["You can't change your own administrator rights."];
+        if (errors.Count > 0)
+            return TypedResults.ValidationProblem(errors);
+
+        user.Username = request.Username.Trim();
+        user.NormalizedUsername = User.Normalize(user.Username);
+        if (request.DisplayName is not null) user.DisplayName = request.DisplayName.Trim(); // blank: the (new) username
+        user.IsAdmin = request.IsAdmin;
+        if (!await SaveUniqueAsync(db, user, ct))
+            return NameTaken();
+        sessions.Forget(id);
+        return TypedResults.Ok(UserResponse.From(user));
+    }
+
+    private static async Task<Results<NoContent, ValidationProblem, NotFound>> SetPasswordAsync(
+        Guid id, SetPasswordRequest request, ClaimsPrincipal principal, StroopwafelCastDbContext db, IPasswordHasher<User> hasher,
+        UserSessions sessions, HttpContext http, CancellationToken ct)
+    {
+        var errors = new Dictionary<string, string[]>();
+        UserRules.ValidatePassword(errors, request.Password);
+        if (errors.Count > 0)
+            return TypedResults.ValidationProblem(errors);
+
+        var user = await db.Users.FindAsync([id], ct);
+        if (user is null)
+            return TypedResults.NotFound();
+
+        await StorePasswordAsync(user, request.Password, db, hasher, sessions, ct);
+        if (id == principal.GetUserId())
+            await SignInAgainAsync(http, user);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<Results<NoContent, ValidationProblem, NotFound>> DeleteAsync(
+        Guid id, ClaimsPrincipal principal, StroopwafelCastDbContext db, UserSessions sessions, UserImages images, CancellationToken ct)
+    {
+        if (id == principal.GetUserId())
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["id"] = ["You can't remove yourself."] });
+
+        // Their watch history and favourites go with them (database cascades), and their picture.
+        var picture = await db.Users.Where(u => u.Id == id).Select(u => u.ImageHash).FirstOrDefaultAsync(ct);
+        var removed = await db.Users.Where(u => u.Id == id).ExecuteDeleteAsync(ct);
+        sessions.Forget(id);
+        if (removed > 0)
+            images.Forget(picture, picture is not null && await db.Users.AnyAsync(u => u.ImageHash == picture, ct));
+        return removed == 0 ? TypedResults.NotFound() : TypedResults.NoContent();
+    }
+
+    /// <summary>A picture an admin chose for someone (the request body, up to 20 MB): cropped square and kept small.</summary>
+    private static async Task<Results<Ok<UserResponse>, NotFound, ValidationProblem>> SetImageAsync(
+        Guid id, HttpRequest http, StroopwafelCastDbContext db, UserImages images, CancellationToken ct)
+    {
+        var user = await db.Users.FindAsync([id], ct);
+        if (user is null) return TypedResults.NotFound();
+        var (hash, problem) = await ReadPictureAsync(http, images, ct);
+        if (problem is not null) return problem;
+        await SetPictureAsync(db, images, user, hash, ct);
+        return TypedResults.Ok(UserResponse.From(user));
+    }
+
+    /// <summary>The picture in the request body (up to 20 MB), kept cropped and small: its hash, or why it can't be.</summary>
+    internal static async Task<(string? Hash, ValidationProblem? Problem)> ReadPictureAsync(
+        HttpRequest http, UserImages images, CancellationToken ct)
+    {
+        if (http.ContentLength > UserImages.MaxBytes) return (null, InvalidImage("At most 20 MB."));
+        using var buffer = new MemoryStream();
+        await http.Body.CopyToAsync(buffer, ct);
+        if (buffer.Length > UserImages.MaxBytes) return (null, InvalidImage("At most 20 MB."));
+        return images.Save(buffer.ToArray()) is { } hash
+            ? (hash, null)
+            : (null, InvalidImage("That isn't a picture this server can read."));
+    }
+
+    private static async Task<Results<NoContent, NotFound>> RemoveImageAsync(Guid id, StroopwafelCastDbContext db, UserImages images, CancellationToken ct)
+    {
+        var user = await db.Users.FindAsync([id], ct);
+        if (user is null) return TypedResults.NotFound();
+        await SetPictureAsync(db, images, user, null, ct);
+        return TypedResults.NoContent();
+    }
+
+    /// <summary>Gives someone another picture (or none) and lets go of the old one when nobody else has it.</summary>
+    internal static async Task SetPictureAsync(StroopwafelCastDbContext db, UserImages images, User user, string? hash, CancellationToken ct)
+    {
+        var old = user.ImageHash;
+        if (old == hash) return;
+        user.ImageHash = hash;
+        await db.SaveChangesAsync(ct);
+        images.Forget(old, old is not null && await db.Users.AnyAsync(u => u.ImageHash == old, ct));
+    }
+
+    /// <summary>The picture, cached for good when asked for by its version (<c>?v=</c> the hash).</summary>
+    private static async Task<Results<PhysicalFileHttpResult, NotFound>> ImageAsync(
+        Guid id, string? v, StroopwafelCastDbContext db, UserImages images, HttpContext http, CancellationToken ct)
+    {
+        var hash = await db.Users.Where(u => u.Id == id).Select(u => u.ImageHash).FirstOrDefaultAsync(ct);
+        if (images.PathOf(hash) is not { } path || !File.Exists(path)) return TypedResults.NotFound();
+        http.Response.Headers.CacheControl = v == hash ? "private, max-age=31536000, immutable" : "private, no-cache";
+        return TypedResults.PhysicalFile(path, "image/jpeg");
+    }
+
+    private static ValidationProblem InvalidImage(string message) =>
+        TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["image"] = [message] });
+
+    /// <summary>A new password and a new stamp: every other session of this user is signed out.</summary>
+    internal static async Task StorePasswordAsync(
+        User user, string password, StroopwafelCastDbContext db, IPasswordHasher<User> hasher, UserSessions sessions, CancellationToken ct)
+    {
+        user.PasswordHash = hasher.HashPassword(user, password);
+        user.SecurityStamp = User.NewStamp();
+        await db.SaveChangesAsync(ct);
+        sessions.Forget(user.Id);
+    }
+
+    /// <summary>The current cookie gets the new stamp, so changing your own password keeps you signed in here.</summary>
+    internal static async Task SignInAgainAsync(HttpContext http, User user)
+    {
+        var result = await http.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, ClaimsPrincipalExtensions.CreatePrincipal(user),
+            new AuthenticationProperties { IsPersistent = result.Properties?.IsPersistent ?? false });
+    }
+
+    /// <summary>Saves a new or renamed user, or false when the name is taken (ignoring case).</summary>
+    private static async Task<bool> SaveUniqueAsync(StroopwafelCastDbContext db, User user, CancellationToken ct)
+    {
+        if (await db.Users.AnyAsync(u => u.NormalizedUsername == user.NormalizedUsername && u.Id != user.Id, ct))
+            return false;
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqliteException { SqliteErrorCode: 19 })
+        {
+            return false; // two admins adding the same name at once: the unique index decides
+        }
+    }
+
+    private static ValidationProblem NameTaken() =>
+        TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["username"] = ["That username is already taken."] });
+}
