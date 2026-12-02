@@ -18,8 +18,6 @@ Administration → **Live TV** → **Add**:
 their id; for others, pick the guide channel in the channel's row. Tuner channels get their guide from the broadcast
 itself.
 
-Playlists refresh daily and guides twice a day; a failed refresh keeps what was there and says why.
-
 ## Channels
 
 - In Administration → Live TV, drag channels into the order everyone sees, or hide the ones nobody watches.

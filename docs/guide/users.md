@@ -24,6 +24,6 @@ last played, where they were, and favourites. Your libraries, posters and collec
 3. **Preview** shows what will be imported for each person, and what couldn't be matched. Nothing is written yet.
 4. **Import**.
 
-Items are matched by their file (folder, name and size), then by their TMDB or IMDb id, so it works best with the same
-media folders. Importing merges: nothing already here is lost, and you can import again later.
+It works best when StroopwafelCast has the same media folders as the other server. Importing merges: nothing already
+here is lost, and you can import again later.
 Signed in to Jellyfin or Emby as an administrator, you import everyone; as someone else, only yourself.

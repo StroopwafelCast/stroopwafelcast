@@ -28,5 +28,4 @@ Administration → System → **Status** shows it too. On TrueNAS, see [TrueNAS 
 The processor does it, at most two films at a time and at most at 1080p. A recent desktop processor keeps up easily;
 on a small NAS processor a 4K or HEVC film may not. Intel and AMD graphics aren't used yet.
 
-When every conversion is in use, the next person gets "Too many videos are being converted" until one stops. A
-paused film gives its conversion up after a few minutes and picks up where it was when you press play.
+When every conversion is in use, the next person gets "Too many videos are being converted" until one stops.

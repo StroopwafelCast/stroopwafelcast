@@ -16,11 +16,10 @@ music folder (`/media/music`).
 
 ## Covers and artists
 
-- An album's cover comes from the songs themselves, or a `cover.jpg`/`folder.jpg` next to them. An album without one
-  gets its cover from the Cover Art Archive.
-- An artist's picture is an `artist.jpg` or `folder.jpg` in their folder, else one from Deezer or Wikidata. Their bio
-  is the first paragraph of their Wikipedia page, in the library's language when there is one.
-- That looking up is the library's **Fetch artist pictures and info** switch; it needs no keys or accounts.
+- An album's cover comes from the songs themselves, or a `cover.jpg`/`folder.jpg` next to them. An artist's picture
+  is an `artist.jpg` or `folder.jpg` in their folder.
+- Without those, covers, artist pictures and bios are looked up online, unless the library's **Fetch artist pictures
+  and info** switch is off. It needs no keys or accounts.
 
 ## Playing
 

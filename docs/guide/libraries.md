@@ -43,7 +43,8 @@ Series/
 ```
 
 - Season folders can be called `Season 2`, `Seizoen 2`, `Staffel 2`, `S2` or just `2`; `Specials` is season 0.
-- In the file name, `S01E02` wins, then `1x02`, then `Episode 2` or a leading `02` with the folder's season.
+- Episode numbers come from `S01E02` in the file name, or from `1x02`, `Episode 2` or a leading `02` (with the
+  season from its folder).
 - A file without an episode number still shows, in its folder's season, and is listed under Needs attention.
 - Seasons and episodes get their titles from TMDB. If a show's seasons are numbered differently there (a DVD order,
   an anime's absolute order), pick the right one in the show's ⋯ menu → **Episode order**.
@@ -74,11 +75,9 @@ for the right one, done. **Refresh metadata** in the same menu fetches its detai
 ## When new files show up
 
 - Right after a library is added or its folders change.
-- **On a local disk:** a few seconds after a copy into the folder has finished (a season copied in is one scan after
-  its last episode). Administration → Libraries says "Copying in…" meanwhile.
-- **On a network share** (SMB, NFS) mounted on the computer: its server doesn't report what other computers copy onto
-  it, so those libraries pick new files up at the scan every 6 hours, or with **Scan now** in Administration →
-  Libraries.
+- **On a local disk:** a few seconds after a copy into the folder has finished.
+- **On a network share** (SMB, NFS): a share doesn't report what other computers copy onto it, so new files come in at
+  the next scheduled scan, or with **Scan now** in Administration → Libraries.
 
 ## A library's settings
 
@@ -91,9 +90,8 @@ Each library has these switches, in Administration → Libraries → Edit:
 - **Automatically add to collection:** puts each film in the collection TMDB says it belongs to (Star Wars, John
   Wick…). A collection shows once two of its films are here. Admins also make their own on a library's Collections
   page and add films by hand.
-- **Make seek bar thumbnails:** the previews over the seek bar. Made in the background after a scan.
-- **Find intros and credits:** for **Skip intro** and Up next at the end credits. Found from the sound episodes of a
-  season share, in the background after a scan.
+- **Make seek bar thumbnails:** the previews over the seek bar.
+- **Find intros and credits:** for **Skip intro**, and **Up next** at the end credits.
 - **Prefer artwork stored with the media** (`folder.jpg`, `fanart.jpg`) over TMDB's.
 
 Administration → System → **Tasks** shows the background work and lets you run it now.

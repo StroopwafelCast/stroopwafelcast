@@ -36,5 +36,5 @@ comma-separated list of addresses and networks, e.g. `- StroopwafelCast__KnownPr
 
 ## Watching on a slow connection
 
-The player's **Quality** menu is on **Auto**: it measures the connection and picks a smaller size when the film
-doesn't fit through it, and goes back up when it does. See [Watching](watching.md#quality).
+The player's **Quality** menu is on **Auto**: it picks a smaller size when the connection needs it. See
+[Watching](watching.md#quality).

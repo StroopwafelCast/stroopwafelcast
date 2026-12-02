@@ -36,13 +36,10 @@ On a TrueNAS SCALE system, follow [TrueNAS SCALE](truenas.md) instead.
 ## The first scan
 
 The first scan reads every file and fetches posters and descriptions from TMDB; a few hundred films take a few minutes.
-You can start watching while it runs. Seek bar thumbnails and intro detection are made afterwards, in the background,
-and wait while someone is watching.
+You can start watching while it runs.
 
-After that, films and episodes you copy into those folders show up by themselves a few seconds after the copy has
-finished. If the folders are a network share mounted on that computer, they show up at the next scan instead: every
-6 hours, or **Scan now** in Administration → Libraries. [Libraries and file names](libraries.md) has how to name
-things so they're found.
+Films and episodes you copy in later show up by themselves. [Libraries and file names](libraries.md) has when, and how
+to name things so they're found.
 
 ## Where things are kept
 

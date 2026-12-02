@@ -17,8 +17,8 @@ channels alike.
 Administration → **Recorder**:
 
 - **Recordings folder:** where recordings go. Without one, they go in `./config/recordings`, next to the database.
-- **Start early / end late:** 1 and 5 minutes, so a programme that starts or runs late isn't cut off.
-- **Keep free (GB):** stops recordings before the disk is full (10 GB).
+- **Start early / end late:** so a programme that starts or runs late isn't cut off.
+- **Keep free (GB):** stops recordings before the disk is full.
 - **Recording format:** **Encoded to H.264 (mp4)** plays everywhere, iPhones included. **Original broadcast** keeps
   every picture, sound and subtitle stream as it was sent, unconverted.
 

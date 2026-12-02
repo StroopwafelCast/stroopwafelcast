@@ -6,7 +6,7 @@ StroopwafelCast makes it play: see [Video conversion](video-conversion.md).
 ## Where you left off
 
 - Stop a film or episode and **Resume** picks it up there, on any device. **From start** is next to it.
-- A film counts as watched from 90% on; an episode from where its end credits start, when those are known.
+- A film counts as watched near its end, an episode once its end credits start.
 - Home's **Continue watching** has what you're in the middle of, and **Next up** the next episode of the shows you
   watch. A show's Play button plays that next episode too.
 - Right-click (or long-press) any poster or episode to mark it played or unplayed, or add it to your favourites.
@@ -35,14 +35,13 @@ Every person has their own history. See [People](users.md), also for bringing yo
 - **Chapters:** marks on the seek bar and a Chapters menu, when the file has them.
 - **Seek previews:** hover over or drag the seek bar to see a thumbnail of that moment, once the library has made them.
 - **Skip intro and Up next:** while an episode's intro plays, a **Skip intro** button jumps past it. At the end credits
-  the next episode comes up, with a countdown. Both are found from what a season's episodes have in common.
+  the next episode comes up, with a countdown.
 - On a touch screen a tap shows or hides the controls; it never pauses.
 
 ## Quality
 
-The **Quality** menu is on **Auto**: the original, unless the connection can't carry it. Auto measures the connection
-while it plays, steps down to a smaller size when the film doesn't fit through, and back up when it does. It remembers
-the speed per network, so a phone on 4G starts small and at home starts at full size.
+The **Quality** menu is on **Auto**: the original, unless the connection can't carry it; then a smaller size until it
+can.
 
 Picking a size yourself (1440p, 1080p, 720p or 480p, the ones below the film's own) converts the film to that size; this
 device keeps that choice.
@@ -54,6 +53,6 @@ subtitle menu.
 
 ## When a film won't play
 
-The player tries the next way when one fails. When none works, it shows what it tried and what the browser supports.
+When nothing works, the player shows what it tried and what the browser supports.
 Take a screenshot of that screen and [open an issue](https://github.com/StroopwafelCast/stroopwafelcast/issues) with
 it, along with the logs (see [Install](install.md#logs)).
