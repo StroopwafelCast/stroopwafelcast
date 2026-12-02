@@ -14,22 +14,18 @@ services:
       - PUID=1000
       - PGID=1000
       - TZ=Europe/Amsterdam
-      # StroopwafelCast has a TMDB key built in (posters, descriptions, cast). Only if TMDB ever stops accepting it
-      # (Administration says so), get your own free key at themoviedb.org and put it here:
+      # StroopwafelCast has a TMDB key built in (posters, descriptions, cast). You can get your own free key
+      # at themoviedb.org and put it here:
       # - StroopwafelCast__Tmdb__ApiKey=your-own-key
     volumes:
-      # Database, settings, artwork and caches. Keep it; it's everything StroopwafelCast knows.
+      # StroopwafelCast's configuration
       - ./config:/config
       # Your media, read-only (StroopwafelCast never writes next to your files). One line per folder; in StroopwafelCast
       # add the library folders as /media/films, /media/series, /media/music ...
-      - /path/to/films:/media/films:ro
-      - /path/to/series:/media/series:ro
+      # - /path/to/films:/media/films:ro
+      # - /path/to/series:/media/series:ro
       # - /path/to/music:/media/music:ro
-      # A NAS share works too: see "nas-films" at the bottom, and use it like this:
-      # - nas-films:/media/films:ro
-      # TV recordings on a disk of their own (otherwise they go in ./config/recordings). Make the folder first, owned
-      # by PUID; no :ro, StroopwafelCast writes here. Then Administration → Recorder → Recordings folder: /recordings
-      # - /path/to/recordings:/recordings
+      
       # An RTL-SDR radio stick (see "RTL-SDR" below):
       # - /dev/bus/usb:/dev/bus/usb
 
@@ -54,13 +50,3 @@ services:
     # rtl-sdr udev rules on this computer (Debian/Ubuntu: apt install rtl-sdr).
     # device_cgroup_rules:
     #   - "c 189:* rmw"
-
-# A NAS share (SMB/CIFS), mounted by Docker itself. Fill in the address, share and account, and add it under
-# volumes above.
-# volumes:
-#   nas-films:
-#     driver: local
-#     driver_opts:
-#       type: cifs
-#       device: "//192.168.1.10/Video/Films"
-#       o: "username=you,password=secret,vers=3.0,ro,uid=1000,gid=1000"
