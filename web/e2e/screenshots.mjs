@@ -1,6 +1,6 @@
 // The website's screenshots, from the demo library scripts/screenshots.sh makes (run that, not this): sets a fresh
-// server up (account, libraries, made-up TV channels and radio stations, some history), then photographs Home, the
-// films, a film, the player, a show, the TV guide, music, a phone and the TV layout, in the dark theme.
+// server up (account, libraries, some history), photographs Home, the films, a film, the player, a show, music, a phone
+// and the TV layout, in the dark theme, and only then adds made-up TV channels and radio stations for the TV guide.
 import { mkdirSync, writeFileSync } from "node:fs"
 import { chromium, devices } from "playwright"
 
@@ -132,7 +132,11 @@ async function setUp() {
   await new Promise((r) => setTimeout(r, 3000))
   await waitFor("the scans", async () => (await get("/api/scans")).scans.length === 0, 900)
   log("scanned")
+}
 
+// Live TV and radio come last: everything but the guide is photographed without them, as on a server that has none
+// (Home's On now row would make it look like a TV service).
+async function addLiveTv() {
   await drawLogos()
   writeLists()
   await call("POST", "/api/livetv/playlists", {
@@ -143,6 +147,11 @@ async function setUp() {
     name: "Demo radio", location: `${FILES}/radio.m3u`, userAgent: null, referrer: null, refreshHours: null, purpose: "Radio",
   })
   await waitFor("the guide", async () => (await get("/api/livetv/sources")).guides.some((g) => g.programmeCount > 0), 120)
+  const live = await get("/api/livetv/channels")
+  for (const name of ["Cinema Classics", "Nature World"]) {
+    const ch = live.find((c) => c.name === name)
+    if (ch) await call("PUT", `/api/livetv/channels/${ch.id}/favorite`, { favorite: true })
+  }
   log("live TV and radio")
 }
 
@@ -173,11 +182,6 @@ async function history(libs) {
     episodes.filter((e) => e.seriesTitle === show && e.seasonNumber === season && e.episodeNumber <= upTo)
   for (const e of [...played("Bonanza", 1, 4), ...played("Sherlock Holmes", 1, 2), ...played("Flash Gordon", 1, 1)])
     await call("PUT", `/api/items/${e.id}/user-data`, { played: true })
-  const live = await get("/api/livetv/channels")
-  for (const name of ["Cinema Classics", "Nature World"]) {
-    const ch = live.find((c) => c.name === name)
-    if (ch) await call("PUT", `/api/livetv/channels/${ch.id}/favorite`, { favorite: true })
-  }
   log("history")
 }
 
@@ -248,8 +252,7 @@ const tos = await item(libs.Films, "Tears of Steel")
 await shot(page, "film", `/items/${tos.id}`)
 await player(tos.id)
 await shot(page, "series", `/items/${(await item(libs.Series, "Bonanza")).id}`)
-await shot(page, "guide", "/live-tv?view=guide")
-// The phone and the TV start from this sign-in, before music plays (a queue would bring the player bar along).
+// The other windows start from this sign-in, before music plays (a queue would bring the player bar along).
 const state = await ctx.storageState()
 
 // An album with a song playing, for the player bar.
@@ -272,5 +275,12 @@ const tvCtx = await browser.newContext({ viewport: { width: 1920, height: 1080 }
 await tvCtx.addInitScript(() => localStorage.setItem("stroopwafelcast.tv", "on"))
 await shot(await tvCtx.newPage(), "tv-home", "/")
 await tvCtx.close()
+
+// Now the made-up channels, for the guide (a window without the music queue).
+await addLiveTv()
+await waitForTasks()
+const guideCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: "dark", storageState: state })
+await shot(await guideCtx.newPage(), "guide", "/live-tv?view=guide")
+await guideCtx.close()
 
 await browser.close()
