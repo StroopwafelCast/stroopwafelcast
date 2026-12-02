@@ -20,7 +20,8 @@ Films/
 
 - The **folder name** wins over the file name, since folders are usually named by a person and files often aren't.
   A loose file in the library folder is named after itself.
-- Release names are cleaned up: `Free.Guy.2021.1080p.BluRay.x264-GRP` is "Free Guy" (2021).
+- Release-style names are cleaned up: `Night.of.the.Living.Dead.1968.1080p.x264.mkv` is "Night of the Living Dead"
+  (1968).
 - To pin a film to the right one, put its TMDB or IMDb id in the folder name: `Dune (2021) [tmdbid-438631]` or
   `[imdbid-tt1160419]`.
 - An `.nfo` file next to the film (from Kodi, Jellyfin or a ripper) is read first, ids included.
