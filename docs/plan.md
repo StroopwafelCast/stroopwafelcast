@@ -73,7 +73,7 @@ What the real library looks like (it drives the parser and tests):
 ~/Projects/stroopwafelcast/
   StroopwafelCast.slnx
   CLAUDE.md                 the rules that apply everywhere, and the index of docs/
-  docs/                     one file per subject (development, API conventions, UI rules, playback, …), plan.md, install.md
+  docs/                     one file per subject (development, API conventions, UI rules, playback, …), plan.md; guide/ is the user guide
   src/StroopwafelCast.Api/          endpoints grouped per feature, auth, OpenAPI, serves web/dist in production
   src/StroopwafelCast.Core/         entities, StroopwafelCastDbContext + migrations, services:
                             Scanning/ (walker, NamingParser, NfoReader, FfprobeService)   Images/ (ImageStore)
@@ -268,7 +268,7 @@ The user wanted Radio next to Live TV, added in Administration the same way: an 
 The user wants to hand StroopwafelCast (the rebrand, 2026-11-09) to friends as a container that works out of the box. Their choices: a **public image on GHCR** built by GitHub Actions from a version tag (the repo stays private), **a TMDB key built in** with `StroopwafelCast__Tmdb__ApiKey` to override it, **x86-64 only**, **Intel/AMD GPU transcoding later** (no hardware here to test it).
 - **Image:** `Dockerfile` (web → api → tools → runtime on `aspnet:10.0-resolute`, Ubuntu 26.04 like this machine: the same librtlsdr 2.0.1 and welle.io 2.7; welle-cli unpacked from the package without Qt, its libraries from apt; portable jellyfin-ffmpeg via `scripts/get-ffmpeg.sh`), published for linux-x64 only (every platform's native libraries had made it 1.45 GB; now ~775 MB). Port 8097, `/config`, tini + `docker/entrypoint.sh` (PUID/PGID 1000, device groups, `setpriv`), healthcheck on `/api/health`.
 - **App:** `/api/health` with the version (About shows it), `<Version>` 0.1.0, forwarded headers from `StroopwafelCast:KnownProxies` (private networks by default), immutable `/assets`, a database backup before migrations (`/config/backups`), a rejected TMDB key named in Administration, quiet startup (EF's SQLite rebuild warnings, DataProtection's container warning).
-- **For friends:** `compose.yaml` (commented: NVIDIA, DVB, RTL-SDR with hot-plug, CIFS, the TMDB override) and `docs/install.md`.
+- **For friends:** `compose.yaml` (commented: NVIDIA, DVB, RTL-SDR with hot-plug, CIFS, the TMDB override) and the guide (`docs/guide/`, published on stroopwafelcast.org).
 - **Release:** `.github/workflows/image.yml` on a `v*` tag: build, smoke test (health and version, SPA, ffprobe, welle-cli, not root, healthy), push `x.y.z`, `x.y`, `latest`. The user makes the package public once.
 - **Verified:** the whole e2e walkthrough against the image (`E2E_IMAGE`), a friend's first run from `compose.yaml` (`web/e2e/friend.mjs`: setup, `/media/films`, real TMDB matches with the built-in key, both films play; three clean runs), NVENC in a container (18× on HEVC 10-bit). The friend has no TV stick or RTL-SDR (films and series only), so those weren't tried in a container. The user's own instance runs in Docker on their server (2026-11-21).
 - **Found on the way:** the image was 1.45 GB with every platform's native libraries (linux-x64 only: ~775 MB); playing a film the first scan hadn't probed yet answered 422, now it's probed on the spot.
@@ -394,7 +394,7 @@ The user asked for recording: a programme once, and a show continuously. Their c
   - **Verified:** API tests on the simulated stick (Drie as broadcast with both its sounds and no conversion running, played with either; HEVC Een made as broadcast when all transcode slots are taken) and on playlists (a raw-TS MPEG-2 channel as broadcast over its one connection, flagged interlaced for the player; an HLS channel converted instead), the writer's stream maps, a TS with B-frames seeking to its keyframe (`PlaybackTests`), and a headless run (the Recorder tab, Een recorded as broadcast, listed, played in the film player).
   - **Not yet:** a recording from the real stick (the dev server holds it): a broadcast's teletext and DVB subtitles are only covered by falling back to no subtitles when ffmpeg can't copy them.
 - **Encoded recordings become MP4** (2026-11-14, the user's ask with the Recorder tab's new labels: "Recording format": Original broadcast / Encoded to H.264 (mp4)): written as MPEG-TS (crash-proof, continued after a restart), copied into an MP4 with its index in front once done, so they play directly instead of through a remux. As broadcast stays MPEG-TS.
-- **Phase 4: docs** (done 2026-11-14). CLAUDE.md → TV recording (now [tv-recording.md](tv-recording.md)); `compose.yaml` and `docs/install.md` (Recording TV, and the TrueNAS steps) give recordings an optional folder of their own, `/recordings`, made on the host first (Docker would make a missing one owned by root).
+- **Phase 4: docs** (done 2026-11-14). CLAUDE.md → TV recording (now [tv-recording.md](tv-recording.md)); `compose.yaml` and the install guide (now `docs/guide/recording.md` and `truenas.md`) give recordings an optional folder of their own, `/recordings`, made on the host first (Docker would make a missing one owned by root).
 - **Later:** chase play, TMDB metadata for recordings, teletext subtitles.
 
 ### M14 DVD discs with their menus (planned and phases 1–2 done 2026-11-15, phase 3 2026-11-21)

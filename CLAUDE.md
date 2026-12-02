@@ -4,7 +4,7 @@ A self-hosted media server (Jellyfin-like): ASP.NET Core 10 + EF Core (SQLite) b
 
 **Name:** the app is **StroopwafelCast** everywhere (2026-11-28): UI text, projects, namespaces, the `StroopwafelCast:` config section, `STROOPWAFELCAST_*` variables, `stroopwafelcast.*` storage keys, `X-StroopwafelCast-*` headers. Lowercase `stroopwafelcast` for the image, repo, files and keys. Logo: a stroopwafel with a play button and broadcast arcs, and the wordmark (`web/src/assets/stroopwafelcast.png`, `mark.png`, favicon and app icons), all drawn by `scripts/render-logo.mjs`: change the script, not the PNGs.
 
-**Upgrade from before the rename:** until 0.8.1 it was NetNietFlix (Marquee in code). The old names live only in `Core/Configuration/LegacyNames.cs`, `Api/Legacy/`, `web/src/lib/legacy-storage.ts` and their tests, plus the upgrade notes in `docs/install.md` (the old images, `ljfloor/netnietflix` and `ljfloor/stroopwafelcast`, get no updates since 0.9.3). 0.9.x carries an old install over (database, backups, logs, saved passwords, sign-ins, radio links, settings, browser storage, `.marqueeignore`). **1.0.0, the first public release, removes all of it**; everyone running the app must have started 0.9 first.
+**Upgrade from before the rename:** until 0.8.1 it was NetNietFlix (Marquee in code). The old names live only in `Core/Configuration/LegacyNames.cs`, `Api/Legacy/`, `web/src/lib/legacy-storage.ts` and their tests, plus the upgrade notes in `docs/guide/updating.md` (the old images, `ljfloor/netnietflix` and `ljfloor/stroopwafelcast`, get no updates since 0.9.3). 0.9.x carries an old install over (database, backups, logs, saved passwords, sign-ins, radio links, settings, browser storage, `.marqueeignore`). **1.0.0, the first public release, removes all of it**; everyone running the app must have started 0.9 first.
 
 ## Rules that apply everywhere
 
@@ -21,6 +21,7 @@ A self-hosted media server (Jellyfin-like): ASP.NET Core 10 + EF Core (SQLite) b
 - **UI:** compact (Mira: 28px controls, 12px text) and snappy (nothing longer than 150 ms, `transition-colors` only; `npm --prefix web run lint` checks). Anything new on a watching or listening page must work by D-pad in TV mode.
 - The user's phone is an iPhone (every browser there is WebKit): keep phone layouts and playback working there. When playback fails, ask for a screenshot of the failure screen rather than guessing.
 - Keep the docs current: a change in behaviour goes into the file for its subject, and a new subject gets a file and a row below. `README.md` is the public front page: a new feature people would look for goes in its list.
+- **The user guide** (`docs/guide/`, written for people, not for Claude) is published on **stroopwafelcast.org** from the latest release (the site, `StroopwafelCast/stroopwafelcast.org`, cloned in `~/Projects/stroopwafelcast.org`, checks this repo out at the release tag). A change people notice also updates its guide page, in the same commit. `docs/guide/README.md` is the site's sidebar (its `##` groups and links); the homepage's feature list is README's "What it does" (a bullet's bold start is its title). Links between guide pages are relative (`truenas.md#nvidia`), so they work on GitHub too; notes are GitHub alerts (`> [!TIP]`). No internals, test names or milestone tags there, and nothing of the user's own setup.
 
 ## Documentation index
 
@@ -35,7 +36,7 @@ The rest of this guidance lives in `docs/`, one file per subject. Read the "Star
 | [api-conventions.md](docs/api-conventions.md) | Generated API types, build-time side effects, JSON, status codes and validation, CSRF, UTC times, read-only media folders. |
 | [ui-rules.md](docs/ui-rules.md) | Density, motion, shadcn components, ScrollRow, the home-screen app, safe areas, text fields on touch screens, icons, data fetching. |
 | [plan.md](docs/plan.md) | The plan: context, the stack and its versions, the data model, and every milestone (M0–M20) with the user's choices. |
-| [install.md](docs/install.md) | The install guide people get (not for Claude): Docker, coming from NetNietFlix, updating, video conversion, TrueNAS, TV and radio hardware, recording TV, music apps, an Xbox. |
+| [guide/](docs/guide/README.md) | The user guide people get (not for Claude), published on stroopwafelcast.org: installing, updating (and coming from NetNietFlix), TrueNAS, video conversion, away from home, libraries and file names, watching, DVDs, music, music apps, live TV, recording, radio, the sticks, the TV, people, open-source parts. |
 
 ### Libraries
 

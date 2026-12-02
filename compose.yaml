@@ -1,6 +1,6 @@
 # StroopwafelCast: start with `docker compose up -d`, then open http://<this computer>:8097 and create your account.
 # Update with `docker compose pull && docker compose up -d` (the database is backed up to ./config/backups first).
-# More in the install guide (docs/install.md).
+# More in the install guide: https://stroopwafelcast.org/docs/install/
 
 services:
   stroopwafelcast:

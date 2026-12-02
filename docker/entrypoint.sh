@@ -21,7 +21,7 @@ groups="$PGID"
 for dev in /dev/dri/* /dev/dvb/*/* /dev/bus/usb/*/*; do
   [ -c "$dev" ] || continue
   gid="$(stat -c %g "$dev")"
-  # Never the root group: a device only root may open needs a udev rule on the host (see docs/install.md).
+  # Never the root group: a device only root may open needs a udev rule on the host (see docs/guide/tv-and-radio-sticks.md).
   [ "$gid" = "0" ] && continue
   case ",$groups," in
     *",$gid,"*) ;;

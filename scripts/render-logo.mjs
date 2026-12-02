@@ -1,5 +1,6 @@
 // Draws the logo (a stroopwafel with a play button, broadcasting) and writes every PNG made from it, and the Windows icon.
 // Run from the repo root: node scripts/render-logo.mjs  (headless Chromium from web/node_modules; font: Ubuntu).
+// It also writes the website's (stroopwafelcast.org) when its repo is cloned next to this one, or at --site <dir>.
 import { existsSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 
@@ -33,7 +34,7 @@ const wordmark = `<div id="w" style="display:inline-block;white-space:nowrap;fon
   letter-spacing:-1.5px;padding:0 4px;color:#dc9230">Stroopwafel<span style="color:#bd6c17">Cast</span></div>`
 
 const browser = await chromium.launch()
-const page = await browser.newPage({ viewport: { width: 1200, height: 600 } })
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
 async function png(file, html, selector) {
   await page.setContent(`<style>html,body{margin:0;background:transparent}svg{display:block}</style>${html}`)
   await page.evaluate(() => document.fonts.ready)
@@ -118,4 +119,18 @@ images.forEach(([size, data], i) => {
   offset += data.length
 })
 writeFileSync("windows/stroopwafelcast.ico", Buffer.concat([directory, ...images.map(([, data]) => data)]))
+
+// The website (its own repo, StroopwafelCast/stroopwafelcast.org): favicon, the lockup for its header and hero, and the
+// picture link previews show (Open Graph, 1200 × 630).
+const siteArg = process.argv.indexOf("--site")
+const site = siteArg > 0 ? process.argv[siteArg + 1] : "../stroopwafelcast.org"
+if (existsSync(site)) {
+  writeFileSync(`${site}/public/favicon.svg`, markSvg(64, { background: dark, radius: 18, scale: 0.86 }) + "\n")
+  await png(`${site}/public/apple-touch-icon.png`, markSvg(180, { background: dark, scale: 0.82 }), "svg")
+  await png(`${site}/src/assets/lockup.png`, `<div id="b" style="display:inline-block;padding:0 4px">${lockup(128)}</div>`, "#b")
+  await png(`${site}/public/og.png`, box(1200, 630,
+    `<div style="display:flex;flex-direction:column;align-items:center;gap:36px">${lockup(150)}` +
+    `<div style="font:500 34px/1.3 Ubuntu,sans-serif;color:#f0d9b5">Films, series, music, live TV and radio, from your own server</div></div>`,
+    dark), "#b")
+}
 await browser.close()
