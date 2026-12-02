@@ -17,15 +17,8 @@ home network and opens the same address as at home. Nothing is open to the inter
 
 To open it from anywhere by name, put it behind a reverse proxy that does HTTPS, such as
 [Caddy](https://caddyserver.com/), Nginx Proxy Manager or Traefik, on a (sub)domain of its own:
-`media.example.com`, not a path like `example.com/media`. With Caddy that's all of it:
-
-```
-media.example.com {
-	reverse_proxy 192.168.1.10:8097
-}
-```
-
-Caddy fetches the certificate and passes on what StroopwafelCast needs. With another proxy:
+`media.example.com`, not a path like `example.com/media`. Caddy passes on what StroopwafelCast needs by itself. With
+another proxy:
 
 - pass on the `Host` header and `X-Forwarded-For` and `X-Forwarded-Proto` (music apps and radio links use them);
 - turn response buffering off for it (Nginx: `proxy_buffering off;`), so films start quickly and a paused one stops
