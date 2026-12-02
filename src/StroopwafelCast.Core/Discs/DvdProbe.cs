@@ -43,7 +43,7 @@ public static class DvdProbe
     {
         var main = MainTitle(disc) ?? throw new DvdException("The disc has no titles to play.");
         if (IsEncrypted(source, disc, main))
-            throw new DvdException("Encrypted DVD: decrypt it when you copy it (for example with dvdbackup -M).");
+            throw new DvdException("Encrypted DVD: only unencrypted copies can be played.");
         return (ForTitle(disc, main), disc, main);
     }
 

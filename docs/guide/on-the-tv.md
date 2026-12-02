@@ -1,8 +1,7 @@
 # On the TV
 
 StroopwafelCast has a TV layout: big, for the couch, and used with a controller or a remote. It covers watching and
-listening: Home, libraries, films and shows, search, the players, Live TV, radio and music. Administration stays as it
-is; use a computer for that.
+listening: Home, libraries, films and shows, search, the players, Live TV, radio and music.
 
 ## On an Xbox
 
