@@ -1,0 +1,276 @@
+// The website's screenshots, from the demo library scripts/screenshots.sh makes (run that, not this): sets a fresh
+// server up (account, libraries, made-up TV channels and radio stations, some history), then photographs Home, the
+// films, a film, the player, a show, the TV guide, music, a phone and the TV layout, in the dark theme.
+import { mkdirSync, writeFileSync } from "node:fs"
+import { chromium, devices } from "playwright"
+
+const { BASE, OUT, MEDIA, FILES, FILES_URL } = process.env
+const USER = "alex"
+const PASSWORD = "demo-password"
+const H = { "X-StroopwafelCast-Request": "1" }
+const log = (msg) => console.log(`[shots] ${msg}`)
+
+const browser = await chromium.launch({
+  args: ["--disable-features=HardwareMediaKeyHandling", "--autoplay-policy=no-user-gesture-required"],
+})
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: "dark" })
+const page = await ctx.newPage()
+const api = ctx.request
+
+async function call(method, path, data) {
+  const res = await api.fetch(BASE + path, { method, data, headers: H })
+  if (!res.ok()) throw new Error(`${method} ${path}: ${res.status()} ${await res.text()}`)
+  const text = await res.text()
+  return text ? JSON.parse(text) : null
+}
+const get = (path) => call("GET", path)
+
+// ---- Made-up channels and stations: logos (drawn here), playlists and a guide around now -------------------------
+
+const channels = [
+  ["cinema-classics", "Cinema Classics", "Films", "#7f1d1d", ["Metropolis", "The General", "Nosferatu", "His Girl Friday", "Charade", "Detour"]],
+  ["animation-one", "Animation One", "Kids", "#0f766e", ["Big Buck Bunny", "Caminandes", "Sintel", "Spring", "Sprite Fright", "Coffee Run"]],
+  ["nature-world", "Nature World", "Documentary", "#166534", ["Wild Alps", "Life on the Reef", "The Great Migration", "Forests of the North", "Desert Nights"]],
+  ["news-24", "News 24", "News", "#1e3a8a", ["News", "Weather", "The World Today", "Business Update"]],
+  ["sport-live", "Sport Live", "Sport", "#9a3412", ["Cycling: Stage 12", "Football Tonight", "Tennis Highlights", "Sailing World Cup"]],
+  ["music-hits", "Music Hits", "Music", "#86198f", ["Top 40", "Classic Hits", "Live in Concert", "Jazz at Night"]],
+  ["docu", "Docu", "Documentary", "#44403c", ["Inside the Machine", "Cities from Above", "The Story of Bread", "Engineering Giants"]],
+  ["retro-tv", "Retro TV", "Entertainment", "#a16207", ["Bonanza", "Flash Gordon", "Sherlock Holmes", "One Step Beyond", "The Lucy Show"]],
+  ["science-now", "Science Now", "Documentary", "#155e75", ["Space Frontiers", "The Quantum World", "Robots Among Us", "Deep Ocean"]],
+  ["comedy-club", "Comedy Club", "Entertainment", "#be185d", ["Stand-up Night", "The Beverly Hillbillies", "Improv Hour", "Sketch Show"]],
+  ["kids-club", "Kids Club", "Kids", "#4d7c0f", ["Cartoon Time", "Caminandes", "Story Hour", "Puppet Theatre", "Big Buck Bunny"]],
+  ["history", "History", "Documentary", "#7c2d12", ["The Silent Era", "Castles of Europe", "Ancient Rome", "The Space Race"]],
+  ["travel", "Travel", "Lifestyle", "#0369a1", ["Island Hopping", "Rail Journeys", "City Breaks", "Mountain Roads"]],
+  ["cooking", "Cooking", "Lifestyle", "#c2410c", ["Bake Off at Home", "Street Food", "The Stroopwafel Story", "Weeknight Dinners"]],
+  ["weather", "Weather", "News", "#0284c7", ["Weather", "The Week Ahead", "Weather", "Storm Watch"]],
+  ["arts", "Arts", "Entertainment", "#6d28d9", ["Opera Night", "Gallery Tour", "Ballet", "Film Club"]],
+]
+const stations = [
+  ["jazz-lounge", "Jazz Lounge", "#78350f"],
+  ["classical-24", "Classical 24", "#312e81"],
+  ["indie-wave", "Indie Wave", "#0e7490"],
+  ["chill-out", "Chill Out", "#065f46"],
+  ["talk-radio", "Talk Radio", "#7c2d12"],
+  ["hits-fm", "Hits FM", "#9d174d"],
+]
+
+async function drawLogos() {
+  mkdirSync(`${FILES}/logos`, { recursive: true })
+  const p = await browser.newPage({ deviceScaleFactor: 1 })
+  for (const [id, name, , colour] of [...channels, ...stations.map(([id, name, c]) => [id, name, null, c])]) {
+    await p.setContent(
+      `<style>body{margin:0}#l{width:400px;height:400px;display:flex;align-items:center;justify-content:center;
+       background:${colour};border-radius:72px;font:800 68px/1.05 system-ui,sans-serif;color:#fff;text-align:center;
+       letter-spacing:-1px;padding:40px;box-sizing:border-box}</style><div id="l">${name}</div>`,
+    )
+    await p.locator("#l").screenshot({ path: `${FILES}/logos/${id}.png`, omitBackground: true })
+  }
+  await p.close()
+}
+
+function writeLists() {
+  const m3u = ["#EXTM3U"]
+  channels.forEach(([id, name, group], i) => {
+    m3u.push(`#EXTINF:-1 tvg-id="${id}" tvg-chno="${i + 1}" tvg-logo="${FILES_URL}/logos/${id}.png" group-title="${group}",${name}`)
+    m3u.push(`${FILES_URL}/live/${id}.m3u8`)
+  })
+  writeFileSync(`${FILES}/channels.m3u`, m3u.join("\n") + "\n")
+
+  const radio = ["#EXTM3U"]
+  for (const [id, name] of stations) {
+    radio.push(`#EXTINF:-1 tvg-id="${id}" tvg-logo="${FILES_URL}/logos/${id}.png",${name}`)
+    radio.push(`${FILES_URL}/radio/${id}.mp3`)
+  }
+  writeFileSync(`${FILES}/radio.m3u`, radio.join("\n") + "\n")
+
+  // Programmes from 3 hours ago to a day ahead, 30, 60 or 90 minutes each, starting on the half hour.
+  const stamp = (d) => d.toISOString().replace(/[-:T]/g, "").slice(0, 14) + " +0000"
+  const start = new Date(Math.floor(Date.now() / 1800000) * 1800000 - 3 * 3600000)
+  const xml = ['<?xml version="1.0" encoding="UTF-8"?>', "<tv>"]
+  for (const [id, name] of channels) xml.push(`<channel id="${id}"><display-name>${name}</display-name></channel>`)
+  channels.forEach(([id, , group, , titles], c) => {
+    let t = new Date(start)
+    for (let i = 0; t.getTime() < start.getTime() + 27 * 3600000; i++) {
+      const minutes = [30, 60, 90, 60, 30][(i + c) % 5]
+      const end = new Date(t.getTime() + minutes * 60000)
+      const title = titles[(i + c) % titles.length]
+      xml.push(
+        `<programme start="${stamp(t)}" stop="${stamp(end)}" channel="${id}"><title>${title.replace(/&/g, "&amp;")}</title>` +
+          `<desc>${group}: ${title.replace(/&/g, "&amp;")}.</desc></programme>`,
+      )
+      t = end
+    }
+  })
+  xml.push("</tv>")
+  writeFileSync(`${FILES}/guide.xml`, xml.join("\n") + "\n")
+}
+
+// ---- Setting up -----------------------------------------------------------------------------------------------------
+
+async function waitFor(what, check, seconds = 300) {
+  for (let i = 0; i < seconds; i++) {
+    const done = await check()
+    if (done) return done
+    await new Promise((r) => setTimeout(r, 1000))
+  }
+  throw new Error(`Timed out waiting for ${what}`)
+}
+
+async function setUp() {
+  await call("POST", "/api/setup", { username: USER, password: PASSWORD })
+  await call("POST", "/api/auth/login", { username: USER, password: PASSWORD, rememberMe: true })
+  await call("PUT", "/api/auth/me", { displayName: "Alex" })
+  log("account")
+
+  const library = (name, type, folder) =>
+    call("POST", "/api/libraries", {
+      name, type, paths: [`${MEDIA}/${folder}`], metadataLanguage: "en-US", seekPreviews: false, findIntros: false,
+    })
+  await library("Films", "Movies", "Films")
+  await library("Series", "Shows", "Series")
+  await library("Music", "Music", "Music")
+  await new Promise((r) => setTimeout(r, 3000))
+  await waitFor("the scans", async () => (await get("/api/scans")).scans.length === 0, 900)
+  log("scanned")
+
+  await drawLogos()
+  writeLists()
+  await call("POST", "/api/livetv/playlists", {
+    name: "Demo TV", location: `${FILES}/channels.m3u`, userAgent: null, referrer: null, refreshHours: null, purpose: "Tv",
+  })
+  await call("POST", "/api/livetv/guides", { name: "Demo guide", location: `${FILES}/guide.xml`, refreshHours: null, sortOrder: null })
+  await call("POST", "/api/livetv/playlists", {
+    name: "Demo radio", location: `${FILES}/radio.m3u`, userAgent: null, referrer: null, refreshHours: null, purpose: "Radio",
+  })
+  await waitFor("the guide", async () => (await get("/api/livetv/sources")).guides.some((g) => g.programmeCount > 0), 120)
+  log("live TV and radio")
+}
+
+async function libraries() {
+  const all = await get("/api/libraries")
+  return Object.fromEntries(all.map((l) => [l.name, l.id]))
+}
+
+async function item(libraryId, title, kind) {
+  const list = await get(`/api/items?libraryId=${libraryId}${kind ? `&kind=${kind}` : ""}`)
+  const found = list.find((i) => i.title === title)
+  if (!found) throw new Error(`No "${title}" in ${libraryId}: ${list.map((i) => i.title).join(", ")}`)
+  return found
+}
+
+async function history(libs) {
+  const minutes = (m) => m * 60 * 10_000_000
+  const progress = async (title, m) =>
+    call("POST", "/api/playback/progress", { itemId: (await item(libs.Films, title)).id, positionTicks: minutes(m), ended: false })
+  await progress("Night of the Living Dead", 41)
+  await progress("Metropolis", 63)
+  await progress("Sintel", 6)
+  await progress("Tears of Steel", 4)
+  for (const title of ["Tears of Steel", "Big Buck Bunny", "The General"])
+    await call("PUT", `/api/items/${(await item(libs.Films, title)).id}/user-data`, { isFavorite: true })
+  const episodes = await get(`/api/items?libraryId=${libs.Series}&kind=Episode`)
+  const played = (show, season, upTo) =>
+    episodes.filter((e) => e.seriesTitle === show && e.seasonNumber === season && e.episodeNumber <= upTo)
+  for (const e of [...played("Bonanza", 1, 4), ...played("Sherlock Holmes", 1, 2), ...played("Flash Gordon", 1, 1)])
+    await call("PUT", `/api/items/${e.id}/user-data`, { played: true })
+  const live = await get("/api/livetv/channels")
+  for (const name of ["Cinema Classics", "Nature World"]) {
+    const ch = live.find((c) => c.name === name)
+    if (ch) await call("PUT", `/api/livetv/channels/${ch.id}/favorite`, { favorite: true })
+  }
+  log("history")
+}
+
+// Artists' pictures and album covers are looked up in the background after the scan; the shot needs The Slip's.
+async function waitForMusicInfo(libs) {
+  await waitFor("The Slip's cover", async () => {
+    const albums = await get(`/api/music/${libs.Music}/albums`)
+    const artists = await get(`/api/music/${libs.Music}/artists`)
+    return albums.find((a) => a.title === "The Slip")?.cover && artists.find((a) => a.name === "Nine Inch Nails")?.image
+  }, 240).catch((e) => log(`${e.message} (going on)`))
+}
+
+// What a scan starts in the background (artwork, music info) shows as a spinner in the top bar until it's done.
+async function waitForTasks() {
+  await waitFor("background tasks", async () =>
+    (await get("/api/system/tasks")).every((t) => t.state !== "Running" && t.state !== "Queued"), 300,
+  ).catch((e) => log(`${e.message} (going on)`))
+}
+
+// ---- Photographing --------------------------------------------------------------------------------------------------
+
+async function settle(p) {
+  await p.waitForLoadState("networkidle").catch(() => {})
+  await p.evaluate(async () => {
+    await document.fonts.ready
+    const imgs = [...document.images].filter((i) => i.getBoundingClientRect().top < innerHeight)
+    const loaded = Promise.all(imgs.map((i) => (i.complete ? null : new Promise((r) => { i.onload = i.onerror = r }))))
+    await Promise.race([loaded, new Promise((r) => setTimeout(r, 10_000))])
+  })
+  await p.waitForTimeout(800)
+}
+
+async function shot(p, name, path) {
+  if (path) await p.goto(BASE + path, { waitUntil: "domcontentloaded" })
+  await settle(p)
+  // Out of the way, on a computer (on a touch screen, a mouse would bring the rows' arrows out).
+  if (!(await p.evaluate(() => matchMedia("(pointer: coarse)").matches))) await p.mouse.move(0, 0)
+  await p.screenshot({ path: `${OUT}/${name}.jpg`, type: "jpeg", quality: 88 })
+  log(name)
+}
+
+async function player(tos) {
+  await page.goto(`${BASE}/play/${tos}?t=29`, { waitUntil: "domcontentloaded" })
+  const video = page.locator("video").first()
+  await video.waitFor({ timeout: 60_000 })
+  await page.waitForFunction(() => (document.querySelector("video")?.currentTime ?? 0) > 29.5, null, { timeout: 60_000 })
+  await page.keyboard.press("c")
+  await page.waitForFunction(() => (document.querySelector("video")?.currentTime ?? 0) > 31.6, null, { timeout: 30_000 })
+  await page.keyboard.press("k")
+  await page.mouse.move(720, 500)
+  await page.mouse.move(740, 520)
+  await page.waitForTimeout(700)
+  await page.screenshot({ path: `${OUT}/player.jpg`, type: "jpeg", quality: 88 })
+  log("player")
+}
+
+mkdirSync(OUT, { recursive: true })
+await setUp()
+const libs = await libraries()
+await history(libs)
+await waitForMusicInfo(libs)
+await waitForTasks()
+
+await shot(page, "home", "/")
+await shot(page, "films", `/libraries/${libs.Films}`)
+const sintel = await item(libs.Films, "Sintel")
+const tos = await item(libs.Films, "Tears of Steel")
+await shot(page, "film", `/items/${tos.id}`)
+await player(tos.id)
+await shot(page, "series", `/items/${(await item(libs.Series, "Bonanza")).id}`)
+await shot(page, "guide", "/live-tv?view=guide")
+// The phone and the TV start from this sign-in, before music plays (a queue would bring the player bar along).
+const state = await ctx.storageState()
+
+// An album with a song playing, for the player bar.
+const slip = (await get(`/api/music/${libs.Music}/albums`)).find((a) => a.title === "The Slip")
+await page.goto(`${BASE}/music/albums/${slip.id}`, { waitUntil: "domcontentloaded" })
+await page.getByText("Letting You", { exact: true }).click()
+await page.waitForFunction(() => [...document.querySelectorAll("audio")].some((a) => a.currentTime > 3), null, { timeout: 30_000 })
+await shot(page, "album")
+
+// A phone: Chromium in the iPhone's size (WebKit needs system libraries this computer may not have).
+const iphone = { ...devices["iPhone 15"] }
+delete iphone.defaultBrowserType
+const phone = await browser.newContext({ ...iphone, colorScheme: "dark", storageState: state })
+const pp = await phone.newPage()
+await shot(pp, "phone-home", "/")
+await shot(pp, "phone-film", `/items/${sintel.id}`)
+await phone.close()
+
+const tvCtx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, colorScheme: "dark", storageState: state })
+await tvCtx.addInitScript(() => localStorage.setItem("stroopwafelcast.tv", "on"))
+await shot(await tvCtx.newPage(), "tv-home", "/")
+await tvCtx.close()
+
+await browser.close()
