@@ -5,7 +5,8 @@ listening: Home, libraries, films and shows, search, the players, Live TV, radio
 
 ## On an Xbox
 
-Open the server's address in Microsoft Edge on the Xbox and sign in (see below: no typing your password).
+An Xbox app is in the making. Until it's out, the browser will do: open the server's address in Microsoft Edge on the
+Xbox and sign in (see below: no typing your password).
 
 1. To use the controller instead of the cursor, hold the **≡** (Menu) button and choose **Use game controls**. Hold
    it again to get the cursor back.
