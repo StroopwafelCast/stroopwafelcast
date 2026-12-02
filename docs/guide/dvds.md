@@ -15,8 +15,7 @@ Films/
       …
 ```
 
-- The copy must be **decrypted**: made with `dvdbackup -M`, MakeMKV's backup or similar. An encrypted copy shows
-  under Needs attention.
+- The copy must be unencrypted. An encrypted one shows under Needs attention.
 - Use the menu with the mouse, a tap, the arrow keys and Enter, or a remote or controller. **M** goes to the main
   menu, Escape leaves.
 - The film itself plays in the normal player, with its resume point and Continue watching. The disc's other titles

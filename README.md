@@ -11,7 +11,7 @@ the browser: on a computer, a phone (iPhone included) or a TV.
   only read: nothing is ever written next to your files.
 - **Plays what a browser can't:** HEVC, DTS and MKV are converted while you watch, on an NVIDIA card or the processor.
   Auto quality follows the connection. Subtitles (text and picture), chapters, skip intro and credits, and seek previews.
-- **DVD copies with their menus:** a decrypted `.iso` or `VIDEO_TS` plays with the disc's own menu.
+- **DVD copies with their menus:** an unencrypted `.iso` or `VIDEO_TS` plays with the disc's own menu.
 - **Live TV:** M3U playlists with XMLTV guides, Xtream Codes accounts, or a DVB-T/T2/C tuner stick. Record a programme
   or a whole series from the guide.
 - **Radio:** internet stations, and FM and DAB+ with an RTL-SDR stick.
