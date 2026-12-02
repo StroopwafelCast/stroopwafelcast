@@ -8,7 +8,8 @@ StroopwafelCast runs as a custom app on TrueNAS SCALE 24.10 or newer, where apps
    card isn't reserved for VMs (System → Advanced → Isolated GPU Devices).
 3. **Install:** Apps → Discover Apps → ⋮ → **Install via YAML**, name it `stroopwafelcast`, and paste
    [`compose.yaml`](../../compose.yaml) with these changes:
-   - `PUID=568` and `PGID=568`;
+   - under `restart:`, add `environment:` with `- PUID=568` and `- PGID=568` (see
+     [Optional settings](install.md#optional-settings));
    - `/mnt/tank/apps/stroopwafelcast:/config` instead of `./config`, and your media datasets, e.g.
      `/mnt/tank/media/Films:/media/films:ro`;
    - to record TV on another dataset (see [Recording TV](recording.md)), make one that `apps` may write in, e.g.

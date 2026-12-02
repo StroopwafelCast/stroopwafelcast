@@ -63,8 +63,7 @@ ENV ASPNETCORE_HTTP_PORTS=8097 \
     NVIDIA_DRIVER_CAPABILITIES=compute,video,utility \
     PUID=1000 \
     PGID=1000 \
-    HOME=/tmp \
-    TZ=Etc/UTC
+    HOME=/tmp
 
 VOLUME /config
 EXPOSE 8097

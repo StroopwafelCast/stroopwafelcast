@@ -25,7 +25,8 @@ The last two, and the system libraries, are Ubuntu 26.04 packages; their sources
 
 - Posters, descriptions and cast come from [TMDB](https://www.themoviedb.org/). StroopwafelCast has a TMDB key built
   in. If Administration ever says "TMDB rejected the API key", get your own free key at
-  [themoviedb.org](https://www.themoviedb.org/settings/api) and set `StroopwafelCast__Tmdb__ApiKey` in `compose.yaml`.
+  [themoviedb.org](https://www.themoviedb.org/settings/api) and set it in `compose.yaml` (see
+  [Optional settings](install.md#optional-settings)).
   This product uses the TMDB API but is not endorsed or certified by TMDB.
 - Artist pictures and info come from MusicBrainz, Wikidata, Wikipedia (CC BY-SA, linked from each bio), Deezer and the
   Cover Art Archive.

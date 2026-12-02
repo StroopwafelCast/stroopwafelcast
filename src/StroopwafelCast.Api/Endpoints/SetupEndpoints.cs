@@ -1,4 +1,5 @@
 using StroopwafelCast.Api.Auth;
+using StroopwafelCast.Api.Infrastructure;
 using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.Entities;
 using Microsoft.AspNetCore.Authentication;
@@ -25,7 +26,8 @@ public static class SetupEndpoints
 
     /// <summary>Creates the first (admin) user and signs them in. Only allowed while no users exist.</summary>
     private static async Task<Results<Ok<MeResponse>, ValidationProblem, ProblemHttpResult>> CreateAdmin(
-        SetupRequest request, StroopwafelCastDbContext db, IPasswordHasher<User> hasher, HttpContext http, CancellationToken ct)
+        SetupRequest request, StroopwafelCastDbContext db, IPasswordHasher<User> hasher, ServerTimeZone timeZone, HttpContext http,
+        CancellationToken ct)
     {
         var errors = UserRules.Validate(request.Username, request.Password);
         if (errors.Count > 0)
@@ -46,6 +48,7 @@ public static class SetupEndpoints
             user.PasswordHash = hasher.HashPassword(user, request.Password);
             db.Users.Add(user);
             await db.SaveChangesAsync(ct);
+            await timeZone.SaveAsync(request.TimeZone, ct);
 
             await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, ClaimsPrincipalExtensions.CreatePrincipal(user),
                 new AuthenticationProperties { IsPersistent = true });

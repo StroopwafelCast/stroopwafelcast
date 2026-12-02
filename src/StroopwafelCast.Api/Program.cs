@@ -183,6 +183,7 @@ builder.Services.AddSingleton<StroopwafelCast.Api.Subsonic.SubsonicThrottle>();
 builder.Services.AddSingleton<StroopwafelCast.Api.Subsonic.SubsonicRadioLinks>();
 builder.Services.AddSingleton<StroopwafelCast.Api.Subsonic.MusicSettingsStore>();
 builder.Services.AddSingleton<ServerIdentity>();
+builder.Services.AddSingleton<ServerTimeZone>();
 builder.Services.AddSingleton<ThirdPartyNotices>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Music.Online.MusicInfoClients>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Music.Online.MusicInfoService>();
@@ -380,6 +381,7 @@ if (!isGeneratingOpenApi)
     await LegacyData.UpgradeAsync(app.Services);
     // The server's id, made now so health never writes (docs/discovery.md).
     await app.Services.GetRequiredService<ServerIdentity>().EnsureAsync(app.Lifetime.ApplicationStopping);
+    await app.Services.GetRequiredService<ServerTimeZone>().ApplyStoredAsync(app.Lifetime.ApplicationStopping);
     // Test the GPU now, so the first transcode doesn't wait for it (a second or two of CUDA start-up).
     if (app.Services.GetRequiredService<IOptions<StroopwafelCastOptions>>().Value.Transcoding.DetectAtStartup)
         _ = Task.Run(() => app.Services.GetRequiredService<TranscodeHardware>().GetAsync(app.Lifetime.ApplicationStopping));

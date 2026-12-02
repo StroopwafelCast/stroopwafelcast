@@ -7004,6 +7004,7 @@ export interface components {
             memoryBytes: number;
             /** Format: int32 */
             processors: number;
+            timeZone: string;
         };
         ArtistDetail: {
             artist: components["schemas"]["ArtistSummary"];
@@ -8880,6 +8881,7 @@ export interface components {
         SetupRequest: {
             username: string;
             password: string;
+            timeZone?: null | string;
         };
         SetupStatusResponse: {
             isSetupComplete: boolean;

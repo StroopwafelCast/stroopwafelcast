@@ -7,7 +7,8 @@ namespace StroopwafelCast.Api.Endpoints;
 
 public sealed record SetupStatusResponse(bool IsSetupComplete);
 
-public sealed record SetupRequest(string Username, string Password);
+/// <param name="TimeZone">The browser's IANA time zone (<c>Europe/Amsterdam</c>), kept as the server's (ServerTimeZone).</param>
+public sealed record SetupRequest(string Username, string Password, string? TimeZone = null);
 
 public sealed record LoginRequest(string Username, string Password, bool RememberMe);
 

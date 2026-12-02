@@ -9,14 +9,6 @@ services:
     restart: unless-stopped
     ports:
       - "8097:8097"
-    environment:
-      # Who owns ./config inside the container (run `id` on the host to see yours).
-      - PUID=1000
-      - PGID=1000
-      - TZ=Europe/Amsterdam
-      # StroopwafelCast has a TMDB key built in (posters, descriptions, cast). You can get your own free key
-      # at themoviedb.org and put it here:
-      # - StroopwafelCast__Tmdb__ApiKey=your-own-key
     volumes:
       # StroopwafelCast's configuration
       - ./config:/config

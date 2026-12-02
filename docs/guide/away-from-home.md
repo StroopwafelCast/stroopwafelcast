@@ -26,8 +26,9 @@ another proxy:
 - allow uploads of a few MB (Nginx: `client_max_body_size 20m;`) for profile pictures and collection images.
 
 **Which proxies are believed:** StroopwafelCast takes the client's address and HTTPS from proxies on your own network
-(private addresses). To narrow that, set `StroopwafelCast__KnownProxies` under `environment:` in `compose.yaml` to a
-comma-separated list of addresses and networks, e.g. `- StroopwafelCast__KnownProxies=192.168.1.2,172.16.0.0/12`.
+(private addresses). To narrow that, set `StroopwafelCast__KnownProxies` under `environment:` in `compose.yaml`
+([Optional settings](install.md#optional-settings)) to a comma-separated list of addresses and networks, e.g.
+`- StroopwafelCast__KnownProxies=192.168.1.2,172.16.0.0/12`.
 
 > [!TIP]
 > On HTTPS, an Xbox opens StroopwafelCast in its TV layout at once. See [On the TV](on-the-tv.md).

@@ -121,6 +121,7 @@ export function StatusPanel() {
               {s.app.container && " · container"}
               {s.app.service && " · Windows service"}
             </Fact>
+            <Fact label="Time zone">{s.app.timeZone}</Fact>
             <Fact label=".NET">{s.app.runtime}</Fact>
             <Fact label="Memory">
               {formatBytes(s.app.memoryBytes)} · {s.app.processors} CPUs

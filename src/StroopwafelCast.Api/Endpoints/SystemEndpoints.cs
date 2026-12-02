@@ -98,7 +98,7 @@ public static partial class SystemEndpoints
         using var process = Process.GetCurrentProcess();
         var app = new AppStatus(AppVersion.Version, AppVersion.Commit, process.StartTime.ToUniversalTime(), RuntimeInformation.FrameworkDescription,
             RuntimeInformation.OSDescription, Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") == "true",
-            WindowsServiceHelpers.IsWindowsService(), paths.DataDir, Environment.WorkingSet, Environment.ProcessorCount);
+            WindowsServiceHelpers.IsWindowsService(), paths.DataDir, Environment.WorkingSet, Environment.ProcessorCount, TimeZoneInfo.Local.Id);
 
         var log = new LogCounts(0, 0);
         if (LogFiles.List(paths.LogsDir) is [var newest, ..] && newest.Day == DateOnly.FromDateTime(time.GetLocalNow().DateTime)

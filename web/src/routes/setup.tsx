@@ -80,7 +80,13 @@ function AccountStep({ onDone }: { onDone: () => void }) {
     setError(null)
     try {
       const me = await unwrap(
-        fetchClient.POST("/api/setup", { body: { username, password } })
+        fetchClient.POST("/api/setup", {
+          body: {
+            username,
+            password,
+            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          },
+        })
       )
       setSession(queryClient, me)
       onDone()

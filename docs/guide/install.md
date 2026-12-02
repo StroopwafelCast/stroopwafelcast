@@ -26,7 +26,6 @@ On a TrueNAS SCALE system, follow [TrueNAS SCALE](truenas.md) instead.
    - /home/you/Videos/Series:/media/series:ro
    - /home/you/Music:/media/music:ro
    ```
-   `TZ` is your time zone, for the TV guide and recordings.
 3. In that folder: `docker compose up -d`
 4. Open `http://<that computer's address>:8097` and create your account: the first one is the administrator.
 5. Add libraries with the folders as StroopwafelCast sees them: `/media/films` (Movies), `/media/series` (TV shows)
@@ -45,9 +44,28 @@ to name things so they're found.
 Everything StroopwafelCast keeps (database, settings, artwork, caches, logs) lives in `./config`, next to
 `compose.yaml`. Back up that folder and you have everything; your media folders are never changed.
 
-StroopwafelCast runs as user 1000, the first user on most Linux systems, so `./config` belongs to you and your media
-only needs to be readable by you. If `id` shows another number for you, set `PUID` and `PGID` in `compose.yaml` to
-yours.
+## Optional settings
+
+Most people need none of these. They go in an `environment:` list in the service in `compose.yaml`:
+
+```yaml
+services:
+  stroopwafelcast:
+    image: ghcr.io/stroopwafelcast/stroopwafelcast:latest
+    environment:
+      - PUID=1001
+      - PGID=1001
+```
+
+- `PUID` and `PGID`: the user and group StroopwafelCast runs as, 1000 (the first user on most Linux systems) unless
+  you set them. `./config` belongs to that user, and your media must be readable by it. `id` shows your numbers.
+- `TZ`: the time zone, such as `Europe/Amsterdam`, for recordings' file names and the logs. Without it,
+  StroopwafelCast uses the time zone of the browser you created your account in.
+- `StroopwafelCast__Tmdb__ApiKey`: your own TMDB key. StroopwafelCast has one built in; if Administration ever says
+  "TMDB rejected the API key", get your own free key at [themoviedb.org](https://www.themoviedb.org/settings/api).
+- `StroopwafelCast__KnownProxies`: see [Away from home](away-from-home.md#a-reverse-proxy-with-https).
+
+Run `docker compose up -d` again after a change.
 
 ## Logs
 

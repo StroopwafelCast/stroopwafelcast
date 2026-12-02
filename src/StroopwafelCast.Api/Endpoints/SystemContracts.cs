@@ -17,8 +17,9 @@ public sealed record SystemStatus(AppStatus App, LogCounts Log, ToolsStatus Tool
 
 /// <param name="Container">Running in a container (the aspnet image says so).</param>
 /// <param name="Service">Running as a Windows service (the Windows installer's way).</param>
+/// <param name="TimeZone">The server's time zone (ServerTimeZone).</param>
 public sealed record AppStatus(string Version, string? Commit, DateTime StartedAt, string Runtime, string Os, bool Container, bool Service,
-    string DataDir, long MemoryBytes, int Processors);
+    string DataDir, long MemoryBytes, int Processors, string TimeZone);
 
 /// <summary>
 /// What the server runs on, for the admin pages: how paths look (<c>/media/films</c> or <c>D:\Films</c>), and whether TV
