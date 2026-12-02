@@ -14,7 +14,7 @@ export function Wordmark({ className }: { className?: string }) {
   )
 }
 
-/** The stroopwafel on its own, for where the name doesn't fit (the collapsed sidebar). */
+/** The stroopwafel, in front of the name in the sidebar and the TV bar, and on its own in the collapsed sidebar. */
 export function LogoMark({ className }: { className?: string }) {
   return (
     <img

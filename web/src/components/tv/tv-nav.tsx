@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 import { Link, useLocation, useNavigate } from "@tanstack/react-router"
 import { $api } from "@/api/client"
 import { navigationQuery } from "@/api/queries"
-import { Wordmark } from "@/components/layout/logo"
+import { LogoMark, Wordmark } from "@/components/layout/logo"
 import { SearchCommand } from "@/components/layout/search-command"
 import { UserMenu } from "@/components/layout/user-menu"
 import { ButtonGlyph } from "@/components/tv/button-glyph"
@@ -100,6 +100,7 @@ export function TvNav() {
       data-tv-skip
       className="sticky top-0 z-20 flex h-10 shrink-0 items-center gap-1 bg-background/90 px-4 backdrop-blur"
     >
+      <LogoMark className="mr-1.5 size-5" />
       <Wordmark className="mr-3 h-5" />
       <ButtonGlyph button="LB" />
       <nav

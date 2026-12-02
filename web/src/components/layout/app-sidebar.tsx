@@ -98,8 +98,8 @@ export function AppSidebar() {
               render={<Link to="/" aria-label="StroopwafelCast, home" />}
               className="group-data-[collapsible=icon]:justify-center"
             >
+              <LogoMark />
               <Wordmark className="group-data-[collapsible=icon]:hidden" />
-              <LogoMark className="hidden group-data-[collapsible=icon]:block" />
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
