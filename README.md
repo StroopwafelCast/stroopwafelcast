@@ -7,8 +7,7 @@ the browser: on a computer, a phone (iPhone included) or a TV.
 
 ## What it does
 
-- **Films and series** from your own folders, with posters, descriptions and cast from TMDB. Your media folders are
-  only read: nothing is ever written next to your files.
+- **Films and series** from your own folders, with posters, descriptions and cast from TMDB.
 - **Plays what a browser can't:** HEVC, DTS and MKV are converted while you watch, on an NVIDIA card or the processor.
   Auto quality follows the connection. Subtitles (text and picture), chapters, skip intro and credits, and seek previews.
 - **DVD copies with their menus:** an unencrypted `.iso` or `VIDEO_TS` plays with the disc's own menu.
@@ -17,8 +16,8 @@ the browser: on a computer, a phone (iPhone included) or a TV.
 - **Radio:** internet stations, and FM and DAB+ with an RTL-SDR stick.
 - **Music:** artists, albums and songs from your files' tags, artist pictures and bios, playlists, and the
   OpenSubsonic API for phone music apps (Amperfy, Symfonium, …).
-- **On the TV:** a 10-foot layout you use with a D-pad or controller.
-- **Several people,** each with their own watch history. Bring yours along from Jellyfin, Emby or Plex.
+- **Several people,** each with their own watch history, favourites and playlists.
+- **Import from Jellyfin, Emby or Plex:** bring along what everyone watched, where they were, and their favourites.
 
 ## Start
 
