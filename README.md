@@ -17,8 +17,7 @@ the browser: on a computer, a phone (iPhone included) or a TV.
 - **Radio:** internet stations, and FM and DAB+ with an RTL-SDR stick.
 - **Music:** artists, albums and songs from your files' tags, artist pictures and bios, playlists, and the
   OpenSubsonic API for phone music apps (Amperfy, Symfonium, …).
-- **On the TV:** a 10-foot layout you use with a D-pad or controller (Edge on an Xbox), and signing in by scanning a code
-  with your phone.
+- **On the TV:** a 10-foot layout you use with a D-pad or controller.
 - **Several people,** each with their own watch history. Bring yours along from Jellyfin, Emby or Plex.
 
 ## Start
