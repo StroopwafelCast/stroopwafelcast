@@ -4,8 +4,9 @@ Phone music apps that speak Subsonic play your Music library and your radio stat
 listening, CarPlay and the lock screen: [Amperfy](https://github.com/BLeeEZ/amperfy) (free), play:Sub or Substreamer
 on iPhone, [Symfonium](https://symfonium.app/) on Android.
 
-1. In StroopwafelCast: your name in the top bar → **Music apps…** → **Make an app password**. It's a password of its
-   own for apps; your account password never goes into one.
+1. In StroopwafelCast: your name in the top bar → **Music apps…** → **Make an app password**. It's a separate
+   password because Subsonic apps sign in with an outdated scheme (MD5) that needs the server to be able to read the
+   password. Your account password is only stored as a secure hash, so it can't be used there.
 2. In the app, add a Subsonic server: the **Server** and **Username** shown there, and the app password.
 
 Each person makes their own.
