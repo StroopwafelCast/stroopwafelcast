@@ -10,6 +10,11 @@ home network and opens the same address as at home. Nothing is open to the inter
 
 ## A reverse proxy with HTTPS
 
+> [!WARNING]
+> A VPN is the better choice. A reverse proxy puts StroopwafelCast on the internet, where anyone can reach its sign-in
+> page and try passwords, and a security hole in it, once found, can be used against your server. If you open it up
+> anyway, give every account a strong password and keep StroopwafelCast up to date.
+
 To open it from anywhere by name, put it behind a reverse proxy that does HTTPS, such as
 [Caddy](https://caddyserver.com/), Nginx Proxy Manager or Traefik, on a (sub)domain of its own:
 `media.example.com`, not a path like `example.com/media`. With Caddy that's all of it:
