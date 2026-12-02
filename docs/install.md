@@ -13,7 +13,7 @@ StroopwafelCast is a self-hosted media server: your films and series with poster
 ## Start
 
 1. Make a folder, for example `~/stroopwafelcast`, and put `compose.yaml` in it.
-2. In `compose.yaml`, point the media lines at your folders:
+2. In `compose.yaml`, uncomment the media lines and point them at your folders:
    ```yaml
    - /home/you/Videos/Films:/media/films:ro
    - /home/you/Videos/Series:/media/series:ro
@@ -121,7 +121,7 @@ system disk give them a disk of their own:
 
 1. Make the folder on the host, owned by your user (the `PUID`): `mkdir /mnt/big/recordings`. Docker would create a
    missing one itself, but owned by root, and StroopwafelCast couldn't write in it.
-2. In `compose.yaml`, enable the recordings line with that folder (no `:ro`):
+2. In `compose.yaml`, add a line under `volumes:` with that folder (no `:ro`):
    ```yaml
    - /mnt/big/recordings:/recordings
    ```

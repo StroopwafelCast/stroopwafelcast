@@ -24,7 +24,7 @@ the browser: on a computer, a phone (iPhone included) or a TV.
 You need Docker with Docker Compose, on an x86-64 computer that stays on (a PC, mini PC or NAS).
 
 1. Make a folder and put [`compose.yaml`](compose.yaml) in it.
-2. Point its media lines at your folders, and set `PUID`/`PGID` to your user (`id` shows them).
+2. Uncomment its media lines and point them at your folders, and set `PUID`/`PGID` to your user (`id` shows them).
 3. `docker compose up -d`
 4. Open `http://<that computer>:8097`, create your account and add your libraries.
 
