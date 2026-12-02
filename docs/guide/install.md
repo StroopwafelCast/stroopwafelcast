@@ -26,8 +26,7 @@ On a TrueNAS SCALE system, follow [TrueNAS SCALE](truenas.md) instead.
    - /home/you/Videos/Series:/media/series:ro
    - /home/you/Music:/media/music:ro
    ```
-   and set `PUID`/`PGID` to your user (`id` shows them, usually 1000). `TZ` is your time zone, for the TV guide and
-   recordings.
+   `TZ` is your time zone, for the TV guide and recordings.
 3. In that folder: `docker compose up -d`
 4. Open `http://<that computer's address>:8097` and create your account: the first one is the administrator.
 5. Add libraries with the folders as StroopwafelCast sees them: `/media/films` (Movies), `/media/series` (TV shows)
@@ -45,6 +44,10 @@ to name things so they're found.
 
 Everything StroopwafelCast keeps (database, settings, artwork, caches, logs) lives in `./config`, next to
 `compose.yaml`. Back up that folder and you have everything; your media folders are never changed.
+
+StroopwafelCast runs as user 1000, the first user on most Linux systems, so `./config` belongs to you and your media
+only needs to be readable by you. If `id` shows another number for you, set `PUID` and `PGID` in `compose.yaml` to
+yours.
 
 ## Logs
 
