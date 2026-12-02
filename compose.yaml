@@ -10,7 +10,6 @@ services:
     ports:
       - "8097:8097"
     volumes:
-      # StroopwafelCast's configuration
       - ./config:/config
       # Your media, read-only (StroopwafelCast never writes next to your files). One line per folder; in StroopwafelCast
       # add the library folders as /media/films, /media/series, /media/music ...
