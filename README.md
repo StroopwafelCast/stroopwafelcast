@@ -42,9 +42,7 @@ npm run get-ffmpeg   # a portable ffmpeg in .tools/, for playback and scanning
 npm run dev          # the API on :5180 and the web app on http://localhost:5173
 ```
 
-The .NET tests live in a private repo (their test data holds real file names), so build the server with
-`dotnet build src/StroopwafelCast.Api` rather than the whole solution. [docs/](docs/) explains how everything works, one
-subject per file; [CLAUDE.md](CLAUDE.md) indexes them.
+[docs/](docs/) explains how everything works, one subject per file; [CLAUDE.md](CLAUDE.md) indexes them.
 
 ## License
 

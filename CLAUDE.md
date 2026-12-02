@@ -10,10 +10,10 @@ A self-hosted media server (Jellyfin-like): ASP.NET Core 10 + EF Core (SQLite) b
 
 - Node isn't on PATH in non-interactive shells: `export PATH=$HOME/.nvm/versions/node/v26.13.0/bin:$PATH` (the nvm default is an alpha). `npm run dev` at the repo root starts the API (http://localhost:5180) and Vite (http://localhost:5173, open this one). Dev data is in `./data`.
 - **Tests run on GitHub Actions, not here** (the user's call). Locally: build, typecheck and lint, and at most the tests of what changed (`dotnet test --filter …`); never the full suites or `scripts/e2e.sh` unless the user asks. After a push, follow the run with `gh run watch` and fix what fails. Push only when the user asks.
-- `tests/` is a submodule of the private `StroopwafelCast/stroopwafelcast-tests` (the corpora hold real file names), **kept only for reference** (the user's call, 2026-12-02): CI doesn't run it, and new, generic tests are to come in this repo. `xbox/` is the Xbox app's own repo (`StroopwafelCast/stroopwafelcast-xbox`), cloned here and ignored: commit its changes there.
+- **No .NET tests for now** (the user's call, 2026-12-02): the old ones (their corpora hold real file names) are in the private `StroopwafelCast/stroopwafelcast-tests`, kept only for reference; new, generic tests are to come in this repo. The docs still name old test classes where they say how something was verified. `xbox/` is the Xbox app's own repo (`StroopwafelCast/stroopwafelcast-xbox`), cloned here and ignored: commit its changes there.
 - Write dotnet output to a file rather than piping it into `tail` or `grep` (leftover MSBuild nodes hold the pipe open), or set `MSBUILDDISABLENODEREUSE=1`.
 - Never open browsers or windows on the user's display. UI checks run headless (Playwright).
-- Tests and the e2e never touch the real TV stick, the RTL-SDR or the real TMDB key: `StroopwafelCastFactory` turns them off.
+- Tests and the e2e never touch the real TV stick, the RTL-SDR or the real TMDB key: `scripts/e2e.sh` turns them off, and new tests must too.
 - **Media folders are read-only.** Never write anything next to media; generated data goes in the data directory.
 - **Scan fast, prepare later:** a scan only does what people need to see and browse; anything made ahead of time runs in the background after it, gives way to people watching, and nothing waits for it.
 - **API:** after `dotnet build`, run `npm --prefix web run gen:api` and commit `web/openapi.json` and `schema.d.ts`. State-changing requests send `X-StroopwafelCast-Request: 1`. Every `DateTime` is UTC; no `DateTimeOffset`.
@@ -29,7 +29,7 @@ The rest of this guidance lives in `docs/`, one file per subject. Read the "Star
 
 | File | What is in it |
 |---|---|
-| [layout.md](docs/layout.md) | The projects and folders: the API host, Core's domain services by folder, the tests, the web app. |
+| [layout.md](docs/layout.md) | The projects and folders: the API host, Core's domain services by folder, the web app (no tests for now). |
 | [development.md](docs/development.md) | Running the dev servers (`dev:lan`, `dotnet watch` quirks, polling, the orphaned-app guard), ffmpeg and welle-cli tools, the CI policy and keeping CI quick, every test command, the e2e walkthrough and its fakes, hardware tests. |
 | [api-conventions.md](docs/api-conventions.md) | Generated API types, build-time side effects, JSON, status codes and validation, CSRF, UTC times, read-only media folders. |
 | [ui-rules.md](docs/ui-rules.md) | Density, motion, shadcn components, ScrollRow, the home-screen app, safe areas, text fields on touch screens, icons, data fetching. |

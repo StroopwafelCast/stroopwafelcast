@@ -7,7 +7,7 @@
     "dev:api": "DOTNET_WATCH_SUPPRESS_LAUNCH_BROWSER=1 DOTNET_USE_POLLING_FILE_WATCHER=1 dotnet watch --no-hot-reload --project src/StroopwafelCast.Api --launch-profile http --non-interactive",
     "dev:web": "npm --prefix web run dev",
     "build": "dotnet build && npm --prefix web run build",
-    "test": "dotnet test && npm --prefix web run lint && npm --prefix web run typecheck",
+    "test": "npm --prefix web run lint && npm --prefix web run typecheck",
     "gen:api": "dotnet build src/StroopwafelCast.Api && npm --prefix web run gen:api",
     "get-ffmpeg": "bash scripts/get-ffmpeg.sh",
     "get-welle": "bash scripts/get-welle.sh"
