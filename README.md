@@ -9,7 +9,7 @@ the browser: on a computer, a phone or a TV.
 
 - **Films and series** from your own folders, with posters, descriptions and cast from TMDB.
 - **Plays what a browser can't:** HEVC, DTS and MKV are converted while you watch, on an NVIDIA card or the processor.
-  Auto quality follows the connection. Subtitles (text and picture), chapters, skip intro and credits, and seek previews.
+  Auto quality follows the connection. Subtitles, chapters, skip intro and credits, and seek previews.
 - **DVD copies with their menus:** an unencrypted `.iso` or `VIDEO_TS` plays with the disc's own menu.
 - **Live TV:** bring your own channels if you want them: M3U playlists with XMLTV guides, Xtream Codes accounts, or a
   DVB-T/T2/C tuner stick. Record a programme or a whole series from the guide.
