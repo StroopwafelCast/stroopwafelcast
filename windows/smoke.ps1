@@ -46,6 +46,9 @@ function Api([string] $method, [string] $path, $body = $null) {
     Invoke-RestMethod @request
 }
 
+# A JSON list as its items: Invoke-RestMethod hands it back as one object, so @(...) would wrap the whole list.
+function ApiList([string] $path) { @(Api GET $path | ForEach-Object { $_ }) }
+
 # ---- Install ----------------------------------------------------------------------------------------------------
 Install
 $service = Get-CimInstance Win32_Service -Filter "Name='StroopwafelCast'"
@@ -101,8 +104,8 @@ $library = Api POST '/api/libraries' @{
     fetchFromInternet = $false; seekPreviews = $false; findIntros = $false; autoCollections = $false
 }
 Check ($library.folders[0].path -eq $media) "a library on $media"
-Wait-Until { @(Api GET "/api/items?libraryId=$($library.id)").Count -gt 0 } 120 'the scan found the film'
-$item = @(Api GET "/api/items?libraryId=$($library.id)")[0]
+Wait-Until { (ApiList "/api/items?libraryId=$($library.id)").Count -gt 0 } 120 'the scan found the film'
+$item = (ApiList "/api/items?libraryId=$($library.id)")[0]
 Check ($item.title -eq "Am$($e)lie") "named after its folder ($($item.title))"
 Wait-Until { (Api GET "/api/items/$($item.id)/playback").duration -gt 5 } 60 'ffprobe read it'
 $info = Api GET "/api/items/$($item.id)/playback"
@@ -117,12 +120,12 @@ Stop-Service StroopwafelCast
 Check ($null -eq (Get-Process ffmpeg, ffprobe -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$app\*" })) 'no ffmpeg is left after a stop'
 Start-Service StroopwafelCast
 Wait-Until { (Health).status -eq 'ok' } 60 'it answers again after a start'
-Check (@(Api GET '/api/libraries').Count -eq 1) 'still signed in, with the library'
+Check ((ApiList '/api/libraries').Count -eq 1) 'still signed in, with the library'
 
 Install
 Check ((Get-Service StroopwafelCast).Status -eq 'Running') 'installing over itself leaves it running'
 Wait-Until { (Health).status -eq 'ok' } 60 'and answering'
-Check (@(Api GET '/api/libraries').Count -eq 1) 'with the data kept'
+Check ((ApiList '/api/libraries').Count -eq 1) 'with the data kept'
 
 # ---- Uninstall ----------------------------------------------------------------------------------------------------
 $uninstaller = Join-Path $app 'unins000.exe'
