@@ -232,11 +232,16 @@ public sealed class MusicInfoService(
             language = (artist.Language ?? "en").Split('-')[0].ToLowerInvariant();
             // Our titles for this artist, to recognise them by: their albums and singles, then songs that name them.
             var albums = await db.Items.AsNoTracking().Where(a => a.Kind == ItemKind.Album && a.ParentId == artistId)
-                .Select(a => new { a.Id, a.Title, a.PrimaryImageId }).ToListAsync(ct);
+                .Select(a => new
+                {
+                    a.Id, a.Title, a.PrimaryImageId,
+                    RemotePrimary = db.Artwork.Any(w => w.Id == a.PrimaryImageId && w.Source == ArtworkSource.Remote),
+                }).ToListAsync(ct);
             var songs = await db.TrackArtists.Where(l => l.ArtistId == artistId).Join(db.Items, l => l.TrackId, t => t.Id, (l, t) => t.Title)
                 .Distinct().OrderBy(t => t).Take(40).ToListAsync(ct);
             titles = albums.Select(a => a.Title).Concat(songs).Select(MusicNaming.CleanTitle).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            coverless = albums.Where(a => a.PrimaryImageId == null).Select(a => (a.Id, a.Title)).ToList();
+            // No cover of their own: none at all, or the Cover Art Archive's from an earlier look (checked again).
+            coverless = albums.Where(a => a.PrimaryImageId == null || a.RemotePrimary).Select(a => (a.Id, a.Title)).ToList();
         }
 
         // MusicBrainz: the artist called this who has an album, single or song titled like ours.
@@ -273,18 +278,35 @@ public sealed class MusicInfoService(
         }
         picture ??= wiki?.ImageFile is { } file ? clients.CommonsImageUrl(file) : null;
 
-        // Albums without a cover: the Cover Art Archive's front of their release group.
-        var covers = new List<(Guid AlbumId, string ReleaseGroup)>();
+        // Albums without a cover of their own: the Cover Art Archive's front of the first release group titled like
+        // theirs that the archive has a front for. Null: it has none for any of them, so an earlier one goes. Left alone
+        // when MusicBrainz finds no release group or the archive can't say.
+        var covers = new List<(Guid AlbumId, string? ReleaseGroup)>();
         if (mb is not null)
             foreach (var (albumId, title) in coverless)
-                if (await clients.ReleaseGroupAsync(mb.Id, title, ct) is { } rg)
-                    covers.Add((albumId, rg));
+            {
+                var groups = await clients.ReleaseGroupsAsync(mb.Id, title, ct);
+                if (groups.Count == 0) continue;
+                string? front = null;
+                var unsure = false;
+                foreach (var rg in groups.Take(3))
+                {
+                    var has = await clients.HasFrontCoverAsync(rg, ct);
+                    if (has is true)
+                    {
+                        front = rg;
+                        break;
+                    }
+                    unsure |= has is null;
+                }
+                if (front is not null || !unsure) covers.Add((albumId, front));
+            }
 
         await SaveAsync(artistId, mb, summary, picture, covers, ct);
         return mb is not null || picture is not null;
     }
 
-    private async Task SaveAsync(Guid artistId, MbArtist? mb, WikiSummary? summary, string? picture, List<(Guid AlbumId, string ReleaseGroup)> covers,
+    private async Task SaveAsync(Guid artistId, MbArtist? mb, WikiSummary? summary, string? picture, List<(Guid AlbumId, string? ReleaseGroup)> covers,
         CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
@@ -306,9 +328,12 @@ public sealed class MusicInfoService(
         foreach (var (albumId, rg) in covers)
         {
             var album = await db.Items.FirstOrDefaultAsync(i => i.Id == albumId, ct);
-            if (album is null || album.PrimaryImageId is not null) continue;
-            album.MusicBrainzId = rg;
-            await SetRemoteArtAsync(db, album, new Uri(new Uri(Options.CoverArtUrl), $"release-group/{rg}/front-500").ToString(), ct);
+            if (album is null) continue;
+            // A cover of its own, found by a scan meanwhile, wins.
+            if (album.PrimaryImageId is { } primary && !await db.Artwork.AnyAsync(w => w.Id == primary && w.Source == ArtworkSource.Remote, ct))
+                continue;
+            if (rg is not null) album.MusicBrainzId = rg;
+            await SetRemoteArtAsync(db, album, rg is null ? null : new Uri(new Uri(Options.CoverArtUrl), $"release-group/{rg}/front-500").ToString(), ct);
         }
         await db.SaveChangesAsync(ct);
     }
