@@ -2,16 +2,16 @@
 
 StroopwafelCast is a self-hosted media server: your films and series with posters and descriptions, your music, and
 live TV and radio if you want them, played in the browser on a computer, a phone or a TV. It runs as one Docker
-container.
+container, or as a service on [Windows](windows.md).
 
 ## What you need
 
 - A computer that stays on (a PC, mini PC or x86 NAS) with **Docker** and **Docker Compose**. Linux works best;
-  Docker Desktop on Windows or a Mac works too, without the TV and radio sticks.
+  Docker Desktop on a Mac works too, without the TV and radio sticks. On Windows, use the [installer](windows.md).
 - Your media in folders. StroopwafelCast only reads them: it never writes next to your files.
 - An x86-64 (Intel/AMD) processor. ARM (Raspberry Pi, Apple Silicon) isn't supported yet.
 
-On a TrueNAS SCALE system, follow [TrueNAS SCALE](truenas.md) instead.
+On a TrueNAS SCALE system, follow [TrueNAS SCALE](truenas.md) instead; on Windows, [Windows](windows.md).
 
 ## Start
 

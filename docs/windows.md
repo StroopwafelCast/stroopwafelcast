@@ -56,3 +56,5 @@
   - **On a tag:** the installer is uploaded to the release for the tag, which is created as a draft if there's none; the user writes the notes.
 - **Tried on a real Windows PC:** nothing yet (2026-12-03). The list for the first time: install; a folder on another drive and a `\\nas\share`; an HEVC film (NVENC on an NVIDIA machine); a playlist TV channel and an internet radio station (the HLS renames above); the Xbox app finding the server; upgrading with a newer installer.
 - **Developing on Windows** isn't supported: the npm scripts use POSIX environment syntax, and `get-welle.sh` uses apt.
+- **The guide's page** is [guide/windows.md](guide/windows.md) (out of the old `docs/install.md` when the guide moved to `docs/guide/`, 2026-12-03); the installer's support link and `settings.json`'s first comment point at it on GitHub.
+- **Time zone:** Windows' own. `ServerTimeZone` keeps the browser's zone from setup but doesn't apply it here: .NET on Windows ignores `TZ` ([Docker](docker.md), Time zone).

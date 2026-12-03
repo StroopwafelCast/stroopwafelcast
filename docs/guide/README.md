@@ -6,6 +6,7 @@ How to install StroopwafelCast and get the most out of it. These pages are also 
 ## Getting started
 
 - [Install](install.md)
+- [Windows](windows.md)
 - [Updating](updating.md)
 - [TrueNAS SCALE](truenas.md)
 - [Video conversion](video-conversion.md)

@@ -1,7 +1,7 @@
 <p align="center"><img src="web/src/assets/stroopwafelcast.png" alt="StroopwafelCast" width="420"></p>
 
-A self-hosted media server for films, series, music, live TV and radio. It runs as one Docker container and plays in
-the browser: on a computer, a phone or a TV.
+A self-hosted media server for films, series, music, live TV and radio. It runs as one Docker container, or as a
+service on Windows, and plays in the browser: on a computer, a phone or a TV.
 
 **[stroopwafelcast.org](https://stroopwafelcast.org)** has screenshots, the install guide and the rest of the guide.
 
@@ -21,14 +21,19 @@ the browser: on a computer, a phone or a TV.
 
 ## Start
 
-You need Docker with Docker Compose, on an x86-64 computer that stays on (a PC, mini PC or NAS).
+**On Windows** (10 or 11, 64-bit): download `StroopwafelCast-…-win-x64-setup.exe` from the
+[latest release](https://github.com/StroopwafelCast/stroopwafelcast/releases/latest), run it, and open
+`http://localhost:8097`. It runs as a service, so it starts with the computer. TV and radio sticks need the Docker
+version on Linux.
+
+**With Docker** you need Docker Compose, on an x86-64 computer that stays on (a PC, mini PC or NAS).
 
 1. Make a folder and put [`compose.yaml`](compose.yaml) in it (`curl -O https://stroopwafelcast.org/compose.yaml`).
 2. Uncomment its media lines and point them at your folders.
 3. `docker compose up -d`
 4. Open `http://<that computer>:8097`, create your account and add your libraries.
 
-The [guide](docs/guide/README.md) has the rest: [installing](docs/guide/install.md), updating, video conversion,
+The [guide](docs/guide/README.md) has the rest: [installing](docs/guide/install.md), [Windows](docs/guide/windows.md), updating, video conversion,
 TrueNAS, naming your files, TV and radio sticks, recording, music apps, the Xbox, and moving over from NetNietFlix
 (StroopwafelCast's old name). It's also on [stroopwafelcast.org](https://stroopwafelcast.org/docs/install/).
 

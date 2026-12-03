@@ -28,7 +28,7 @@ AppVersion={#Version}
 AppVerName=StroopwafelCast {#Version}
 AppPublisher=StroopwafelCast
 AppPublisherURL=https://github.com/StroopwafelCast/stroopwafelcast
-AppSupportURL=https://github.com/StroopwafelCast/stroopwafelcast/blob/main/docs/install.md#windows
+AppSupportURL=https://github.com/StroopwafelCast/stroopwafelcast/blob/main/docs/guide/windows.md
 VersionInfoVersion={#FileVersion}
 DefaultDirName={autopf}\StroopwafelCast
 DisableProgramGroupPage=yes
@@ -122,7 +122,7 @@ begin
   Result :=
     '// StroopwafelCast''s settings on this computer, read when the service starts: after a change, restart it' + NL +
     '// (Services, StroopwafelCast, Restart). Remove the // in front of a line to use it. More in the install guide:' + NL +
-    '// https://github.com/StroopwafelCast/stroopwafelcast/blob/main/docs/install.md#windows' + NL +
+    '// https://github.com/StroopwafelCast/stroopwafelcast/blob/main/docs/guide/windows.md' + NL +
     '{' + NL +
     '  // Where it listens. The firewall rule lets StroopwafelCast in on any port.' + NL +
     '  // "Urls": "http://*:8097",' + NL +

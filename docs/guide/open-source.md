@@ -8,6 +8,9 @@ Everything StroopwafelCast includes, with each license, is listed in the app und
 
 Music tags are read with [ATL.NET](https://github.com/Zeugma440/atldotnet) (MIT), part of StroopwafelCast itself.
 
+The Windows installer includes jellyfin-ffmpeg's portable Windows build, unchanged, with its notices in
+`C:\Program Files\StroopwafelCast\third-party-programs`, and .NET, whose licenses are there too.
+
 The image includes these programs, unchanged. Their licenses are in the container's `/usr/share/doc`
 (`docker exec stroopwafelcast cat /usr/share/doc/jellyfin-ffmpeg/README`):
 
