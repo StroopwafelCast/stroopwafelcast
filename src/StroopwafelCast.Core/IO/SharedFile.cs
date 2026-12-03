@@ -47,7 +47,7 @@ public static class SharedFile
         {
             try
             {
-                SharedFile.Replace(temp, target);
+                File.Move(temp, target, overwrite: true);
                 return;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && OperatingSystem.IsWindows() && attempt < 5
