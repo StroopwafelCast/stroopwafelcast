@@ -80,6 +80,6 @@ public static class RecordingLibrary
     public static bool IsInside(string path, IEnumerable<string> folders)
     {
         var full = Path.GetFullPath(path);
-        return folders.Any(f => full.StartsWith(LibraryPaths.Normalize(Path.GetFullPath(f)) + Path.DirectorySeparatorChar, StringComparison.Ordinal));
+        return folders.Select(Path.GetFullPath).Any(f => LibraryPaths.IsWithin(full, f) && !LibraryPaths.Same(full, f));
     }
 }

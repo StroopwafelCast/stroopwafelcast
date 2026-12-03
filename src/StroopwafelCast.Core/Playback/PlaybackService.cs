@@ -8,6 +8,7 @@ using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.Probing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using StroopwafelCast.Core.IO;
 
 namespace StroopwafelCast.Core.Playback;
 
@@ -331,7 +332,7 @@ public sealed class PlaybackService(
     {
         var psi = new ProcessStartInfo(exe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
         foreach (var arg in args) psi.ArgumentList.Add(arg);
-        using var process = Process.Start(psi) ?? throw new InvalidOperationException($"Could not start {exe}.");
+        using var process = Process.Start(psi.Utf8()) ?? throw new InvalidOperationException($"Could not start {exe}.");
         try
         {
             var stdout = process.StandardOutput.ReadToEndAsync(ct);

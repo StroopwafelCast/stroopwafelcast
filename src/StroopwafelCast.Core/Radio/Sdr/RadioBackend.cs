@@ -23,13 +23,15 @@ public interface IRadioBackend
     IIqSource Open(RadioDevice device);
 }
 
-/// <summary>Radio tuners are off (tests: they must never touch a real stick).</summary>
+/// <summary>Radio tuners are off (tests: they must never touch a real stick), or not possible here (Windows).</summary>
 public sealed class NoRadioBackend : IRadioBackend
 {
     public bool Simulated => false;
-    public string? Problem => "Radio tuners are turned off on this server.";
+    public string? Problem { get; } = OperatingSystem.IsLinux()
+        ? "Radio tuners are turned off on this server."
+        : "Radio sticks don't work with StroopwafelCast on Windows yet.";
     public IReadOnlyList<RadioDevice> Discover() => [];
-    public IIqSource Open(RadioDevice device) => throw new RadioTunerException("Radio tuners are turned off on this server.");
+    public IIqSource Open(RadioDevice device) => throw new RadioTunerException(Problem!);
 }
 
 /// <summary>

@@ -10,6 +10,7 @@ using StroopwafelCast.Core.Scanning;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using SkiaSharp;
+using StroopwafelCast.Core.IO;
 
 namespace StroopwafelCast.Core.Images;
 
@@ -169,7 +170,7 @@ public sealed class ImageStore(
             var temp = path + $".{Guid.NewGuid():N}.tmp";
             using (var output = File.Create(temp))
                 data.SaveTo(output);
-            File.Move(temp, path, overwrite: true);
+            SharedFile.Replace(temp, path);
             return new ImageLookup.Found(path);
         }, ct);
     }
@@ -270,7 +271,7 @@ public sealed class ImageStore(
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                 var temp = destination + $".{Guid.NewGuid():N}.tmp";
                 await File.WriteAllBytesAsync(temp, bytes, CancellationToken.None);
-                File.Move(temp, destination, overwrite: true);
+                SharedFile.Replace(temp, destination);
                 return TmdbDownload.Saved;
             }
             catch (Exception ex) when (ex is TmdbException or HttpRequestException or IOException or OperationCanceledException)
@@ -318,7 +319,7 @@ public sealed class ImageStore(
                 Directory.CreateDirectory(_remoteDir);
                 var temp = destination + $".{Guid.NewGuid():N}.tmp";
                 await File.WriteAllBytesAsync(temp, buffer.ToArray(), CancellationToken.None);
-                File.Move(temp, destination, overwrite: true);
+                SharedFile.Replace(temp, destination);
                 _remoteFailures.TryRemove(url, out _);
                 return true;
             }
@@ -568,7 +569,7 @@ public sealed class ImageStore(
         var temp = cachePath + $".{Guid.NewGuid():N}.tmp";
         using (var output = File.Create(temp))
             webp.SaveTo(output);
-        File.Move(temp, cachePath, overwrite: true);
+        SharedFile.Replace(temp, cachePath);
         return (original.Width, original.Height);
     }
 }

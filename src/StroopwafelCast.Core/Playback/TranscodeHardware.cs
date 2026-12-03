@@ -4,6 +4,7 @@ using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Probing;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using StroopwafelCast.Core.IO;
 
 namespace StroopwafelCast.Core.Playback;
 
@@ -86,7 +87,7 @@ public sealed class TranscodeHardware(FfmpegLocator locator, IOptions<Stroopwafe
         foreach (var arg in args) psi.ArgumentList.Add(arg);
         try
         {
-            using var process = Process.Start(psi);
+            using var process = Process.Start(psi.Utf8());
             if (process is null) return (false, "could not start");
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TestTimeout);

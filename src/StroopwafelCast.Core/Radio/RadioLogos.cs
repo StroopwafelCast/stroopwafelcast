@@ -8,6 +8,7 @@ using StroopwafelCast.Core.Scanning;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using SkiaSharp;
+using StroopwafelCast.Core.IO;
 
 namespace StroopwafelCast.Core.Radio;
 
@@ -138,7 +139,7 @@ public sealed class RadioLogos(IDbContextFactory<StroopwafelCastDbContext> dbFac
                 Directory.CreateDirectory(Folder);
                 var temp = path + $".{Guid.NewGuid():N}.tmp";
                 File.WriteAllBytes(temp, square.Png);
-                File.Move(temp, path, overwrite: true);
+                SharedFile.Replace(temp, path);
             }
             return ($"{ImageStore.RadioLogoFolder}/{name}", square.Side, square.Side);
         }

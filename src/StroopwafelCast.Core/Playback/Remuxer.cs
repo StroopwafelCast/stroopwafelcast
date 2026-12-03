@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO.Pipelines;
 using StroopwafelCast.Core.Probing;
 using Microsoft.Extensions.Logging;
+using StroopwafelCast.Core.IO;
 
 namespace StroopwafelCast.Core.Playback;
 
@@ -192,7 +193,7 @@ public sealed class Remuxer(FfmpegLocator locator, TranscodeHardware hardware, T
         };
         if (transcode is not null) args.InsertRange(args.IndexOf("pipe:1"), ["-progress", "pipe:2", "-stats_period", "5"]);
         foreach (var arg in args) psi.ArgumentList.Add(arg);
-        var process = Process.Start(psi) ?? throw new RemuxException("Could not start ffmpeg.");
+        var process = Process.Start(psi.Utf8()) ?? throw new RemuxException("Could not start ffmpeg.");
         try { process.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
         if (disc is not null) _ = Task.Run(() => PipeDiscAsync(process, disc, request), CancellationToken.None);
 

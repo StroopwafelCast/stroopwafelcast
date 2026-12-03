@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
+using StroopwafelCast.Core.IO;
 
 namespace StroopwafelCast.Api.Subsonic;
 
@@ -174,7 +175,7 @@ public static class SubsonicRadio
                 string text;
                 try
                 {
-                    text = await File.ReadAllTextAsync(playlist, ct);
+                    text = await SharedFile.ReadAllTextAsync(playlist, ct);
                 }
                 catch (IOException)
                 {
@@ -190,7 +191,7 @@ public static class SubsonicRadio
                     try
                     {
                         bytes = hub.FileFor(link.StationId, Path.GetFileName(segment.Path), viewer) is { } path
-                            ? await File.ReadAllBytesAsync(path, ct)
+                            ? await SharedFile.ReadAllBytesAsync(path, ct)
                             : throw new FileNotFoundException();
                     }
                     catch (IOException)

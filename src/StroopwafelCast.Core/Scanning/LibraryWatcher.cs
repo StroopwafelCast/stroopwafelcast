@@ -1,6 +1,7 @@
 using StroopwafelCast.Core.Entities;
 using System.Collections.Frozen;
 using StroopwafelCast.Core.Configuration;
+using StroopwafelCast.Core.Libraries;
 using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.Naming;
 using Microsoft.EntityFrameworkCore;
@@ -301,7 +302,8 @@ public sealed class LibraryWatcher(
 
     private (FileSystemWatcher? Watcher, FolderWatchStatus Status) Start(Folder folder)
     {
-        if (MountTable.TypeOf(folder.Path) is { } type && MountTable.IsNetwork(type))
+        // Not on Windows: there the share's server sends the changes (SMB's change notifications), whoever made them.
+        if (!OperatingSystem.IsWindows() && MountTable.TypeOf(folder.Path) is { } type && MountTable.IsNetwork(type))
             return (null, new(FolderWatchState.NetworkShare, type));
 
         FileSystemWatcher? watcher = null;
@@ -366,7 +368,7 @@ public sealed class LibraryWatcher(
     /// <summary>Whether a change at <paramref name="path"/> is one the scanner would see (see the class remarks).</summary>
     public static bool IsRelevant(string root, string path, string dataDir)
     {
-        if (path == dataDir || path.StartsWith(dataDir + Path.DirectorySeparatorChar, StringComparison.Ordinal)) return false;
+        if (LibraryPaths.IsWithin(path, dataDir)) return false;
         var relative = Path.GetRelativePath(root, path);
         if (relative == "." || relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)) return false;
         var parts = relative.Split(Path.DirectorySeparatorChar);

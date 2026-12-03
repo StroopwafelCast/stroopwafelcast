@@ -119,6 +119,7 @@ export function StatusPanel() {
             <Fact label="Runs on">
               {s.app.os}
               {s.app.container && " · container"}
+              {s.app.service && " · Windows service"}
             </Fact>
             <Fact label=".NET">{s.app.runtime}</Fact>
             <Fact label="Memory">

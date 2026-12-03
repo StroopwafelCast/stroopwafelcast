@@ -9,6 +9,7 @@ using StroopwafelCast.Core.LiveTv.Tuners;
 using StroopwafelCast.Core.Radio;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
+using StroopwafelCast.Core.IO;
 
 namespace StroopwafelCast.Api.Endpoints;
 
@@ -141,14 +142,14 @@ public static class LiveTvProxyEndpoint
         if (name != HlsFfmpeg.PlaylistName)
         {
             http.Response.Headers.CacheControl = "private, max-age=1800"; // names are unique per stream
-            return TypedResults.PhysicalFile(path, "video/mp2t", enableRangeProcessing: true);
+            return new SharedFileResult(path, "video/mp2t", enableRangeProcessing: true);
         }
         // The playlist changes every segment. Its segment links carry the player's id, so every request tells who it is.
         http.Response.Headers.CacheControl = "no-store";
         string text;
         try
         {
-            text = await File.ReadAllTextAsync(path, http.RequestAborted);
+            text = await SharedFile.ReadAllTextAsync(path, http.RequestAborted);
         }
         catch (IOException)
         {

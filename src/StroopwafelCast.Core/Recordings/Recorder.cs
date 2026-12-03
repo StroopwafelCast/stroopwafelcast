@@ -9,6 +9,7 @@ using StroopwafelCast.Core.Playback;
 using StroopwafelCast.Core.Probing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using StroopwafelCast.Core.IO;
 
 namespace StroopwafelCast.Core.Recordings;
 
@@ -556,7 +557,7 @@ public sealed class Recorder(
             string text;
             try
             {
-                text = await File.ReadAllTextAsync(Path.Combine(conversion.Folder, HlsFfmpeg.PlaylistName), ct);
+                text = await SharedFile.ReadAllTextAsync(Path.Combine(conversion.Folder, HlsFfmpeg.PlaylistName), ct);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Threading.Channels;
 using StroopwafelCast.Core.LiveTv.Tuners;
 using StroopwafelCast.Core.Playback;
+using StroopwafelCast.Core.IO;
 
 namespace StroopwafelCast.Core.LiveTv.Hls;
 
@@ -42,7 +43,7 @@ public sealed class HlsFfmpeg
             RedirectStandardInput = input is not null, RedirectStandardError = true, RedirectStandardOutput = true, UseShellExecute = false,
         };
         foreach (var arg in args) psi.ArgumentList.Add(arg);
-        var process = Process.Start(psi) ?? throw new ChannelUnavailableException("Could not start ffmpeg.");
+        var process = Process.Start(psi.Utf8()) ?? throw new ChannelUnavailableException("Could not start ffmpeg.");
         try { process.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception) { }
         var hls = new HlsFfmpeg(process);
         _ = Task.Run(hls.ReadStderrAsync, CancellationToken.None);
@@ -98,7 +99,7 @@ public sealed class HlsFfmpeg
         if (!File.Exists(playlist)) return false;
         try
         {
-            return File.ReadAllText(playlist).Contains(".ts", StringComparison.Ordinal);
+            return SharedFile.ReadAllText(playlist).Contains(".ts", StringComparison.Ordinal);
         }
         catch (IOException)
         {

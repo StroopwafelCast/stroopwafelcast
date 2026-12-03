@@ -203,6 +203,9 @@ public sealed class RadioTunerOptions
 
     /// <summary>A JSON setup that replaces the sticks with simulated ones (tests, e2e, development).</summary>
     public string? Simulate { get; set; }
+
+    /// <summary>On, and possible here: real sticks only on Linux (librtlsdr as the image has it), the simulator anywhere.</summary>
+    public bool Usable => Enabled && (OperatingSystem.IsLinux() || !string.IsNullOrWhiteSpace(Simulate));
 }
 
 public sealed class TunerOptions
@@ -224,6 +227,9 @@ public sealed class TunerOptions
 
     /// <summary>A JSON file describing simulated tuners (tests, e2e, trying the UI without an antenna); replaces the real ones.</summary>
     public string? Simulate { get; set; }
+
+    /// <summary>On, and possible here: real tuners only on Linux (the DVB API), the simulator anywhere.</summary>
+    public bool Usable => Enabled && (OperatingSystem.IsLinux() || !string.IsNullOrWhiteSpace(Simulate));
 }
 
 public sealed class ScanOptions

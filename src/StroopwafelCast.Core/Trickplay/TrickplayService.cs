@@ -15,6 +15,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SkiaSharp;
+using StroopwafelCast.Core.IO;
 
 namespace StroopwafelCast.Core.Trickplay;
 
@@ -489,7 +490,7 @@ public sealed class TrickplayService(
         };
         foreach (var arg in c.Title is null ? TrickplayPlan.Arguments(c.FullPath, c.Video, at, filters, quick) : TrickplayPlan.DiscArguments(filters))
             psi.ArgumentList.Add(arg);
-        using var process = Process.Start(psi) ?? throw new InvalidOperationException("Could not start ffmpeg.");
+        using var process = Process.Start(psi.Utf8()) ?? throw new InvalidOperationException("Could not start ffmpeg.");
         try { process.PriorityClass = ProcessPriorityClass.BelowNormal; }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
         var errors = process.StandardError.ReadToEndAsync(CancellationToken.None);

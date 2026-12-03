@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
+using StroopwafelCast.Api.Infrastructure;
 
 namespace StroopwafelCast.Api.Endpoints;
 
@@ -118,7 +119,7 @@ public static class DiscEndpoints
         if (path is null) return TypedResults.NotFound();
         http.Response.Headers.CacheControl = "private, max-age=31536000, immutable";
         var type = Path.GetExtension(name) switch { ".jpg" => "image/jpeg", ".m4a" => "audio/mp4", _ => "video/mp4" };
-        return TypedResults.PhysicalFile(path, type, enableRangeProcessing: true);
+        return new SharedFileResult(path, type, enableRangeProcessing: true);
     }
 
     /// <summary>The DVD player's state when this user left a title (registers, where to resume).</summary>

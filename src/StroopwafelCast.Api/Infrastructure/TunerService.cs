@@ -29,7 +29,7 @@ public sealed class TunerService(
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!options.Value.LiveTv.Tuners.Enabled) return Task.CompletedTask;
+        if (!options.Value.LiveTv.Tuners.Usable) return Task.CompletedTask;
         hub.ClearCache();
         return Task.WhenAll(queue.RunAsync(worker.RunAsync, stoppingToken), DevicesAsync(stoppingToken), SweepAsync(stoppingToken));
     }

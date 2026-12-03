@@ -5,6 +5,7 @@ using StroopwafelCast.Core.LiveTv.Tuners;
 using StroopwafelCast.Core.Playback;
 using StroopwafelCast.Core.Probing;
 using Microsoft.Extensions.Logging;
+using StroopwafelCast.Core.IO;
 
 namespace StroopwafelCast.Core.LiveTv.Hls;
 
@@ -345,7 +346,7 @@ public abstract class LiveConversion : IHlsStream
             psi.ArgumentList.Add(arg);
         foreach (var arg in input) psi.ArgumentList.Add(arg);
         foreach (var arg in new[] { "-print_format", "json", "-show_streams" }) psi.ArgumentList.Add(arg);
-        using var process = Process.Start(psi) ?? throw new ChannelUnavailableException("Could not start ffprobe.");
+        using var process = Process.Start(psi.Utf8()) ?? throw new ChannelUnavailableException("Could not start ffprobe.");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(sample is null ? 20 : 10));
         var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);

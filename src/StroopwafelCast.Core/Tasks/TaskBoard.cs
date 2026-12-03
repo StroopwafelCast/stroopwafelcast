@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using StroopwafelCast.Core.Configuration;
 using Microsoft.Extensions.Logging;
+using StroopwafelCast.Core.IO;
 
 namespace StroopwafelCast.Core.Tasks;
 
@@ -85,7 +86,7 @@ public sealed class TaskBoard
             {
                 var temp = _file + ".tmp";
                 File.WriteAllText(temp, JsonSerializer.Serialize(_last, Json));
-                File.Move(temp, _file, overwrite: true);
+                SharedFile.Replace(temp, _file);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

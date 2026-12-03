@@ -5,6 +5,14 @@
     <!-- Build-time OpenAPI document, consumed by web/ (npm run gen:api). -->
     <OpenApiDocumentsDirectory>$(MSBuildProjectDirectory)/../../web</OpenApiDocumentsDirectory>
     <OpenApiGenerateDocumentsOptions>--file-name openapi</OpenApiGenerateDocumentsOptions>
+    <!-- What Windows shows for the process (Task Manager, the service's file); the exe keeps the assembly's name. -->
+    <AssemblyTitle>StroopwafelCast</AssemblyTitle>
+    <Product>StroopwafelCast</Product>
+  </PropertyGroup>
+
+  <!-- The Windows package's exe gets the logo (drawn by scripts/render-logo.mjs). Only there: the image doesn't copy windows/. -->
+  <PropertyGroup Condition="$(RuntimeIdentifier.StartsWith('win'))">
+    <ApplicationIcon>$(MSBuildProjectDirectory)/../../windows/stroopwafelcast.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
@@ -21,6 +29,8 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
+    <!-- Runs as a Windows service on Windows (docs/windows.md); does nothing elsewhere. -->
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.14" />
     <PackageReference Include="Scalar.AspNetCore" Version="2.19.0" />
     <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
     <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />

@@ -5060,6 +5060,25 @@
         }
       }
     },
+    "/api/system/platform": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/system/storage": {
       "get": {
         "tags": [
@@ -6073,6 +6092,7 @@
           "runtime",
           "os",
           "container",
+          "service",
           "dataDir",
           "memoryBytes",
           "processors"
@@ -6099,6 +6119,9 @@
             "type": "string"
           },
           "container": {
+            "type": "boolean"
+          },
+          "service": {
             "type": "boolean"
           },
           "dataDir": {
@@ -10715,6 +10738,29 @@
                 "$ref": "#/components/schemas/ImageRef"
               }
             ]
+          }
+        }
+      },
+      "PlatformResponse": {
+        "required": [
+          "os",
+          "separator",
+          "tvTuners",
+          "radioTuners"
+        ],
+        "type": "object",
+        "properties": {
+          "os": {
+            "type": "string"
+          },
+          "separator": {
+            "type": "string"
+          },
+          "tvTuners": {
+            "type": "boolean"
+          },
+          "radioTuners": {
+            "type": "boolean"
           }
         }
       },

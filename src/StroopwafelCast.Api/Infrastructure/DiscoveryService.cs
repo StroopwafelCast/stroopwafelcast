@@ -62,8 +62,12 @@ public sealed class DiscoveryService(
         var udp = new UdpClient(AddressFamily.InterNetwork);
         try
         {
-            // A dev server and the e2e may share the port.
-            udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+            // A dev server and the e2e may share the port. Not on Windows: there SO_REUSEADDR lets any other program
+            // take the port over, so the port is ours alone.
+            if (OperatingSystem.IsWindows())
+                udp.ExclusiveAddressUse = true;
+            else
+                udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
             udp.Client.Bind(new IPEndPoint(IPAddress.Any, port));
             return udp;
         }

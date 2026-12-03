@@ -1,6 +1,7 @@
 using StroopwafelCast.Core.Discs;
 using StroopwafelCast.Core.Trickplay;
 using Microsoft.AspNetCore.Http.HttpResults;
+using StroopwafelCast.Api.Infrastructure;
 
 namespace StroopwafelCast.Api.Endpoints;
 
@@ -28,13 +29,13 @@ public static class TrickplayEndpoints
     }
 
     /// <summary>A sheet of 10 × 10 thumbnails; cached for good, since the version (the file's stamp) is in the URL.</summary>
-    private static async Task<Results<PhysicalFileHttpResult, NotFound>> SheetAsync(
+    private static async Task<Results<SharedFileResult, NotFound>> SheetAsync(
         Guid id, int sheet, string? v, string? title, TrickplayService trickplay, HttpContext http, CancellationToken ct)
     {
         if (sheet < 0 || !TitleOf(title, out var disc) || await trickplay.SheetAsync(id, sheet, v, ct, disc) is not { } path)
             return TypedResults.NotFound();
         http.Response.Headers.CacheControl = "private, max-age=31536000, immutable";
-        return TypedResults.PhysicalFile(path, "image/webp");
+        return new SharedFileResult(path, "image/webp");
     }
 
     private static bool TitleOf(string? text, out DvdTitleRef? title)

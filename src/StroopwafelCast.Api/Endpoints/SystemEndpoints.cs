@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
+using Microsoft.Extensions.Hosting.WindowsServices;
 using StroopwafelCast.Api.Auth;
 using StroopwafelCast.Api.Infrastructure;
 using StroopwafelCast.Core.Configuration;
@@ -10,6 +11,7 @@ using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.Discs;
 using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.Images;
+using StroopwafelCast.Core.Libraries;
 using StroopwafelCast.Core.LiveTv.Tuners;
 using StroopwafelCast.Core.Logs;
 using StroopwafelCast.Core.Metadata;
@@ -34,6 +36,9 @@ public static partial class SystemEndpoints
         var system = api.MapGroup("/system").WithTags("System").RequireAuthorization(Policies.Admin);
 
         system.MapGet("/status", Status);
+        system.MapGet("/platform", (IOptions<StroopwafelCastOptions> options) => new PlatformResponse(
+            OperatingSystem.IsWindows() ? "windows" : "linux", Path.DirectorySeparatorChar.ToString(),
+            options.Value.LiveTv.Tuners.Usable, options.Value.Radio.Tuners.Usable));
         system.MapGet("/storage", StorageAsync);
         system.MapPost("/caches/{key}/clear", ClearAsync);
         system.MapGet("/backups/{name}", Results<FileStreamHttpResult, NotFound> (string name, StroopwafelCastPaths paths) =>
@@ -92,8 +97,8 @@ public static partial class SystemEndpoints
     {
         using var process = Process.GetCurrentProcess();
         var app = new AppStatus(AppVersion.Version, AppVersion.Commit, process.StartTime.ToUniversalTime(), RuntimeInformation.FrameworkDescription,
-            RuntimeInformation.OSDescription, Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") == "true", paths.DataDir,
-            Environment.WorkingSet, Environment.ProcessorCount);
+            RuntimeInformation.OSDescription, Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") == "true",
+            WindowsServiceHelpers.IsWindowsService(), paths.DataDir, Environment.WorkingSet, Environment.ProcessorCount);
 
         var log = new LogCounts(0, 0);
         if (LogFiles.List(paths.LogsDir) is [var newest, ..] && newest.Day == DateOnly.FromDateTime(time.GetLocalNow().DateTime)
@@ -104,11 +109,11 @@ public static partial class SystemEndpoints
                 counts.GetValueOrDefault(LogEntryLevel.Error) + counts.GetValueOrDefault(LogEntryLevel.Fatal));
         }
 
-        var radioOn = options.Value.Radio.Tuners.Enabled;
+        var radioOn = options.Value.Radio.Tuners.Usable;
         var tools = new ToolsStatus(ffmpeg.FfmpegPath, ffmpeg.FfprobePath, ffmpeg.Version, ScanEndpoints.TranscodingOf(ffmpeg, hardware, remuxer),
             ScanEndpoints.TmdbOf(metadata, tmdb), radioOn, radioOn && dab is WelleDecoders welle ? welle.Locate().Exe : null, radioOn ? dab.Problem : null);
 
-        var tvTuners = options.Value.LiveTv.Tuners.Enabled
+        var tvTuners = options.Value.LiveTv.Tuners.Usable
             ? tuners.Devices.Select(d => new TunerDeviceStatus(d.Name, d.Error,
                 tuners.Status(d.Key).Select(t => t.Multiplex is { } mux ? $"{t.State} · {mux}" : t.State).ToList())).ToList()
             : null;
@@ -173,11 +178,7 @@ public static partial class SystemEndpoints
         return new SystemStorage(disks, data, Backups(paths));
     }
 
-    private static bool IsInside(string path, string dir)
-    {
-        var full = Path.GetFullPath(path).TrimEnd('/') + "/";
-        return full.StartsWith(Path.GetFullPath(dir).TrimEnd('/') + "/", StringComparison.Ordinal);
-    }
+    private static bool IsInside(string path, string dir) => LibraryPaths.IsWithin(Path.GetFullPath(path), Path.GetFullPath(dir));
 
     /// <summary>
     /// The filesystems the uses are on, each asked for its size at most 2 s (a share whose server is gone can hang).

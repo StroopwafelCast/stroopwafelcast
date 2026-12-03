@@ -50,14 +50,22 @@ public static class FolderBrowser
     };
 
     /// <summary>
-    /// Lists <paramref name="path"/> (empty: <c>/</c>). A path that doesn't exist lists its nearest existing parent; a
-    /// file lists its folder with the file selected. Throws <see cref="ArgumentException"/> for a relative path.
+    /// The top: <c>/</c>, or on Windows "Computer", the empty path, whose folders are the drives (Windows has no one root).
+    /// </summary>
+    public static string Top { get; } = OperatingSystem.IsWindows() ? "" : "/";
+
+    /// <summary>
+    /// Lists <paramref name="path"/> (empty: the <see cref="Top"/>). A path that doesn't exist lists its nearest existing
+    /// parent; a file lists its folder with the file selected. Throws <see cref="ArgumentException"/> for a relative path.
     /// </summary>
     public static async Task<BrowseListing> BrowseAsync(string? path, BrowseFiles files, CancellationToken ct, TimeSpan? timeout = null)
     {
-        var asked = string.IsNullOrWhiteSpace(path) ? "/" : LibraryPaths.Normalize(path);
-        if (!Path.IsPathFullyQualified(asked)) throw new ArgumentException("Use an absolute path.", nameof(path));
-        asked = Path.GetFullPath(asked); // "/media/films/../series" → "/media/series"
+        var asked = string.IsNullOrWhiteSpace(path) ? Top : LibraryPaths.Normalize(path);
+        if (asked != Top)
+        {
+            if (!Path.IsPathFullyQualified(asked)) throw new ArgumentException("Use an absolute path.", nameof(path));
+            asked = Path.GetFullPath(asked); // "/media/films/../series" → "/media/series"
+        }
         try
         {
             return await Task.Run(() => List(asked, files), CancellationToken.None).WaitAsync(timeout ?? Timeout, ct);
@@ -71,6 +79,7 @@ public static class FolderBrowser
     private static BrowseListing List(string asked, BrowseFiles files)
     {
         var (folder, selected) = Existing(asked);
+        if (folder.Length == 0) return Drives();
         var parent = ParentOf(folder);
         try
         {
@@ -79,7 +88,7 @@ public static class FolderBrowser
             var truncated = false;
             foreach (var info in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", Enumeration))
             {
-                if (info.Name.StartsWith('.')) continue;
+                if (IsHidden(info)) continue;
                 if (folders.Count + matches.Count >= MaxEntries)
                 {
                     truncated = true;
@@ -104,17 +113,33 @@ public static class FolderBrowser
         }
     }
 
+    /// <summary>Windows' Computer: the drives, each a folder named like Explorer does ("Films (D:)").</summary>
+    private static BrowseListing Drives() => new(Top, null,
+        MountTable.All().Select(d => new BrowseEntry(DriveLabel(d), d.MountPoint, true, null)).ToList(), false, null, null);
+
+    /// <summary>"Films (D:)", or "D:" for a drive without a label.</summary>
+    private static string DriveLabel(Mount drive)
+    {
+        var letter = Path.TrimEndingDirectorySeparator(drive.MountPoint);
+        return drive.Source.Length > 0 && drive.Source != drive.MountPoint ? $"{drive.Source} ({letter})" : letter;
+    }
+
     /// <summary>The folder to list for a path: itself, a file's folder (with its name), else its nearest existing parent.</summary>
     private static (string Folder, string? Selected) Existing(string path)
     {
-        if (Directory.Exists(path)) return (path, null);
-        if (File.Exists(path)) return (ParentOf(path) ?? "/", Path.GetFileName(path));
+        if (path == Top || Directory.Exists(path)) return (path, null);
+        if (File.Exists(path)) return (ParentOf(path) ?? Top, Path.GetFileName(path));
         var at = ParentOf(path);
-        while (at is not null && !Directory.Exists(at)) at = ParentOf(at);
-        return (at ?? "/", null);
+        while (at is not null && at != Top && !Directory.Exists(at)) at = ParentOf(at);
+        return (at ?? Top, null);
     }
 
-    private static string? ParentOf(string path) => path == "/" ? null : Path.GetDirectoryName(path) ?? "/";
+    /// <summary>The folder above; above a drive (<c>C:\</c>, <c>\\nas\films</c>) Windows' Computer; nothing above the top.</summary>
+    private static string? ParentOf(string path) => path == Top ? null : Path.GetDirectoryName(path) ?? Top;
+
+    /// <summary>A dot name, and on Windows also what Explorer hides (the Hidden or System attribute: $RECYCLE.BIN, …).</summary>
+    private static bool IsHidden(FileSystemInfo info) =>
+        info.Name.StartsWith('.') || (OperatingSystem.IsWindows() && (info.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0);
 
     /// <summary>A folder, or a symlink that leads to one.</summary>
     private static bool IsFolder(FileSystemInfo info)
@@ -155,14 +180,14 @@ public static class FolderBrowser
 
     /// <summary>
     /// Where to start: <c>/media</c> and its folders (Docker's convention), the recordings and data folders, every
-    /// library's folders, mounted disks and shares, the home folder (outside a container) and <c>/</c>. Only folders that
-    /// exist, each once.
+    /// library's folders, mounted disks and shares, the home folder (outside a container) and the <see cref="Top"/>.
+    /// Only folders that exist, each once. On Windows the drives are the disks, and there's no <c>/media</c>.
     /// </summary>
     public static IReadOnlyList<BrowsePlace> Places(
         string dataDir, string recordingsDir, IEnumerable<(string Library, string Path)> libraryFolders, IEnumerable<Mount> mounts, bool inContainer)
     {
         var places = new List<BrowsePlace>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var seen = new HashSet<string>(LibraryPaths.Comparer);
         void Add(string label, string path, string group, bool network = false)
         {
             path = LibraryPaths.Normalize(path);
@@ -170,14 +195,21 @@ public static class FolderBrowser
             places.Add(new BrowsePlace(label, path, group, network));
         }
 
-        Add("media", "/media", "places");
-        foreach (var folder in SafeFolders("/media")) Add(Path.GetFileName(folder), folder, "places");
+        var windows = OperatingSystem.IsWindows();
+        if (!windows)
+        {
+            Add("media", "/media", "places");
+            foreach (var folder in SafeFolders("/media")) Add(Path.GetFileName(folder), folder, "places");
+        }
         Add("Recordings", recordingsDir, "places");
-        Add("Recordings", "/recordings", "places");
+        if (!windows) Add("Recordings", "/recordings", "places");
         Add("StroopwafelCast data", dataDir, "places");
-        if (!inContainer && Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) is { Length: > 0 } home && home != "/")
+        // Not a service's own profile (LocalSystem's is in C:\Windows): only a person's.
+        if (!inContainer && Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) is { Length: > 0 } home && home != "/"
+            && !(windows && LibraryPaths.IsWithin(home, Environment.GetFolderPath(Environment.SpecialFolder.Windows))))
             Add("Home", home, "places");
-        Add("Computer", "/", "places");
+        if (windows) places.Add(new BrowsePlace("Computer", Top, "places", false));
+        else Add("Computer", "/", "places");
 
         foreach (var (library, path) in libraryFolders.OrderBy(f => f.Library, Order).ThenBy(f => f.Path, Order))
             Add(library, path, "libraries");
@@ -190,7 +222,8 @@ public static class FolderBrowser
                 foreach (var share in SafeFolders(mount.MountPoint)) Add(ShareLabel(Path.GetFileName(share)), share, "disks", true);
                 continue;
             }
-            Add(mount.MountPoint == "/" ? "/" : Path.GetFileName(mount.MountPoint), mount.MountPoint, "disks", MountTable.IsNetwork(mount.Type));
+            var label = windows ? DriveLabel(mount) : mount.MountPoint == "/" ? "/" : Path.GetFileName(mount.MountPoint);
+            Add(label, mount.MountPoint, "disks", MountTable.IsNetwork(mount.Type));
         }
         return places;
     }
@@ -234,6 +267,17 @@ public static class FolderBrowser
     }
 
     /// <summary>
+    /// Windows refuses a name ending in a dot or space, and the old device names (CON, NUL, COM1…), with any extension.
+    /// </summary>
+    private static bool WindowsCanName(string name)
+    {
+        if (name.EndsWith('.') || name.EndsWith(' ')) return false;
+        var stem = name.Split('.')[0].TrimEnd().ToUpperInvariant();
+        return stem is not ("CON" or "PRN" or "AUX" or "NUL")
+            && !(stem.Length == 4 && (stem.StartsWith("COM", StringComparison.Ordinal) || stem.StartsWith("LPT", StringComparison.Ordinal)) && stem[3] is >= '0' and <= '9' or '¹' or '²' or '³');
+    }
+
+    /// <summary>
     /// Makes folder <paramref name="name"/> in <paramref name="parent"/> (the recordings picker's New folder). Returns its
     /// path, or the problem as (field, message). Never inside a media folder: those are only read.
     /// </summary>
@@ -243,13 +287,14 @@ public static class FolderBrowser
         var at = Path.GetFullPath(LibraryPaths.Normalize(parent));
         name = name?.Trim();
         if (string.IsNullOrEmpty(name)) return (null, "name", "Enter a name.");
-        if (name is "." or ".." || name.IndexOfAny(['/', '\0']) >= 0 || name.Length > 255) return (null, "name", "Use a plain folder name.");
+        if (name is "." or ".." || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Length > 255 || (OperatingSystem.IsWindows() && !WindowsCanName(name)))
+            return (null, "name", "Use a plain folder name.");
         if (!Directory.Exists(at)) return (null, "parent", "Folder not found or not reachable.");
         var path = Path.Combine(at, name);
         foreach (var (library, folder) in mediaFolders)
         {
             var media = LibraryPaths.Normalize(folder);
-            if (path.StartsWith(media.EndsWith('/') ? media : media + "/", StringComparison.Ordinal))
+            if (LibraryPaths.IsWithin(path, media))
                 return (null, "name", $"Inside {media} of the library \"{library}\": media folders are only read.");
         }
         if (Directory.Exists(path) || File.Exists(path)) return (null, "name", $"There's already something called {name} here.");

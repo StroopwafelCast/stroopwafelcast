@@ -3,6 +3,7 @@ using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.Images;
 using StroopwafelCast.Core.Music;
 using Microsoft.EntityFrameworkCore;
+using StroopwafelCast.Api.Infrastructure;
 
 namespace StroopwafelCast.Api.Subsonic;
 
@@ -40,7 +41,7 @@ public static class SubsonicMedia
         if (Target(file.Container, file.Codec, file.Bitrate, r.P.Get("format"), r.P.Int("maxBitRate") ?? 0) is { } target && conversions.IsAvailable
             && File.Exists(file.Path)
             && await conversions.GetAsync(file.Id, file.Size, file.ModifiedAt, file.Path, target, r.Ct) is { } converted)
-            return TypedResults.PhysicalFile(converted, target.Mime, enableRangeProcessing: true);
+            return new SharedFileResult(converted, target.Mime, enableRangeProcessing: true);
         return await OriginalAsync(file, r.Ct);
     }
 
@@ -96,7 +97,7 @@ public static class SubsonicMedia
         var lookup = await r.Service<ImageStore>().GetAsAsync(image.Id, image.Hash, r.P.Int("size"), png ? "png" : "jpg", r.Ct);
         if (lookup is not ImageLookup.Found found) throw new SubsonicException(70, "No cover.");
         r.Http.Response.Headers.CacheControl = "private, max-age=86400";
-        return TypedResults.PhysicalFile(found.Path, png ? "image/png" : "image/jpeg");
+        return new SharedFileResult(found.Path, png ? "image/png" : "image/jpeg");
     }
 
     /// <summary>A person's picture (JPEG), as in the top bar.</summary>
@@ -105,6 +106,6 @@ public static class SubsonicMedia
         var name = User.Normalize(r.P.Get("username") ?? r.User.Username);
         var hash = await r.Db.Users.AsNoTracking().Where(u => u.NormalizedUsername == name).Select(u => u.ImageHash).FirstOrDefaultAsync(r.Ct);
         if (r.Service<UserImages>().PathOf(hash) is not { } path || !File.Exists(path)) throw new SubsonicException(70, "No picture.");
-        return TypedResults.PhysicalFile(path, "image/jpeg");
+        return new SharedFileResult(path, "image/jpeg");
     }
 }

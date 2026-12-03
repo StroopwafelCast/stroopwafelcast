@@ -73,6 +73,7 @@ import {
   GuideIcon,
   RadioIcon,
 } from "@/lib/icons"
+import { usePlatform } from "@/lib/use-platform"
 import { cn } from "@/lib/utils"
 
 function invalidateRadio(queryClient: QueryClient) {
@@ -82,6 +83,7 @@ function invalidateRadio(queryClient: QueryClient) {
 
 /** Administration → Radio: radio playlists (internet radio) and radio tuners, and their stations. */
 export function RadioPanel() {
+  const platform = usePlatform()
   const queryClient = useQueryClient()
   const sources = useQuery({
     ...radioSourcesQuery(),
@@ -172,10 +174,12 @@ export function RadioPanel() {
                 <Icon icon={GuideIcon} />
                 M3U playlist
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setTunerDialog({})}>
-                <Icon icon={RadioIcon} />
-                Radio tuner
-              </DropdownMenuItem>
+              {platform?.radioTuners && (
+                <DropdownMenuItem onClick={() => setTunerDialog({})}>
+                  <Icon icon={RadioIcon} />
+                  Radio tuner
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

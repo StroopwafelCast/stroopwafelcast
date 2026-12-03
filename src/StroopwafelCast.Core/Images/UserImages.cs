@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using StroopwafelCast.Core.Configuration;
 using SkiaSharp;
+using StroopwafelCast.Core.IO;
 
 namespace StroopwafelCast.Core.Images;
 
@@ -56,7 +57,7 @@ public sealed class UserImages(StroopwafelCastPaths paths)
             Directory.CreateDirectory(_dir);
             var temp = path + $".{Guid.NewGuid():N}.tmp";
             File.WriteAllBytes(temp, jpeg);
-            File.Move(temp, path, overwrite: true);
+            SharedFile.Replace(temp, path);
         }
         return hash;
     }

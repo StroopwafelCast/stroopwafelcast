@@ -43,6 +43,7 @@ import {
   MusicIcon,
   ShowsIcon,
 } from "@/lib/icons"
+import { usePlatform } from "@/lib/use-platform"
 
 const LANGUAGES = [
   { value: "en-US", label: "English" },
@@ -52,12 +53,20 @@ const LANGUAGES = [
   { value: "es-ES", label: "Español" },
 ]
 
-/** Where compose.yaml and the install guides mount each kind of media. */
+/** Where compose.yaml and the install guides mount each kind of media (Docker; offered when it's there). */
 const USUAL_FOLDER: Record<LibraryType, string> = {
   Movies: "/media/films",
   Shows: "/media/series",
   Recordings: "/config/recordings",
   Music: "/media/music",
+}
+
+/** On Windows only an example: there's no usual place. */
+const WINDOWS_EXAMPLE: Record<LibraryType, string> = {
+  Movies: "D:\\Films",
+  Shows: "D:\\Series",
+  Recordings: "D:\\Recordings",
+  Music: "D:\\Music",
 }
 
 /** A folder row; existing folders keep their id so repointing them keeps their items. */
@@ -107,7 +116,10 @@ export function LibraryForm({
   // Adding: until the folders are touched, the first one is the type's usual mount when it's there and free
   // (and follows the type).
   const [pathsTouched, setPathsTouched] = useState(editing)
-  const usualFolder = useUsualFolder(pathsTouched ? undefined : type)
+  const platform = usePlatform()
+  const usualFolder = useUsualFolder(
+    pathsTouched || platform?.os !== "linux" ? undefined : type
+  )
   const rows = pathsTouched ? paths : [{ key: 0, path: usualFolder ?? "" }]
   const editRows = (change: (all: PathState[]) => PathState[]) => {
     setPathsTouched(true)
@@ -224,7 +236,11 @@ export function LibraryForm({
               <PathInput
                 key={p.key}
                 value={p.path}
-                placeholder={USUAL_FOLDER[type]}
+                placeholder={
+                  (platform?.os === "windows" ? WINDOWS_EXAMPLE : USUAL_FOLDER)[
+                    type
+                  ]
+                }
                 serverError={error?.fieldError(
                   `${fieldKey}[${submittedPaths.indexOf(p.path.trim())}]`
                 )}

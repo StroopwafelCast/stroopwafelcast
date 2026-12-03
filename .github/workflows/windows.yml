@@ -1,0 +1,136 @@
+# Builds the Windows installer (docs/windows.md), installs it on the runner and tests it (windows/smoke.ps1), and on a
+# version tag adds it to that tag's GitHub release.
+#   A version tag (git tag v0.1.0 && git push origin v0.1.0) adds StroopwafelCast-0.1.0-win-x64-setup.exe to the
+#   release v0.1.0, made as a draft when there's none yet (its notes are yours to write).
+#   A manual run (Actions → Windows → Run workflow), or a pull request that changes windows/ or this file, builds
+#   <version>-dev.<run> and keeps the installer as an artifact, for trying a build.
+name: Windows
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "windows/**"
+      - ".github/workflows/windows.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  MSBUILDDISABLENODEREUSE: "1"
+  NODE_VERSION: "26.13.0"
+
+jobs:
+  installer:
+    name: Installer
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Version
+        id: version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)-dev.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "number=${version%%-*}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.1xx"
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: The web app
+        run: |
+          npm ci --prefix web
+          npm --prefix web run build
+
+      # Self-contained: people needn't install .NET. As in the Dockerfile: no OpenAPI document (it's committed), the
+      # commit from the workflow instead of git.
+      - name: The server
+        run: >
+          dotnet publish src/StroopwafelCast.Api/StroopwafelCast.Api.csproj -c Release -r win-x64 --self-contained -o publish
+          -p:OpenApiGenerateDocuments=false -p:EnableSourceLink=false -p:EnableSourceControlManagerQueries=false
+          -p:Version=${{ steps.version.outputs.version }} -p:SourceRevisionId=${{ github.sha }}
+
+      - name: ffmpeg (cached)
+        uses: actions/cache@v4
+        with:
+          path: .tools/ffmpeg-win64
+          key: jellyfin-ffmpeg-win64-${{ hashFiles('scripts/get-ffmpeg.sh') }}
+
+      # In Git Bash: jellyfin-ffmpeg's Windows build, and its notices where ThirdPartyNotices reads them.
+      - name: ffmpeg
+        shell: bash
+        env:
+          GET_FFMPEG_PLATFORM: win64
+        run: bash scripts/get-ffmpeg.sh .tools/ffmpeg-win64 publish/third-party-programs/jellyfin-ffmpeg
+
+      # The web app in wwwroot, ffmpeg in ffmpeg\, and .NET's notices next to jellyfin-ffmpeg's.
+      - name: Put the package together
+        run: |
+          New-Item -ItemType Directory -Force publish/wwwroot, publish/ffmpeg | Out-Null
+          Copy-Item -Recurse -Force web/dist/* publish/wwwroot/
+          Copy-Item .tools/ffmpeg-win64/ffmpeg.exe, .tools/ffmpeg-win64/ffprobe.exe publish/ffmpeg/
+          $dotnet = $env:DOTNET_ROOT ?? (Split-Path (Get-Command dotnet).Source)
+          New-Item -ItemType Directory -Force publish/third-party-programs/dotnet | Out-Null
+          Copy-Item (Join-Path $dotnet LICENSE.txt), (Join-Path $dotnet ThirdPartyNotices.txt) publish/third-party-programs/dotnet/
+
+      - name: Installer
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
+          & $iscc /Qp "/DVersion=${{ steps.version.outputs.version }}" "/DFileVersion=${{ steps.version.outputs.number }}" `
+            "/DSource=$PWD\publish" "/DOutput=$PWD\dist" windows\StroopwafelCast.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Smoke test
+        run: ./windows/smoke.ps1 -Installer "dist\StroopwafelCast-${{ steps.version.outputs.version }}-win-x64-setup.exe" -Version "${{ steps.version.outputs.version }}"
+
+      - name: What the installer and the server said
+        if: failure()
+        run: |
+          Get-Content "$env:RUNNER_TEMP\install.log" -Tail 100 -ErrorAction SilentlyContinue
+          Get-ChildItem "$env:ProgramData\StroopwafelCast\logs\*.log" -ErrorAction SilentlyContinue | Get-Content -Tail 200
+
+      - name: Keep the installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: dist/*.exe
+          retention-days: 14
+
+      - name: Add it to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = '${{ github.ref_name }}'
+          gh release view $tag *> $null
+          if ($LASTEXITCODE) {
+            gh release create $tag --draft --verify-tag --title "StroopwafelCast ${{ steps.version.outputs.version }}" --notes ''
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          gh release upload $tag (Get-Item dist/*.exe).FullName --clobber
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }

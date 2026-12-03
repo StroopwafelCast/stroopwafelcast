@@ -24,9 +24,10 @@ public static class LegacyConfiguration
     }
 
     /// <summary>
-    /// The data folder: the new variable, the old one, the setting, <c>/config</c> in a container (the image sets no
-    /// variable, which would override an old one), else <c>data</c> next to the app.
+    /// The data folder: the new variable, the old one, the setting, else <see cref="StroopwafelCastPaths.DefaultDataDir"/>
+    /// (<c>/config</c> in a container: the image sets no variable, which would override an old one). When this file goes
+    /// in 1.0.0, the order stays without the old variable.
     /// </summary>
-    public static string DataDir(string? variable, string? legacyVariable, string? setting, bool inContainer, string baseDirectory) =>
-        variable ?? legacyVariable ?? setting ?? (inContainer ? "/config" : Path.Combine(baseDirectory, "data"));
+    public static string DataDir(string? variable, string? legacyVariable, string? setting, string defaultDir) =>
+        variable ?? legacyVariable ?? setting ?? defaultDir;
 }

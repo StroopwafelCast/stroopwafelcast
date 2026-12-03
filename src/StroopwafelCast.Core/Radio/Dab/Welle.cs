@@ -6,6 +6,7 @@ using System.Text.Json;
 using StroopwafelCast.Core.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using StroopwafelCast.Core.IO;
 
 namespace StroopwafelCast.Core.Radio.Dab;
 
@@ -116,7 +117,7 @@ public sealed class WelleDecoders(IOptions<StroopwafelCastOptions> options, Stro
         }
         if (libraries is not null && Directory.Exists(libraries))
             psi.Environment["LD_LIBRARY_PATH"] = libraries + (Environment.GetEnvironmentVariable("LD_LIBRARY_PATH") is { Length: > 0 } existing ? ":" + existing : "");
-        var process = Process.Start(psi) ?? throw new StationUnavailableException("welle-cli couldn't be started.");
+        var process = Process.Start(psi.Utf8()) ?? throw new StationUnavailableException("welle-cli couldn't be started.");
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(PidFile)!);

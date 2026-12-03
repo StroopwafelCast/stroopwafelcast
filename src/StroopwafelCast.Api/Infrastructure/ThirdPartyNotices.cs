@@ -16,19 +16,33 @@ namespace StroopwafelCast.Api.Infrastructure;
 /// (<c>CollectThirdPartyNotices</c> in the project file); a package without a license file gets the standard text of
 /// its license, MIT with the .nuspec's copyright line;</item>
 /// <item>the programs next to it whose notices are on disk: .NET's, and in the image jellyfin-ffmpeg's, welle-cli's
-/// and the apt packages the Dockerfile adds (their Debian copyright files, plus the common licenses they point to).</item>
+/// and the apt packages the Dockerfile adds (their Debian copyright files, plus the common licenses they point to); in
+/// the Windows package .NET's and jellyfin-ffmpeg's.</item>
 /// </list>
 /// Read once. Identical texts are stored once, keyed by their hash.
 /// </summary>
 public sealed class ThirdPartyNotices
 {
-    readonly Lazy<LicensesResponse> all = new(() => Read(new ThirdPartySources(
+    readonly Lazy<LicensesResponse> all = new(() => Read(OperatingSystem.IsWindows() ? WindowsSources() : new ThirdPartySources(
         AppContext.BaseDirectory,
-        typeof(ThirdPartyNotices).Assembly.GetName().Name + ".deps.json",
+        DepsFile,
         Path.GetFullPath(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", "..")),
         "/usr/share/doc",
         "/usr/share/common-licenses",
         "/var/lib/dpkg/status")));
+
+    static string DepsFile => typeof(ThirdPartyNotices).Assembly.GetName().Name + ".deps.json";
+
+    /// <summary>
+    /// The Windows package (docs/windows.md): its programs' notices in <c>third-party-programs\</c> next to the app, in
+    /// the image's layout (jellyfin-ffmpeg\README, …), and .NET's in <c>third-party-programs\dotnet</c> (the app
+    /// carries its own .NET, so there's no dotnet folder). No Debian files.
+    /// </summary>
+    static ThirdPartySources WindowsSources()
+    {
+        var programs = Path.Combine(AppContext.BaseDirectory, "third-party-programs");
+        return new ThirdPartySources(AppContext.BaseDirectory, DepsFile, Path.Combine(programs, "dotnet"), programs, "", "");
+    }
 
     public LicensesResponse Get() => all.Value;
 
@@ -171,7 +185,7 @@ public sealed class ThirdPartyNotices
                 texts.Add(list.Text(text));
                 common.AddRange(CommonLicenses(text));
             }
-            foreach (var name in common.Distinct(StringComparer.Ordinal))
+            foreach (var name in sources.CommonLicenses.Length > 0 ? common.Distinct(StringComparer.Ordinal) : [])
             {
                 var path = Path.Combine(sources.CommonLicenses, name);
                 if (File.Exists(path)) texts.Add(list.Text(File.ReadAllText(path)));

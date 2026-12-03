@@ -7,6 +7,7 @@ using StroopwafelCast.Core.Discs;
 using StroopwafelCast.Core.Naming;
 using StroopwafelCast.Core.Probing;
 using Microsoft.Extensions.Logging;
+using StroopwafelCast.Core.IO;
 
 namespace StroopwafelCast.Core.Playback;
 
@@ -195,7 +196,7 @@ public sealed class SubtitleService(StroopwafelCastPaths paths, FfmpegLocator lo
         Directory.CreateDirectory(Path.GetDirectoryName(cached)!);
         var temp = cached + $".{Guid.NewGuid():N}.tmp";
         await File.WriteAllTextAsync(temp, output, ct);
-        File.Move(temp, cached, overwrite: true);
+        SharedFile.Replace(temp, cached);
         return output;
     }
 
@@ -292,7 +293,7 @@ public sealed class SubtitleService(StroopwafelCastPaths paths, FfmpegLocator lo
                 foreach (var s in streams)
                 {
                     var part = Path.Combine(extraction.Dir, $"e{s.Index}.vtt.part");
-                    if (File.Exists(part)) File.Move(part, part[..^5], overwrite: true);
+                    if (File.Exists(part)) SharedFile.Replace(part, part[..^5]);
                 }
                 await File.WriteAllTextAsync(Path.Combine(extraction.Dir, ".done"), "", CancellationToken.None);
                 Forget(source.File.Id, extraction);
@@ -322,7 +323,7 @@ public sealed class SubtitleService(StroopwafelCastPaths paths, FfmpegLocator lo
             RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
         };
         foreach (var arg in args) psi.ArgumentList.Add(arg);
-        using var process = Process.Start(psi) ?? throw new IOException("Could not start ffmpeg.");
+        using var process = Process.Start(psi.Utf8()) ?? throw new IOException("Could not start ffmpeg.");
         try { process.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
         try
         {

@@ -4,11 +4,15 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { DeleteIcon, MoviesIcon, MusicIcon, ShowsIcon } from "@/lib/icons"
+import { pathSegments } from "@/lib/paths"
 
 /** Long mount paths (gvfs!) don't fit: show the tail, keep the full path in the tooltip. */
 export function shortPath(path: string) {
-  const parts = path.split("/").filter(Boolean)
-  return parts.length > 3 ? `…/${parts.slice(-2).join("/")}` : path
+  const parts = pathSegments(path)
+  const separator = path.includes("\\") ? "\\" : "/"
+  return parts.length > 3
+    ? `…${separator}${parts.slice(-2).join(separator)}`
+    : path
 }
 
 export function libraryTypeLabel(type: Library["type"]) {

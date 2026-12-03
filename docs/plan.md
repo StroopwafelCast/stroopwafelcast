@@ -472,6 +472,11 @@ The user's ask: a proper Xbox app instead of Edge. The choices: a UWP shell arou
 - **Phase 2** (2026-11-30, the user's asks while trying it): holding View 2 s opens the address page whatever the server's version (`ViewHold`: accelerator keys and `Windows.Gaming.Input`); the person's menu as the TV toolbars' last stop (the app has no cursor); [sign in with a code](sign-in-with-a-code.md) (code first on the TV, a QR, `/link` on the phone); [finding the server](discovery.md) (a lasting server id in health, a UDP answer, and the app's scan of port 8097, since broadcasts don't cross Docker's bridge; found servers pre-selected, A connects).
 - **Not yet:** these on the console; the screen dimming during a film, 8-bit HEVC, memory over a long evening; the Store; HDR and frame-rate switching.
 
+### M22 Windows build (planned and built 2026-12-03)
+The user's ask: a Windows build like Jellyfin's, so people can run StroopwafelCast as a service on their Windows computers, dropping Linux-only features where needed. The user's choices: RTL-SDR (and DVB) sticks off on Windows for now, the service as LocalSystem, the installer unsigned. Defaults: Inno Setup, x64, self-contained .NET, data in `%ProgramData%\StroopwafelCast`, port 8097 with a firewall rule for private and domain networks, no zip or tray app. Details in [windows.md](windows.md).
+- **Built:** service hosting, the data folder, `settings.json` and the port; `ffmpeg.exe`; paths through `LibraryPaths` and the folder picker's drives; `SharedFile` for files replaced while open; UTF-8 tool output; `/api/system/platform` hiding the sticks; the licenses' Windows sources; the icon; the installer, `windows.yml` and its smoke test.
+- **Not yet:** a run on a real Windows PC (the list in windows.md); FM radio through `rtlsdr.dll`; QSV/AMF; signing; ARM64.
+
 ## Verification
 
 - **`dotnet build` + `dotnet test`:**

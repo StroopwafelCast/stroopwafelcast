@@ -1,12 +1,13 @@
 # Installing StroopwafelCast
 
 StroopwafelCast is a self-hosted media server: your films and series with posters and descriptions, played in the browser
-(also on phones), plus live TV and radio if you want them. It runs as one Docker container.
+(also on phones), plus live TV and radio if you want them. It runs as one Docker container, or as a service on Windows
+(see [Windows](#windows)).
 
 ## What you need
 
 - A computer that stays on (a PC, mini PC or x86 NAS) with **Docker** and **Docker Compose**. Linux works best;
-  Docker Desktop on Windows or a Mac works too, without the hardware extras below.
+  Docker Desktop on a Mac works too, without the hardware extras below. On Windows, use the [installer](#windows).
 - Your media in folders. StroopwafelCast only reads them: it never writes next to your files.
 - An x86-64 (Intel/AMD) processor. ARM (Raspberry Pi, Apple Silicon) isn't supported yet.
 
@@ -29,6 +30,43 @@ After that, films and episodes you copy into those folders show up by themselves
 finished (if the folders are a network share mounted on that computer, at the next scan: every 6 hours, or Scan now in
 Administration).
 Everything StroopwafelCast keeps (database, settings, artwork, caches) lives in `./config`.
+
+## Windows
+
+StroopwafelCast installs on Windows 10 or 11 (64-bit) or Windows Server 2019 and later, and runs there as a service:
+it starts with the computer, before anyone signs in.
+
+1. Download `StroopwafelCast-<version>-win-x64-setup.exe` from the
+   [releases](https://github.com/StroopwafelCast/stroopwafelcast/releases) and run it. Windows may say "Windows protected
+   your PC" because the installer isn't signed: choose **More info** → **Run anyway**.
+2. When it's done it opens `http://localhost:8097`. Create your account and add libraries with your folders as Windows
+   writes them, for example `D:\Films`, or use **Browse**.
+3. From other devices: `http://<this computer's name or address>:8097`. The installer lets StroopwafelCast through
+   the Windows firewall on private and domain networks. If Windows calls your network **Public**, other devices can't
+   reach it: in Settings → Network & internet, set the network to **Private**.
+
+- **Folders on a NAS:** use the share's address, `\\nas\films`, not a drive letter: letters you mapped belong to
+  your own sign-in, and the service doesn't see them. The service runs as the computer's system account, so a share
+  that wants a user name and password needs the service to run as you: in **Services** (Win+R, `services.msc`),
+  StroopwafelCast → Properties → **Log On** → **This account**, your account and password, then restart the service.
+  That account also needs the data folder: in an administrator's terminal,
+  `icacls "C:\ProgramData\StroopwafelCast" /grant "%USERNAME%:(OI)(CI)F"`.
+- **Its data** (database, artwork, logs, backups) is in `C:\ProgramData\StroopwafelCast`, which only administrators can
+  open. The program is in `C:\Program Files\StroopwafelCast`.
+- **Settings** are in `C:\ProgramData\StroopwafelCast\settings.json`, with the common ones as examples (another port,
+  your own TMDB key, video conversion): remove the `//` in front of a line, save, and restart StroopwafelCast in
+  Services. Other settings have the same names as in the Docker variables, nested: `StroopwafelCast__Tmdb__ApiKey` is
+  `"StroopwafelCast": { "Tmdb": { "ApiKey": "…" } }`.
+- **Video conversion** uses an NVIDIA card when there is one (only its usual driver is needed), else the processor, at
+  most two at a time.
+- **Updating:** download the new installer and run it. It stops StroopwafelCast, keeps your data and settings, and
+  starts it again; the database is backed up to `C:\ProgramData\StroopwafelCast\backups` first, as on Docker.
+- **Uninstalling** (Settings → Apps) asks whether to delete the data too. The answer is no unless you choose yes.
+- **Not on Windows:** TV tuner sticks and RTL-SDR radio sticks. They need StroopwafelCast in Docker on Linux.
+  Internet TV and radio work.
+- **Logs:** Administration → System → Logs, or `C:\ProgramData\StroopwafelCast\logs`.
+- A Docker install can't be moved to Windows as it is: its database names folders as the container sees them
+  (`/media/films`).
 
 ## Coming from NetNietFlix (0.8 or older)
 
@@ -187,6 +225,9 @@ signed in. On a computer or phone, **Sign in a TV…** in your name's menu does 
 Music tags are read with [ATL.NET](https://github.com/Zeugma440/atldotnet) (MIT), part of StroopwafelCast itself.
 
 Everything StroopwafelCast includes, with each license, is listed under About → Open-source licenses.
+
+The Windows installer includes jellyfin-ffmpeg's portable Windows build, unchanged, with its notices in
+`C:\Program Files\StroopwafelCast\third-party-programs`, and .NET, whose licenses are there too.
 
 The image includes these programs, unchanged. Their licenses are in the container's `/usr/share/doc`
 (`docker exec stroopwafelcast cat /usr/share/doc/jellyfin-ffmpeg/README`):

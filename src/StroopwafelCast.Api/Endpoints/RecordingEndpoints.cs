@@ -176,14 +176,14 @@ public static class RecordingEndpoints
             .ExecuteUpdateAsync(u => u.SetProperty(r => r.Status, RecordingStatus.Cancelled), ct);
 
     /// <summary>The guide's picture of the programme (before the recording has its own), cached and resized here.</summary>
-    private static async Task<Results<PhysicalFileHttpResult, NotFound>> ImageAsync(
+    private static async Task<Results<SharedFileResult, NotFound>> ImageAsync(
         Guid id, int? w, StroopwafelCastDbContext db, ImageStore images, HttpContext http, CancellationToken ct)
     {
         var url = await db.Recordings.AsNoTracking().Where(r => r.Id == id).Select(r => r.ImageUrl).FirstOrDefaultAsync(ct);
         if (url is null || LiveTvHttp.AsUrl(url) is null) return TypedResults.NotFound();
         if (await images.GetProgrammeImageAsync(url, w, ct) is not ImageLookup.Found found) return TypedResults.NotFound();
         http.Response.Headers.CacheControl = "private, max-age=86400";
-        return TypedResults.PhysicalFile(found.Path, "image/webp");
+        return new SharedFileResult(found.Path, "image/webp");
     }
 
     // ---- Series ------------------------------------------------------------------------------------------------------
@@ -341,8 +341,8 @@ public static class RecordingEndpoints
         if (!string.IsNullOrWhiteSpace(request.Folder))
         {
             folder = LibraryPaths.Normalize(request.Folder.Trim());
-            if (!Path.IsPathFullyQualified(folder)) errors["folder"] = ["Enter a full path (starting with /)."];
-            else if (LibraryPaths.Normalize(Path.GetFullPath(folder)) == LibraryPaths.Normalize(Path.GetFullPath(store.DefaultFolder))) folder = null;
+            if (!Path.IsPathFullyQualified(folder)) errors["folder"] = ["Enter a full path."];
+            else if (LibraryPaths.Same(Path.GetFullPath(folder), Path.GetFullPath(store.DefaultFolder))) folder = null;
             else
             {
                 var libraries = await db.LibraryFolders.AsNoTracking().Where(f => f.Library.Type != LibraryType.Recordings)

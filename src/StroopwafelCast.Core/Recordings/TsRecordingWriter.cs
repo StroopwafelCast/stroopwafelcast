@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.LiveTv;
+using StroopwafelCast.Core.IO;
 
 namespace StroopwafelCast.Core.Recordings;
 
@@ -81,7 +82,7 @@ public sealed class TsRecordingWriter : IAsyncDisposable
         Process process;
         try
         {
-            process = Process.Start(psi) ?? throw new IOException("Could not start ffmpeg.");
+            process = Process.Start(psi.Utf8()) ?? throw new IOException("Could not start ffmpeg.");
         }
         catch
         {
@@ -115,7 +116,7 @@ public sealed class TsRecordingWriter : IAsyncDisposable
     {
         var psi = new ProcessStartInfo(ffprobe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         foreach (var arg in new[] { "-v", "error", "-show_entries", "format=start_time,duration", "-of", "json", path }) psi.ArgumentList.Add(arg);
-        using var process = Process.Start(psi);
+        using var process = Process.Start(psi.Utf8());
         if (process is null) return null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
@@ -146,7 +147,7 @@ public sealed class TsRecordingWriter : IAsyncDisposable
     /// <summary>A whole segment file into the recording.</summary>
     public async Task WriteFileAsync(string segment, CancellationToken ct)
     {
-        var bytes = await File.ReadAllBytesAsync(segment, ct);
+        var bytes = await SharedFile.ReadAllBytesAsync(segment, ct);
         await WriteAsync(bytes, ct);
     }
 

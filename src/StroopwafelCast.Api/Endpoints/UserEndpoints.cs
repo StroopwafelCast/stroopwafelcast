@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using StroopwafelCast.Api.Infrastructure;
 
 namespace StroopwafelCast.Api.Endpoints;
 
@@ -178,13 +179,13 @@ public static class UserEndpoints
     }
 
     /// <summary>The picture, cached for good when asked for by its version (<c>?v=</c> the hash).</summary>
-    private static async Task<Results<PhysicalFileHttpResult, NotFound>> ImageAsync(
+    private static async Task<Results<SharedFileResult, NotFound>> ImageAsync(
         Guid id, string? v, StroopwafelCastDbContext db, UserImages images, HttpContext http, CancellationToken ct)
     {
         var hash = await db.Users.Where(u => u.Id == id).Select(u => u.ImageHash).FirstOrDefaultAsync(ct);
         if (images.PathOf(hash) is not { } path || !File.Exists(path)) return TypedResults.NotFound();
         http.Response.Headers.CacheControl = v == hash ? "private, max-age=31536000, immutable" : "private, no-cache";
-        return TypedResults.PhysicalFile(path, "image/jpeg");
+        return new SharedFileResult(path, "image/jpeg");
     }
 
     private static ValidationProblem InvalidImage(string message) =>

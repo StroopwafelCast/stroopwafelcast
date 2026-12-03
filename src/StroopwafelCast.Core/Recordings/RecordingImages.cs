@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Images;
 using SkiaSharp;
+using StroopwafelCast.Core.IO;
 
 namespace StroopwafelCast.Core.Recordings;
 
@@ -41,7 +42,7 @@ public sealed class RecordingImages(StroopwafelCastPaths paths)
             Directory.CreateDirectory(folder);
             var temp = path + $".{Guid.NewGuid():N}.tmp";
             File.WriteAllBytes(temp, data);
-            File.Move(temp, path, overwrite: true);
+            SharedFile.Replace(temp, path);
         }
         return new Saved($"{ImageStore.RecordingImageFolder}/{hash}.jpg", hash[..8], width, height);
     }
@@ -56,7 +57,7 @@ public sealed class RecordingImages(StroopwafelCastPaths paths)
                      "-map", "0:v:0", "-frames:v", "1", "-vf", "scale=1280:-2", "-f", "image2", "-c:v", "mjpeg", "pipe:1",
                  })
             psi.ArgumentList.Add(arg);
-        using var process = Process.Start(psi);
+        using var process = Process.Start(psi.Utf8());
         if (process is null) return null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));

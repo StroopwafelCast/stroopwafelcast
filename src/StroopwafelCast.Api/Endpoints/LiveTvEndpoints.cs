@@ -235,14 +235,14 @@ public static class LiveTvEndpoints
     }
 
     /// <summary>The guide's picture for a programme, cached and resized here (the browser never contacts the guide's image host).</summary>
-    private static async Task<Results<PhysicalFileHttpResult, NotFound>> ProgrammeImage(
+    private static async Task<Results<SharedFileResult, NotFound>> ProgrammeImage(
         long id, int? w, StroopwafelCastDbContext db, ImageStore images, HttpContext http, CancellationToken ct)
     {
         var url = await db.Programmes.AsNoTracking().Where(p => p.Id == id).Select(p => p.IconUrl).FirstOrDefaultAsync(ct);
         if (url is null || LiveTvHttp.AsUrl(url) is null) return TypedResults.NotFound();
         if (await images.GetProgrammeImageAsync(url, w, ct) is not ImageLookup.Found found) return TypedResults.NotFound();
         http.Response.Headers.CacheControl = "private, max-age=86400"; // programme ids are never reused
-        return TypedResults.PhysicalFile(found.Path, "image/webp");
+        return new SharedFileResult(found.Path, "image/webp");
     }
 
     /// <param name="viewer">The player's id: tells this player apart from others on the same device and network.</param>

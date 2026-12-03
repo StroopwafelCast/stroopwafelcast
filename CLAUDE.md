@@ -15,6 +15,7 @@ A self-hosted media server (Jellyfin-like): ASP.NET Core 10 + EF Core (SQLite) b
 - Never open browsers or windows on the user's display. UI checks run headless (Playwright).
 - Tests and the e2e never touch the real TV stick, the RTL-SDR or the real TMDB key: `scripts/e2e.sh` turns them off, and new tests must too.
 - **Media folders are read-only.** Never write anything next to media; generated data goes in the data directory.
+- **It runs on Windows too** ([windows.md](docs/windows.md)): compare and contain server paths through `LibraryPaths` (never `StartsWith(folder + "/")`), read files that something else replaces or deletes (our caches, live HLS) through `SharedFile`/`SharedFileResult`, start tools with `ToolProcess.Utf8()`, and name executables without assuming no `.exe`.
 - **Scan fast, prepare later:** a scan only does what people need to see and browse; anything made ahead of time runs in the background after it, gives way to people watching, and nothing waits for it.
 - **API:** after `dotnet build`, run `npm --prefix web run gen:api` and commit `web/openapi.json` and `schema.d.ts`. State-changing requests send `X-StroopwafelCast-Request: 1`. Every `DateTime` is UTC; no `DateTimeOffset`.
 - **UI:** compact (Mira: 28px controls, 12px text) and snappy (nothing longer than 150 ms, `transition-colors` only; `npm --prefix web run lint` checks). Anything new on a watching or listening page must work by D-pad in TV mode.
@@ -88,3 +89,4 @@ The rest of this guidance lives in `docs/`, one file per subject. Read the "Star
 | [xbox-app.md](docs/xbox-app.md) | The Xbox app: its own repo (cloned into `xbox/`, where its README has the app itself), what the web app does inside it, its pictures. |
 | [administration.md](docs/administration.md) | Administration → System: the folder picker, logs, status and storage, activity, tasks; and watching work live (`MediaWorkGate`, live scans, the task spinner). |
 | [docker.md](docs/docker.md) | The image, the Dockerfile and entrypoint, health, proxies and backups, hardware in containers, the e2e against the image, what was verified. |
+| [windows.md](docs/windows.md) | The Windows build: the user's choices, the package, hosting as a service (data folder, `settings.json`, port, the job object), paths and the folder picker, files replaced while open, what's off, the installer, its CI and smoke test, what's untried. |

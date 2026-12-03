@@ -121,6 +121,8 @@ import {
   RefreshIcon,
   TunerIcon,
 } from "@/lib/icons"
+import { isAbsolutePath, lastSegment } from "@/lib/paths"
+import { usePlatform } from "@/lib/use-platform"
 import { cn } from "@/lib/utils"
 
 type Kind = "Playlist" | "Guide" | "Tuner"
@@ -134,6 +136,7 @@ function invalidateLiveTv(queryClient: QueryClient) {
 
 /** Administration → Live TV: channel sources (M3U playlists, TV tuners), XMLTV guides, and per-channel settings. */
 export function LiveTvPanel() {
+  const platform = usePlatform()
   const queryClient = useQueryClient()
   const sources = useQuery({
     ...liveSourcesQuery(),
@@ -265,10 +268,12 @@ export function LiveTvPanel() {
                 <Icon icon={GuideIcon} />
                 Xtream Codes
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setTunerDialog({})}>
-                <Icon icon={TunerIcon} />
-                TV tuner
-              </DropdownMenuItem>
+              {platform?.tvTuners && (
+                <DropdownMenuItem onClick={() => setTunerDialog({})}>
+                  <Icon icon={TunerIcon} />
+                  TV tuner
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -514,6 +519,8 @@ function hostOf(location: string) {
 
 /** "https://i.mjh.nz/PlutoTV/us.xml.gz" → "PlutoTV us"; "…/epg_ripper_NL1.xml.gz" → "epg ripper NL1". */
 function guideName(location: string) {
+  // A file on the server: its name ("D:\\Guides\\epg.xml" is a URL to the browser, with scheme "d:").
+  if (isAbsolutePath(location)) return lastSegment(location).slice(0, 128)
   try {
     const url = new URL(location)
     const parts = url.pathname.split("/").filter(Boolean)
@@ -526,7 +533,7 @@ function guideName(location: string) {
       url.host
     )
   } catch {
-    return location.split("/").pop()?.slice(0, 128) || "Guide"
+    return lastSegment(location).slice(0, 128) || "Guide"
   }
 }
 
@@ -1061,7 +1068,7 @@ function useSourceCheck(
   const [checking, setChecking] = useState<string | null>(null)
   const value = location.trim()
   const complete =
-    /^https?:\/\/[^/\s]+\/\S*$/i.test(value) || value.startsWith("/")
+    /^https?:\/\/[^/\s]+\/\S*$/i.test(value) || isAbsolutePath(value)
   const key = `${kind}|${value}|${userAgent}|${referrer}`
   useEffect(() => {
     if (!complete) return

@@ -1,0 +1,58 @@
+# Windows
+
+- **What** (the user's ask, 2026-12-03): a Windows build like Jellyfin's, an installer that runs StroopwafelCast as a service, next to the Docker image. The user's choices:
+  - **TV and radio sticks are off on Windows.** DVB sticks use Linux's DVB API, and Windows tuners (BDA) would be a rewrite. RTL-SDR could follow later: RTL-SDR Blog ships `rtlsdr.dll` and libusb, `LibRtlSdr`'s library name would need a Windows resolver, and people would install WinUSB with Zadig. DAB+ would also need welle-cli built for Windows, since welle.io only ships its desktop app there.
+  - **The service runs as LocalSystem.** It reads every local folder without setup.
+  - **The installer is unsigned.** SmartScreen asks once, and signing can be added to the workflow later.
+  - Also: x64 only, self-contained .NET, Windows 10 1809 / Server 2019 or later, no portable zip, no tray app. NVENC and the CPU convert as on Linux; Intel QSV and AMD AMF aren't used, the same as VAAPI on Linux.
+- **The package** (`C:\Program Files\StroopwafelCast`):
+  - the win-x64 self-contained publish. `StroopwafelCast.Api.exe` keeps its name; its FileDescription is "StroopwafelCast" (`AssemblyTitle`) and its icon is `windows/stroopwafelcast.ico`, drawn by `scripts/render-logo.mjs` (bitmaps up to 64 px, PNG at 256; `ApplicationIcon` only for `win-*` RIDs, because the image doesn't copy `windows/`)
+  - `wwwroot` (web/dist)
+  - `ffmpeg\` (jellyfin-ffmpeg's portable win64 build, from `GET_FFMPEG_PLATFORM=win64 scripts/get-ffmpeg.sh`)
+  - `third-party\` as everywhere, and `third-party-programs\`: `jellyfin-ffmpeg\` (the script's notices) and `dotnet\` (`LICENSE.txt` and `ThirdPartyNotices.txt` from the build's dotnet root; a self-contained app has no dotnet folder to find them in). See [open-source licenses](third-party-licenses.md).
+- **Hosting** (`Program.cs`):
+  - `AddWindowsService` (Microsoft.Extensions.Hosting.WindowsServices; it does nothing elsewhere). As a service the content root is the app's folder, since a service starts in System32.
+  - The data folder defaults to `%ProgramData%\StroopwafelCast` (`StroopwafelCastPaths.DefaultDataDir`; `/config` in a container, `data` next to the app on other Linux installs). Relative settings are resolved with `IsPathFullyQualified`, not `IsPathRooted`, because on Windows `\data` counts as rooted but is drive-relative.
+  - **`settings.json` in the data folder**, on every platform, is how a Windows install is set up. It's inserted after the last JSON source, so it sits over appsettings and under environment variables and the command line. The installer writes a starter one with every line commented out (the JSON reader skips comments).
+  - **Port 8097** when nothing sets one (`urls`, `http_ports`, `https_ports`, `Kestrel:Endpoints`). The image's `ASPNETCORE_HTTP_PORTS` and development's launchSettings still decide there. `Urls` from `settings.json` is applied with `UseUrls`, because the host read its addresses before that file was added.
+  - **`WindowsJob`** (Core/IO): at startup on Windows, the app puts itself in a Job Object with kill-on-close. ffmpeg inherits it, so a crashed or killed service leaves no ffmpeg holding cache files. Docker does this for the container.
+  - `HostOptions.ShutdownTimeout` is 45 s, because finishing a recording takes up to 30 s. `sc stop` and Stop-Service wait for that. At a Windows shutdown, services get less time; not handled.
+  - Discovery's UDP port is `ExclusiveAddressUse` on Windows. There `SO_REUSEADDR` would let any program take the port over.
+  - Administration → Status says "· Windows service" (`AppStatus.Service`).
+- **Paths** (the rule in CLAUDE.md):
+  - **`LibraryPaths`** compares and contains folders: `Comparison`/`Comparer` (OrdinalIgnoreCase on Windows), `Same`, `IsWithin` (the folder itself or inside it; the root `/` or `C:\` already ends in a separator), `Overlap`, and `Normalize`, which on Windows also turns `/` into `\` and `D:` into `D:\`. Library overlaps, the media-folder check for New folder, recordings and the storage page all go through it. The scanner's relative paths stay `/` inside (joined with `Path.Combine`), and item identity stays Ordinal, so a rename that only changes case reads as a new file on Windows too.
+  - **`MountTable`** on Windows lists drives from `DriveInfo`: fixed, removable with a disk in, and network. A mount is its root, with the drive's label as `Source`; a `\\server\share` path is a mount of type `smb`. The storage page then groups by drive.
+  - **The folder picker** (`FolderBrowser.Top`): on Windows the top is "Computer", the empty path, whose folders are the drives ("Films (D:)"). The parent of `C:\` or `\\nas\films` is "". Places are the drives, the recordings and data folders, Home (unless it's under `C:\Windows`, as LocalSystem's is), Computer and the libraries; there's no `/media` or `/recordings`. Hidden or System files and folders are hidden. A new folder's name is refused if Windows can't make it (reserved device names, a trailing dot or space, the invalid characters). The web side: `lib/paths.ts` (`isAbsolutePath` takes `/…`, `C:\…` and `\\server\share`), the selected file is the entry's own path, and Up treats "" as a folder.
+  - **Watching:** on Windows a network share is watched like a local folder. SMB's change notifications come from the server, whoever copied the file there, which inotify can't do on Linux ([scanning](scanning.md)).
+- **Files open while something replaces them.** Windows refuses to rename over or delete a file that's open, unless every reader allowed it (`FILE_SHARE_DELETE`). ffmpeg's live HLS does both: `temp_file` renames each new playlist over the old one, and `delete_segments` removes old segments. So do our caches (write beside, then move over).
+  - `SharedFile` (Core/IO): `OpenRead`, `ReadAllText`, `ReadAllTextAsync` and `ReadAllBytesAsync` open with `ReadWrite | Delete`. `Replace(temp, target)` moves over the target and on Windows retries up to five times, 50–200 ms apart, while the temp file is still there (a virus scanner looking at the new file).
+  - `SharedFileResult` (Api/Infrastructure) is `TypedResults.PhysicalFile` through `SharedFile`: Last-Modified, ranges when asked, and a 404 if the file is already gone. It's used for every file we make: images, trickplay sheets, live segments, converted songs, DVD menus.
+  - **Not yet tried on Windows:** whether ffmpeg's rename over a playlist we have open succeeds. `MoveFileEx` over a file opened with `FILE_SHARE_DELETE` may still fail without POSIX rename semantics; if so, ffmpeg logs it, that playlist update is skipped and the next one lands.
+- **Tools' output** is read as UTF-8 (`ToolProcess.Utf8()` on every `ProcessStartInfo`, for the redirected streams only: an encoding on one that isn't redirected makes `Start` throw). Without it, Windows reads a pipe in the console's code page, which garbles ffprobe's titles and tags and WebVTT from stdout. ffmpeg is found as `ffmpeg.exe` (`FfmpegLocator`): the configured folder, then `ffmpeg\` next to the app, then PATH.
+- **The sticks:**
+  - `TunerOptions.Usable` and `RadioTunerOptions.Usable` mean enabled and possible here: real ones on Linux, simulated ones anywhere. Where they're false, Program picks `NoTunerBackend`/`NoRadioBackend`, `TunerService` doesn't look, and Status leaves the rows out. `NoRadioBackend`'s Problem says sticks don't work on Windows yet.
+  - `GET /api/system/platform` (admin) returns `{ os, separator, tvTuners, radioTuners }`, read through `usePlatform()`. Add ▾ shows **TV tuner** and **Radio tuner** only when they're usable, which also covers Linux with them turned off. Add library pre-fills the usual Docker folder only on Linux; on Windows the placeholders are `D:\Films` and the like.
+- **The installer** (`windows/StroopwafelCast.iss`, Inno Setup 6). The workflow passes `Version`, `FileVersion` (numbers only), `Source` and `Output`.
+  - **Install:**
+    - A fixed `AppId`, so a new installer upgrades in place, stopping the service first with Stop-Service (which waits).
+    - `[InstallDelete]` clears `wwwroot`, `third-party`, `third-party-programs` and `ffmpeg`, so nothing of the last version stays.
+    - The data folder gets `icacls /inheritance:r` with full control only for SYSTEM and Administrators (by SID, because the names are translated), since the database and keys hold saved passwords. A starter `settings.json` is written if there isn't one.
+    - `sc create`: LocalSystem, delayed automatic start, restarted after 10, 30 and 60 s when it fails. An upgrade only runs `sc config binPath=`, so an account someone chose for a NAS stays.
+    - A `netsh` program rule for the exe on private and domain networks (TCP and UDP).
+    - It starts the service and waits up to 90 s for `/api/health`, so **Open in the browser** finds it running. There's also a Start menu shortcut to `http://localhost:8097/`.
+  - **Uninstall:** stops and deletes the service and the rule, and asks before deleting the data folder. The default is No, which is also what a silent uninstall does.
+- **CI** (`.github/workflows/windows.yml`, windows-2025):
+  - **Runs on:** `v*` tags, manual runs, and pull requests that touch `windows/` or the workflow. Other changes don't run it, to keep CI quick.
+  - **Build:** the web app; `dotnet publish -r win-x64 --self-contained` with the Dockerfile's flags; jellyfin-ffmpeg in Git Bash (cached by the script's hash); then the package and `iscc`, installing Inno Setup with choco if the runner lacks it.
+  - **`windows/smoke.ps1`** checks, in order:
+    - the service: running, LocalSystem, delayed automatic start
+    - health and the version, the web app, the firewall rule and its profiles
+    - `ffprobe.exe`; the CUDA filters, `tonemapx` and `h264_nvenc` in the Windows ffmpeg (the runner has no GPU)
+    - the notices, the data folder's ACL, `settings.json`
+    - setup, then a Movies library on a film named `Amélie (2001)` with a French audio title, made with ffmpeg: the scan finds it, ffprobe reads it, the label keeps `é` (UTF-8), and a conversion (`remux?video=transcode`) streams
+    - Stop-Service leaves no ffmpeg; Start-Service and still signed in; installing over itself keeps it running with the data
+    - uninstalling removes the service, the program and the rule, and keeps the data
+  - **On failure:** the step prints the installer's log and the server's. The installer is always kept as an artifact for 14 days.
+  - **On a tag:** the installer is uploaded to the release for the tag, which is created as a draft if there's none; the user writes the notes.
+- **Tried on a real Windows PC:** nothing yet (2026-12-03). The list for the first time: install; a folder on another drive and a `\\nas\share`; an HEVC film (NVENC on an NVIDIA machine); a playlist TV channel and an internet radio station (the HLS renames above); the Xbox app finding the server; upgrading with a newer installer.
+- **Developing on Windows** isn't supported: the npm scripts use POSIX environment syntax, and `get-welle.sh` uses apt.

@@ -1,4 +1,4 @@
-// Draws the logo (a stroopwafel with a play button, broadcasting) and writes every PNG made from it.
+// Draws the logo (a stroopwafel with a play button, broadcasting) and writes every PNG made from it, and the Windows icon.
 // Run from the repo root: node scripts/render-logo.mjs  (headless Chromium from web/node_modules; font: Ubuntu).
 import { existsSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
@@ -68,4 +68,54 @@ for (const [scale, s] of existsSync(xbox) ? [["scale-100", 1], ["scale-200", 2]]
   await png(`${xbox}/SplashScreen.${scale}.png`, box(620 * s, 300 * s, lockup(96 * s)), "#b")
 }
 if (existsSync(xbox)) await png(`${xbox}/Lockup.png`, `<div id="b" style="display:inline-block;padding:0 4px">${lockup(192)}</div>`, "#b")
+
+// The Windows icon (docs/windows.md): the exe's, the installer's and the Start menu's. 256 px as PNG, the smaller
+// sizes as plain bitmaps (32-bit BGRA, bottom-up, with an empty AND mask), which every part of Windows reads.
+async function pixels(size) {
+  await page.setContent(`<canvas id="c" width="${size}" height="${size}"></canvas>`)
+  return page.evaluate(async ([svg, size]) => {
+    const image = new Image()
+    image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg)
+    await image.decode()
+    const context = document.getElementById("c").getContext("2d")
+    context.drawImage(image, 0, 0, size, size)
+    return Array.from(context.getImageData(0, 0, size, size).data)
+  }, [markSvg(size, { scale: 0.96 }), size])
+}
+function bitmap(size, rgba) {
+  const header = Buffer.alloc(40)
+  header.writeUInt32LE(40, 0)
+  header.writeInt32LE(size, 4)
+  header.writeInt32LE(size * 2, 8) // the colours and the mask
+  header.writeUInt16LE(1, 12)
+  header.writeUInt16LE(32, 14)
+  const colours = Buffer.alloc(size * size * 4)
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const from = (y * size + x) * 4
+      const to = ((size - 1 - y) * size + x) * 4
+      colours.set([rgba[from + 2], rgba[from + 1], rgba[from], rgba[from + 3]], to)
+    }
+  const mask = Buffer.alloc(Math.ceil(size / 32) * 4 * size)
+  return Buffer.concat([header, colours, mask])
+}
+const images = []
+for (const size of [16, 20, 24, 32, 40, 48, 64]) images.push([size, bitmap(size, await pixels(size))])
+await page.setContent(markSvg(256, { scale: 0.96 }))
+images.push([256, await page.locator("svg").screenshot({ omitBackground: true })])
+const directory = Buffer.alloc(6 + 16 * images.length)
+directory.writeUInt16LE(1, 2)
+directory.writeUInt16LE(images.length, 4)
+let offset = directory.length
+images.forEach(([size, data], i) => {
+  const entry = 6 + 16 * i
+  directory.writeUInt8(size % 256, entry) // 0 means 256
+  directory.writeUInt8(size % 256, entry + 1)
+  directory.writeUInt16LE(1, entry + 4)
+  directory.writeUInt16LE(32, entry + 6)
+  directory.writeUInt32LE(data.length, entry + 8)
+  directory.writeUInt32LE(offset, entry + 12)
+  offset += data.length
+})
+writeFileSync("windows/stroopwafelcast.ico", Buffer.concat([directory, ...images.map(([, data]) => data)]))
 await browser.close()

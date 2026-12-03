@@ -11,6 +11,7 @@ using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.Images;
+using StroopwafelCast.Core.IO;
 using StroopwafelCast.Core.Import;
 using StroopwafelCast.Core.Import.Jellyfin;
 using StroopwafelCast.Core.Import.Plex;
@@ -32,6 +33,8 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration.Json;
+using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.Extensions.Options;
 using Scalar.AspNetCore;
 using Serilog;
@@ -43,7 +46,16 @@ var isGeneratingOpenApi = Assembly.GetEntryAssembly()?.GetName().Name == "GetDoc
 
 // First, before anything slow: under dotnet watch, the parent may be killed while the app is still starting.
 ParentProcessWatch.Capture();
-var builder = WebApplication.CreateBuilder(args);
+// A Windows service starts in System32: its content root (appsettings, wwwroot, relative settings) is the app's folder.
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    ContentRootPath = WindowsServiceHelpers.IsWindowsService() ? AppContext.BaseDirectory : null,
+});
+// Started and stopped by the service manager on Windows (docs/windows.md); nothing elsewhere.
+builder.Services.AddWindowsService(o => o.ServiceName = "StroopwafelCast");
+// Finishing a recording can take up to 30 s (TsRecordingWriter); the default 30 s for everything isn't enough.
+builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(45));
 
 // ---- Paths & options -------------------------------------------------------------------------
 // Settings from before the rename (Legacy/, removed in 1.0.0) first: everything below reads the new names.
@@ -54,23 +66,39 @@ var dataDir = LegacyConfiguration.DataDir(
     Environment.GetEnvironmentVariable("STROOPWAFELCAST_DATA_DIR"),
     Environment.GetEnvironmentVariable(LegacyNames.DataDirVariable),
     stroopwafelCastSection.GetValue<string>(nameof(StroopwafelCastOptions.DataDir)),
-    Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") == "true",
-    AppContext.BaseDirectory);
-if (!Path.IsPathRooted(dataDir))
-    dataDir = Path.Combine(builder.Environment.ContentRootPath, dataDir);
+    StroopwafelCastPaths.DefaultDataDir(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") == "true", AppContext.BaseDirectory));
+// Fully qualified, not just rooted: on Windows \data is rooted but on whichever drive the process happens to be.
+if (!Path.IsPathFullyQualified(dataDir))
+    dataDir = Path.GetFullPath(dataDir, builder.Environment.ContentRootPath);
 var paths = new StroopwafelCastPaths(dataDir);
 if (!isGeneratingOpenApi)
     paths.EnsureCreated();
+// settings.json in the data folder (Windows installs are set up there; it survives upgrades): over appsettings, under
+// environment variables and the command line.
+var settingsFile = new JsonConfigurationSource { Path = StroopwafelCastPaths.SettingsFile(paths.DataDir), Optional = true };
+settingsFile.ResolveFileProvider();
+builder.Configuration.Sources.Insert(builder.Configuration.Sources.ToList().FindLastIndex(s => s is JsonConfigurationSource) + 1, settingsFile);
+// Port 8097 unless something says otherwise: the image's ASPNETCORE_HTTP_PORTS, launchSettings or --urls in
+// development, Urls in settings.json (applied here: the host read its addresses before that file was added).
+if (builder.Configuration["urls"] is { Length: > 0 } urls)
+    builder.WebHost.UseUrls(urls);
+else if (string.IsNullOrEmpty(builder.Configuration["http_ports"]) && string.IsNullOrEmpty(builder.Configuration["https_ports"])
+         && !builder.Configuration.GetSection("Kestrel:Endpoints").Exists())
+    builder.WebHost.UseUrls("http://*:8097");
+// On Windows the children (ffmpeg) end with the app even when it crashes: Docker does that for the container.
+if (OperatingSystem.IsWindows() && !isGeneratingOpenApi && !EF.IsDesignTime)
+    WindowsJob.KillChildrenWithThisProcess();
 // Before anything opens the database or the log files. Never for build tools (dotnet ef runs this Program too).
 var legacyFiles = isGeneratingOpenApi || EF.IsDesignTime ? [] : LegacyFiles.Upgrade(paths);
 builder.Services.AddSingleton(paths);
 builder.Services.AddSingleton<LegacyDataProtection>();
 
-// Relative to the content root, like the data dir (dev: the portable jellyfin-ffmpeg in .tools/ffmpeg).
+// Relative to the content root, like the data dir (dev: the portable jellyfin-ffmpeg in .tools/ffmpeg). Without a
+// setting: ffmpeg/ next to the app (the Windows package), then PATH.
 var ffmpegDir = stroopwafelCastSection.GetValue<string>(nameof(StroopwafelCastOptions.FfmpegDir));
-if (!string.IsNullOrWhiteSpace(ffmpegDir) && !Path.IsPathRooted(ffmpegDir))
-    ffmpegDir = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, ffmpegDir));
-builder.Services.AddSingleton(new FfmpegLocator(ffmpegDir));
+if (!string.IsNullOrWhiteSpace(ffmpegDir) && !Path.IsPathFullyQualified(ffmpegDir))
+    ffmpegDir = Path.GetFullPath(ffmpegDir, builder.Environment.ContentRootPath);
+builder.Services.AddSingleton(new FfmpegLocator(ffmpegDir, Path.Combine(AppContext.BaseDirectory, "ffmpeg")));
 
 // ---- Logging ---------------------------------------------------------------------------------
 builder.Services.AddSerilog(lc =>
@@ -204,10 +232,11 @@ builder.Services.AddSingleton<LiveStreamHub>();
 builder.Services.AddSingleton<PlaylistHub>();
 
 // ---- TV tuners (DVB sticks; a simulator for tests, e2e and trying the UI) -------------------------------------------
+// Real TV and radio sticks only on Linux (docs/windows.md): elsewhere there are none, and the UI offers none.
 builder.Services.AddSingleton<ITunerBackend>(sp =>
 {
     var o = sp.GetRequiredService<IOptions<StroopwafelCastOptions>>().Value.LiveTv.Tuners;
-    if (!o.Enabled || isGeneratingOpenApi) return new NoTunerBackend();
+    if (!o.Usable || isGeneratingOpenApi) return new NoTunerBackend();
     if (!string.IsNullOrWhiteSpace(o.Simulate))
     {
         var simulate = Path.GetFullPath(Path.Combine(sp.GetRequiredService<IWebHostEnvironment>().ContentRootPath, o.Simulate));
@@ -229,7 +258,7 @@ builder.Services.AddSingleton<IHostPaths>(new HostPaths(builder.Environment.Cont
 builder.Services.AddSingleton<IRadioBackend>(sp =>
 {
     var o = sp.GetRequiredService<IOptions<StroopwafelCastOptions>>().Value.Radio.Tuners;
-    if (!o.Enabled) return new NoRadioBackend();
+    if (!o.Usable) return new NoRadioBackend();
     if (o.Simulate is { Length: > 0 } simulate)
     {
         simulate = Path.GetFullPath(simulate, sp.GetRequiredService<IWebHostEnvironment>().ContentRootPath);

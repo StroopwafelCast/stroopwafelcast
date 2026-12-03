@@ -7,6 +7,7 @@ using StroopwafelCast.Core.Music;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Net.Http.Headers;
+using StroopwafelCast.Api.Infrastructure;
 
 namespace StroopwafelCast.Api.Endpoints;
 
@@ -152,7 +153,7 @@ public static class MusicEndpoints
             var converted = await conversions.GetAsync(file.Id, file.Size, file.ModifiedAt, path, ct);
             return converted is null
                 ? TypedResults.Problem(statusCode: StatusCodes.Status422UnprocessableEntity, title: "This song can't be converted.")
-                : TypedResults.PhysicalFile(converted, "audio/mp4", enableRangeProcessing: true);
+                : new SharedFileResult(converted, "audio/mp4", enableRangeProcessing: true);
         }
 
         var (stream, problem) = await OpenAsync(path, ct);

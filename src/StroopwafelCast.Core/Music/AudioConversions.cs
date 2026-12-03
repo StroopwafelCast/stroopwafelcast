@@ -3,6 +3,7 @@ using System.Diagnostics;
 using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Probing;
 using Microsoft.Extensions.Logging;
+using StroopwafelCast.Core.IO;
 
 namespace StroopwafelCast.Core.Music;
 
@@ -88,7 +89,7 @@ public sealed class AudioConversions(FfmpegLocator locator, StroopwafelCastPaths
             var psi = new ProcessStartInfo(locator.FfmpegPath!) { RedirectStandardError = true, RedirectStandardOutput = true, UseShellExecute = false };
             foreach (var arg in Arguments(source, temp, target)) psi.ArgumentList.Add(arg);
             var stopwatch = Stopwatch.StartNew();
-            using var process = Process.Start(psi)!;
+            using var process = Process.Start(psi.Utf8())!;
             var errors = process.StandardError.ReadToEndAsync();
             _ = process.StandardOutput.ReadToEndAsync();
             using var timeout = new CancellationTokenSource(Timeout);
@@ -107,7 +108,7 @@ public sealed class AudioConversions(FfmpegLocator locator, StroopwafelCastPaths
                 logger.LogWarning("Could not convert {File}: {Error}", Path.GetFileName(source), (await errors).Trim());
                 return null;
             }
-            File.Move(temp, destination, overwrite: true);
+            SharedFile.Replace(temp, destination);
             logger.LogInformation("Converted {File} for playing in {Seconds:0.0} s", Path.GetFileName(source), stopwatch.Elapsed.TotalSeconds);
             Trim();
             return destination;

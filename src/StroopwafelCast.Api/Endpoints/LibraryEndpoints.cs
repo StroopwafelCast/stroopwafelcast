@@ -103,7 +103,7 @@ public static class LibraryEndpoints
         var name = ValidateName(request.Name, errors);
         if (request.Type is not (LibraryType.Movies or LibraryType.Shows or LibraryType.Music))
             errors["type"] = ["A library holds movies, shows or music."];
-        var paths = (request.Paths ?? []).Select(LibraryPaths.Normalize).Where(p => p.Length > 0).Distinct().ToList();
+        var paths = (request.Paths ?? []).Select(LibraryPaths.Normalize).Where(p => p.Length > 0).Distinct(LibraryPaths.Comparer).ToList();
         if (paths.Count == 0)
             errors["paths"] = ["Add at least one folder."];
         await ValidateFoldersAsync(db, recorder, paths, null, "paths", errors, ct);
@@ -259,7 +259,7 @@ public static class LibraryEndpoints
             }
             if (others.FirstOrDefault(o => LibraryPaths.Overlap(o.Path, paths[i])) is { } clash)
             {
-                errors[$"{key}[{i}]"] = [clash.Path == paths[i]
+                errors[$"{key}[{i}]"] = [LibraryPaths.Same(clash.Path, paths[i])
                     ? $"Already used by the library \"{clash.LibraryName}\"."
                     : $"Overlaps with {clash.Path} in the library \"{clash.LibraryName}\"."];
                 continue;

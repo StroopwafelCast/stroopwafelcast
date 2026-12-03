@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Discs;
+using StroopwafelCast.Core.IO;
 
 namespace StroopwafelCast.Core.Segments;
 
@@ -44,7 +45,7 @@ public sealed class SegmentStore(StroopwafelCastPaths paths)
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, name + ".fp");
         File.WriteAllBytes(path + ".part", MemoryMarshal.AsBytes(points.AsSpan()).ToArray());
-        File.Move(path + ".part", path, overwrite: true);
+        SharedFile.Replace(path + ".part", path);
     }
 
     public static List<DarkSample>? ReadDark(string dir)
@@ -65,7 +66,7 @@ public sealed class SegmentStore(StroopwafelCastPaths paths)
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, "dark.json");
         File.WriteAllText(path + ".part", JsonSerializer.Serialize(samples, Json));
-        File.Move(path + ".part", path, overwrite: true);
+        SharedFile.Replace(path + ".part", path);
     }
 
     /// <summary>The scene cuts read so far around the episode's intro and credits (<c>cuts.json</c>).</summary>
@@ -87,7 +88,7 @@ public sealed class SegmentStore(StroopwafelCastPaths paths)
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, "cuts.json");
         File.WriteAllText(path + ".part", JsonSerializer.Serialize(cuts, Json));
-        File.Move(path + ".part", path, overwrite: true);
+        SharedFile.Replace(path + ".part", path);
     }
 
     /// <summary>Whether the episode failed lately (then the pass leaves it alone).</summary>

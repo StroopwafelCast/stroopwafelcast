@@ -16,8 +16,17 @@ public sealed record SystemStatus(AppStatus App, LogCounts Log, ToolsStatus Tool
     IReadOnlyList<RadioStickStatus>? RadioSticks);
 
 /// <param name="Container">Running in a container (the aspnet image says so).</param>
-public sealed record AppStatus(string Version, string? Commit, DateTime StartedAt, string Runtime, string Os, bool Container, string DataDir,
-    long MemoryBytes, int Processors);
+/// <param name="Service">Running as a Windows service (the Windows installer's way).</param>
+public sealed record AppStatus(string Version, string? Commit, DateTime StartedAt, string Runtime, string Os, bool Container, bool Service,
+    string DataDir, long MemoryBytes, int Processors);
+
+/// <summary>
+/// What the server runs on, for the admin pages: how paths look (<c>/media/films</c> or <c>D:\Films</c>), and whether TV
+/// and radio sticks can be added (on, and possible here: real ones only on Linux, docs/windows.md).
+/// </summary>
+/// <param name="Os">"windows" or "linux".</param>
+/// <param name="Separator">The path separator: "/" or "\".</param>
+public sealed record PlatformResponse(string Os, string Separator, bool TvTuners, bool RadioTuners);
 
 /// <summary>Warnings and errors in today's log file (0 before anything was logged today).</summary>
 public sealed record LogCounts(int Warnings, int Errors);

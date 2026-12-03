@@ -9,6 +9,7 @@ using StroopwafelCast.Core.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using StroopwafelCast.Core.IO;
 
 namespace StroopwafelCast.Core.Discs;
 
@@ -199,7 +200,7 @@ public sealed class DvdMenuPreparer(
             read.Highlights, read.Overlays);
         var manifest = Path.Combine(dir, $"cell-{key}.json");
         File.WriteAllText(manifest + ".part", JsonSerializer.Serialize(prepared, Json));
-        File.Move(manifest + ".part", manifest, overwrite: true);
+        SharedFile.Replace(manifest + ".part", manifest);
         return prepared;
     }
 
@@ -329,7 +330,7 @@ public sealed class DvdMenuPreparer(
     {
         var psi = new ProcessStartInfo(ffmpeg) { RedirectStandardError = true, RedirectStandardOutput = true, UseShellExecute = false };
         foreach (var arg in args) psi.ArgumentList.Add(arg);
-        using var process = Process.Start(psi) ?? throw new DvdException("Could not start ffmpeg.");
+        using var process = Process.Start(psi.Utf8()) ?? throw new DvdException("Could not start ffmpeg.");
         try { process.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
         var errors = process.StandardError.ReadToEndAsync();
         _ = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null);

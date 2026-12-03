@@ -47,6 +47,7 @@ import {
   RecordIcon,
   SystemIcon,
 } from "@/lib/icons"
+import { isAbsolutePath } from "@/lib/paths"
 import { cn } from "@/lib/utils"
 
 /** A folder, or a playlist (M3U/PLS) or guide (XMLTV) file. */
@@ -92,7 +93,7 @@ export function BrowseButton({
         <DialogContent className="grid-cols-[minmax(0,1fr)] gap-3 sm:max-w-4xl">
           {open && (
             <FolderBrowser
-              start={value.trim().startsWith("/") ? value.trim() : null}
+              start={isAbsolutePath(value.trim()) ? value.trim() : null}
               mode={mode}
               allowNewFolder={allowNewFolder}
               onPick={(path) => {
@@ -124,9 +125,9 @@ function FolderBrowser({
     queryKey: ["get", "/api/system/places"],
     queryFn: () => unwrap(fetchClient.GET("/api/system/places")),
   })
-  // Where it opens: the field's path, else the first place.
+  // Where it opens: the field's path, else the first place. "" is the top: / (Linux) or the drives (Windows).
   const [opened, setPath] = useState<string | null>(start)
-  const path = opened ?? (places.data ? (places.data[0]?.path ?? "/") : null)
+  const path = opened ?? (places.data ? (places.data[0]?.path ?? "") : null)
 
   const files = mode === "folder" ? undefined : mode
   const listing = useQuery({
@@ -134,7 +135,7 @@ function FolderBrowser({
     queryFn: () =>
       unwrap(
         fetchClient.GET("/api/system/browse", {
-          params: { query: { path: path ?? "/", ...(files ? { files } : {}) } },
+          params: { query: { path: path ?? "", ...(files ? { files } : {}) } },
         })
       ),
     enabled: path !== null,
@@ -151,7 +152,7 @@ function FolderBrowser({
     setTyped(shown.path)
     setSelected(
       shown.selected
-        ? `${shown.path.replace(/\/$/, "")}/${shown.selected}`
+        ? (shown.entries.find((e) => e.name === shown.selected)?.path ?? null)
         : null
     )
   }
@@ -175,6 +176,11 @@ function FolderBrowser({
     setSelected(null)
     setPath(to)
   }
+  // The folder above; "" (Windows' drives) is one too.
+  const parent = shown?.parent ?? null
+  const up = () => {
+    if (parent !== null) open(parent)
+  }
   const activate = (entry: BrowseEntry) =>
     entry.isFolder ? open(entry.path) : onPick(entry.path)
 
@@ -184,7 +190,7 @@ function FolderBrowser({
     mutationFn: () =>
       unwrap(
         fetchClient.POST("/api/system/folders", {
-          body: { parent: shown?.path ?? "/", name },
+          body: { parent: shown?.path ?? "", name },
         })
       ),
     onSuccess: (made) => {
@@ -217,8 +223,8 @@ function FolderBrowser({
             size="icon"
             aria-label="Up"
             title="Up"
-            disabled={!shown?.parent}
-            onClick={() => shown?.parent && open(shown.parent)}
+            disabled={parent === null}
+            onClick={up}
           >
             <Icon icon={ParentFolderIcon} />
           </Button>
@@ -317,7 +323,7 @@ function FolderBrowser({
             selected={selected}
             onSelect={setSelected}
             onActivate={activate}
-            onUp={() => shown?.parent && open(shown.parent)}
+            onUp={up}
           />
         </div>
       </div>
@@ -367,7 +373,7 @@ function placeIcon(place: BrowsePlace) {
   if (place.network) return NetworkShareIcon
   if (place.group === "libraries") return LibraryIcon
   if (place.group === "disks") return DiskIcon
-  if (place.path === "/") return SystemIcon
+  if (place.path === "/" || place.path === "") return SystemIcon
   if (place.label === "Home") return HomeIcon
   if (place.label === "Recordings") return RecordIcon
   return FolderIcon

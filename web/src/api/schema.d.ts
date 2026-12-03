@@ -6331,6 +6331,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/system/platform": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlatformResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/system/storage": {
         parameters: {
             query?: never;
@@ -6963,6 +6998,7 @@ export interface components {
             runtime: string;
             os: string;
             container: boolean;
+            service: boolean;
             dataDir: string;
             /** Format: int64 */
             memoryBytes: number;
@@ -8095,6 +8131,12 @@ export interface components {
             id: string;
             name: string;
             image: null | components["schemas"]["ImageRef"];
+        };
+        PlatformResponse: {
+            os: string;
+            separator: string;
+            tvTuners: boolean;
+            radioTuners: boolean;
         };
         /** @enum {unknown} */
         Playability: "Unknown" | "DirectPlay" | "ContainerUnsupported" | "VideoUnsupported" | "AudioUnsupported" | null;

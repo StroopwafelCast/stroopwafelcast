@@ -8,6 +8,7 @@ using StroopwafelCast.Core.Probing;
 using StroopwafelCast.Core.Scanning;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using StroopwafelCast.Core.IO;
 
 namespace StroopwafelCast.Core.Recordings;
 
@@ -194,7 +195,7 @@ public sealed class RecordingFinisher(
                 TryDelete(temp);
                 return null;
             }
-            File.Move(temp, mp4, overwrite: true); // its name is this recording's (Recorder.Unique): an earlier try's
+            SharedFile.Replace(temp, mp4); // its name is this recording's (Recorder.Unique): an earlier try's
             logger.LogInformation("Recording {Title}: copied into MP4 in {Seconds:0.0} s", recording.Title, clock.Elapsed.TotalSeconds);
             return (mp4, copied);
         }
@@ -216,7 +217,7 @@ public sealed class RecordingFinisher(
                      "-movflags", "+faststart", "-f", "mp4", "-y", output,
                  })
             psi.ArgumentList.Add(arg);
-        using var process = Process.Start(psi) ?? throw new InvalidOperationException("ffmpeg didn't start.");
+        using var process = Process.Start(psi.Utf8()) ?? throw new InvalidOperationException("ffmpeg didn't start.");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromMinutes(30));
         try

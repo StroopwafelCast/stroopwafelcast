@@ -2,15 +2,19 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using StroopwafelCast.Core.IO;
 
 namespace StroopwafelCast.Core.Probing;
 
-/// <summary>Finds ffprobe: the configured folder (portable jellyfin-ffmpeg in dev) first, then PATH.</summary>
-public sealed class FfmpegLocator(string? ffmpegDir)
+/// <summary>
+/// Finds ffmpeg and ffprobe: the configured folder (portable jellyfin-ffmpeg in dev, the image's) first, then the
+/// folder that ships next to the app (the Windows package's <c>ffmpeg\</c>), then PATH. <c>.exe</c> on Windows.
+/// </summary>
+public sealed class FfmpegLocator(string? ffmpegDir, string? besideApp = null)
 {
-    private readonly Lazy<string?> _ffprobe = new(() => Find(ffmpegDir, "ffprobe"));
-    private readonly Lazy<string?> _ffmpeg = new(() => Find(ffmpegDir, "ffmpeg"));
-    private readonly Lazy<string?> _version = new(() => ReadVersion(Find(ffmpegDir, "ffprobe")));
+    private readonly Lazy<string?> _ffprobe = new(() => Find(ffmpegDir, besideApp, "ffprobe"));
+    private readonly Lazy<string?> _ffmpeg = new(() => Find(ffmpegDir, besideApp, "ffmpeg"));
+    private readonly Lazy<string?> _version = new(() => ReadVersion(Find(ffmpegDir, besideApp, "ffprobe")));
 
     public string? FfprobePath => _ffprobe.Value;
     public string? FfmpegPath => _ffmpeg.Value;
@@ -18,16 +22,14 @@ public sealed class FfmpegLocator(string? ffmpegDir)
     /// <summary>"8.1.3-Jellyfin", or null when ffprobe is missing.</summary>
     public string? Version => _version.Value;
 
-    private static string? Find(string? dir, string name)
+    private static string? Find(string? dir, string? besideApp, string name)
     {
-        if (!string.IsNullOrWhiteSpace(dir))
+        if (OperatingSystem.IsWindows()) name += ".exe";
+        var path = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
+        foreach (var folder in new[] { dir, besideApp }.Concat(path))
         {
-            var candidate = Path.Combine(dir, name);
-            if (File.Exists(candidate)) return candidate;
-        }
-        foreach (var entry in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-        {
-            var candidate = Path.Combine(entry, name);
+            if (string.IsNullOrWhiteSpace(folder)) continue;
+            var candidate = Path.Combine(folder, name);
             if (File.Exists(candidate)) return candidate;
         }
         return null;
@@ -43,7 +45,7 @@ public sealed class FfmpegLocator(string? ffmpegDir)
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,
-            });
+            }.Utf8());
             if (process is null) return null;
             var firstLine = process.StandardOutput.ReadLine() ?? "";
             if (!process.WaitForExit(5000)) process.Kill(entireProcessTree: true);
@@ -130,7 +132,7 @@ public sealed class FfprobeService(FfmpegLocator locator)
             psi.ArgumentList.Add(arg);
         psi.ArgumentList.Add(Path.GetFullPath(path)); // absolute, so a name starting with '-' is never an option
 
-        using var process = Process.Start(psi) ?? throw new ProbeException("Could not start ffprobe.");
+        using var process = Process.Start(psi.Utf8()) ?? throw new ProbeException("Could not start ffprobe.");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(Timeout);
         var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);

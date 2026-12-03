@@ -12,6 +12,7 @@ using StroopwafelCast.Core.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using StroopwafelCast.Core.IO;
 
 namespace StroopwafelCast.Core.Segments;
 
@@ -576,7 +577,7 @@ public sealed class SegmentService(
     {
         var psi = new ProcessStartInfo(locator.FfmpegPath!) { RedirectStandardError = true, RedirectStandardOutput = true, UseShellExecute = false };
         foreach (var arg in args) psi.ArgumentList.Add(arg);
-        using var process = Process.Start(psi) ?? throw new InvalidOperationException("Could not start ffmpeg.");
+        using var process = Process.Start(psi.Utf8()) ?? throw new InvalidOperationException("Could not start ffmpeg.");
         try { process.PriorityClass = ProcessPriorityClass.BelowNormal; }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
         var log = process.StandardError.ReadToEndAsync(CancellationToken.None);

@@ -10,6 +10,7 @@ using StroopwafelCast.Core.Radio;
 using StroopwafelCast.Core.Scanning;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using StroopwafelCast.Core.IO;
 
 namespace StroopwafelCast.Core.LiveTv;
 
@@ -382,7 +383,7 @@ public sealed class LiveTvRefresher(
                     }
                 }
             }
-            File.Move(temp, destination, overwrite: true);
+            SharedFile.Replace(temp, destination);
         }
         finally
         {

@@ -11,6 +11,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using StroopwafelCast.Api.Infrastructure;
 
 namespace StroopwafelCast.Api.Endpoints;
 
@@ -135,7 +136,7 @@ public static class ItemEndpoints
         }).RequireAuthorization(Policies.Admin);
 
         // f: "png" or "jpg" instead of WebP (the lock screen's artwork: GNOME's media notification can't read WebP).
-        api.MapGet("/images/{id:guid}/{hash}", async Task<Results<PhysicalFileHttpResult, RedirectHttpResult, NotFound>> (
+        api.MapGet("/images/{id:guid}/{hash}", async Task<Results<SharedFileResult, RedirectHttpResult, NotFound>> (
             Guid id, string hash, int? w, string? f, ImageStore store, HttpContext http, CancellationToken ct) =>
         {
             var format = f is "png" or "jpg" ? f : null;
@@ -143,7 +144,7 @@ public static class ItemEndpoints
             {
                 case ImageLookup.Found found:
                     http.Response.Headers.CacheControl = "private, max-age=31536000, immutable";
-                    return TypedResults.PhysicalFile(found.Path, format switch { "png" => "image/png", "jpg" => "image/jpeg", _ => "image/webp" });
+                    return new SharedFileResult(found.Path, format switch { "png" => "image/png", "jpg" => "image/jpeg", _ => "image/webp" });
                 case ImageLookup.Moved moved:
                     http.Response.Headers.CacheControl = "no-cache";
                     var query = string.Join("&", new[] { w is null ? null : $"w={w}", format is null ? null : $"f={format}" }.Where(q => q is not null));

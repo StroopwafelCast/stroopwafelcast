@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Discs;
+using StroopwafelCast.Core.IO;
 
 namespace StroopwafelCast.Core.Trickplay;
 
@@ -57,7 +58,7 @@ public sealed class TrickplayStore(StroopwafelCastPaths paths)
     {
         var path = Path.Combine(dir, "manifest.json");
         File.WriteAllText(path + ".part", JsonSerializer.Serialize(manifest, Json));
-        File.Move(path + ".part", path, overwrite: true);
+        SharedFile.Replace(path + ".part", path);
     }
 
     /// <summary>Writes a sheet whole: to a temporary name, then moved into place.</summary>
@@ -66,7 +67,7 @@ public sealed class TrickplayStore(StroopwafelCastPaths paths)
         var path = SheetPath(dir, sheet);
         using (var output = File.Create(path + ".part"))
             write(output);
-        File.Move(path + ".part", path, overwrite: true);
+        SharedFile.Replace(path + ".part", path);
     }
 
     /// <summary>Whether the video failed lately (then the pass leaves it alone).</summary>
