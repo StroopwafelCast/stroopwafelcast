@@ -280,30 +280,40 @@ public sealed class MusicInfoService(
 
         // Albums without a cover of their own: the Cover Art Archive's front of the first release group titled like
         // theirs that the archive has a front for. Null: it has none for any of them, so an earlier one goes. Left alone
-        // when MusicBrainz finds no release group or the archive can't say.
-        var covers = new List<(Guid AlbumId, string? ReleaseGroup)>();
+        // when MusicBrainz finds no release group or the archive can't say. MusicBrainz's searches go one a second; the
+        // archive's checks (a second or two through archive.org) run meanwhile and are awaited after the last search.
+        var checks = new List<(Guid AlbumId, Task<(string? Front, bool Unsure)> Check)>();
         if (mb is not null)
             foreach (var (albumId, title) in coverless)
             {
                 var groups = await clients.ReleaseGroupsAsync(mb.Id, title, ct);
-                if (groups.Count == 0) continue;
-                string? front = null;
-                var unsure = false;
-                foreach (var rg in groups.Take(3))
-                {
-                    var has = await clients.HasFrontCoverAsync(rg, ct);
-                    if (has is true)
-                    {
-                        front = rg;
-                        break;
-                    }
-                    unsure |= has is null;
-                }
-                if (front is not null || !unsure) covers.Add((albumId, front));
+                if (groups.Count > 0) checks.Add((albumId, FrontCoverAsync(groups, ct)));
             }
+        var covers = new List<(Guid AlbumId, string? ReleaseGroup)>();
+        foreach (var (albumId, check) in checks)
+        {
+            var (front, unsure) = await check;
+            if (front is not null || !unsure) covers.Add((albumId, front));
+        }
 
         await SaveAsync(artistId, mb, summary, picture, covers, ct);
         return mb is not null || picture is not null;
+    }
+
+    /// <summary>
+    /// The first of these release groups (at most three, in MusicBrainz's order) the Cover Art Archive has a front for,
+    /// and whether it couldn't say for one of those before it.
+    /// </summary>
+    private async Task<(string? Front, bool Unsure)> FrontCoverAsync(IReadOnlyList<string> groups, CancellationToken ct)
+    {
+        var unsure = false;
+        foreach (var rg in groups.Take(3))
+        {
+            var has = await clients.HasFrontCoverAsync(rg, ct);
+            if (has is true) return (rg, unsure);
+            unsure |= has is null;
+        }
+        return (null, unsure);
     }
 
     private async Task SaveAsync(Guid artistId, MbArtist? mb, WikiSummary? summary, string? picture, List<(Guid AlbumId, string? ReleaseGroup)> covers,
