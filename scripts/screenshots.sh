@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Screenshots for the website (stroopwafelcast.org, its src/assets/screenshots) from a demo library, so nothing of
 # anyone's own shows: Blender's open films (CC BY) and public-domain films and shows as stand-in files of their length,
-# Tears of Steel itself (CC BY, from download.blender.org) for the player, silent stand-ins for CC-licensed albums, and
-# made-up TV channels and radio stations. Posters, artist pictures and covers come from the real TMDB (the image's
+# Tears of Steel itself (CC BY, from download.blender.org) for the player, a public-domain Bonanza episode (from the
+# Internet Archive) for Skip intro and Up next, silent stand-ins for CC-licensed albums, and made-up TV channels and
+# radio stations. Posters, artist pictures and covers come from the real TMDB (the image's
 # built-in key), MusicBrainz, Wikipedia, Deezer and the Cover Art Archive, so run it by hand, never in CI.
 # It runs the released image (as people see it), with a fresh data dir on port 5185; no TV or radio stick is touched.
 #   Usage: scripts/screenshots.sh [out-dir]   (default: ../stroopwafelcast.org/src/assets/screenshots)
 #   SHOTS_IMAGE=stroopwafelcast:dev scripts/screenshots.sh: another image.
+#   SHOTS_WEB=1: this repo's web app (built into web/dist) over the image's, for a UI change that isn't released yet.
 #   SHOTS_KEEP=1: leave the server running afterwards (http://localhost:5185, sign in as alex / demo-password).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -97,6 +99,25 @@ One Step Beyond (1959)|1|6|25
 Pioneer One (2010)|1|6|30
 EOF
 
+# Bonanza S02E03 "Badge Without Honor" itself (public domain, the Internet Archive's Bonanza_pd), for Skip intro over
+# its title card (1:48) and Up next over its last scene (48:00). This print has no opening titles or end credits, so
+# chapters mark those (chapters come before what the sound would give, and finding intros is off in the demo).
+BONANZA="$CACHE/bonanza-s02e03.mkv"
+if [ ! -f "$BONANZA" ]; then
+  if [ ! -f "$CACHE/bonanza-s02e03.mp4" ]; then
+    curl -fL --progress-bar -o "$CACHE/bonanza-s02e03.mp4.part" https://archive.org/download/Bonanza_pd/BonanzaS02e03.mp4
+    mv "$CACHE/bonanza-s02e03.mp4.part" "$CACHE/bonanza-s02e03.mp4"
+  fi
+  chapter() { printf '[CHAPTER]\nTIMEBASE=1/1000\nSTART=%s\nEND=%s\ntitle=%s\n' "$1" "$2" "$3"; }
+  { echo ';FFMETADATA1'; chapter 0 102500 Teaser; chapter 102500 113000 Intro; chapter 113000 2880000 'Badge Without Honor'
+    chapter 2880000 2892900 Credits; } > "$WORK/chapters.txt"
+  "$FF" -nostdin -v error -y -i "$CACHE/bonanza-s02e03.mp4" -i "$WORK/chapters.txt" -map 0 -map_chapters 1 -c copy \
+    -f matroska "$BONANZA.part"
+  mv "$BONANZA.part" "$BONANZA"
+fi
+rm "$M/Series/Bonanza (1959)/Season 2/Bonanza S02E03.mp4"
+ln -s "$BONANZA" "$M/Series/Bonanza (1959)/Season 2/Bonanza S02E03.mkv"
+
 # ---- Music: silent stand-ins tagged as CC-licensed albums (covers and artists are looked up online) ----------------
 song() { # song <file> <minutes:seconds> <artist> <album> <year> <track> <title> [genre]
   local file="$1" length="$2"
@@ -169,7 +190,12 @@ FILES_PID=$!
 echo '{"devices":[]}' > "$WORK/no-devices.json"
 docker rm -fv stroopwafelcast-shots >/dev/null 2>&1 || true
 docker pull -q "$IMAGE" >/dev/null || true
-docker run -d --name stroopwafelcast-shots --network host -v "$WORK:$WORK" -v "$CACHE:$CACHE:ro" \
+WEB=()
+if [ -n "${SHOTS_WEB:-}" ]; then
+  (cd "$ROOT/web" && npm run build >"$WORK/web-build.log" 2>&1) || { tail -20 "$WORK/web-build.log" >&2; exit 1; }
+  WEB=(-v "$ROOT/web/dist:/app/wwwroot:ro")
+fi
+docker run -d --name stroopwafelcast-shots --network host -v "$WORK:$WORK" -v "$CACHE:$CACHE:ro" ${WEB[@]+"${WEB[@]}"} \
   -e PUID="$(id -u)" -e PGID="$(id -g)" -e TZ=Europe/Amsterdam -e ASPNETCORE_HTTP_PORTS=5185 \
   -e STROOPWAFELCAST_DATA_DIR="$WORK/data" -e StroopwafelCast__Scan__IntervalHours=0 \
   -e StroopwafelCast__LiveTv__Tuners__Simulate="$WORK/no-devices.json" \

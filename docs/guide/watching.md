@@ -1,6 +1,6 @@
 # Watching
 
-Films and episodes play in the browser on a computer, a phone (iPhone included) or a TV. Whatever the file is,
+Films and episodes play in the browser on a computer, a phone or a TV. Whatever the file is,
 StroopwafelCast makes it play: see [Video conversion](video-conversion.md).
 
 ## Where you left off

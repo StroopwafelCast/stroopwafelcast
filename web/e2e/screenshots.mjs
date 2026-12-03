@@ -1,6 +1,7 @@
 // The website's screenshots, from the demo library scripts/screenshots.sh makes (run that, not this): sets a fresh
-// server up (account, libraries, some history), photographs Home, the films, a film, the player, a show, music, a phone
-// and the TV layout, in the dark theme, and only then adds made-up TV channels and radio stations for the TV guide.
+// server up (account, libraries, some history), photographs Home, the films, a film, the player, a show, music, a phone,
+// the TV layout, and Skip intro and Up next, in the dark theme, and only then adds made-up TV channels and radio
+// stations for the TV guide.
 import { mkdirSync, writeFileSync } from "node:fs"
 import { chromium, devices } from "playwright"
 
@@ -167,6 +168,12 @@ async function item(libraryId, title, kind) {
   return found
 }
 
+// A show's episodes, through its seasons (the library's episode list doesn't say which show an episode is from).
+async function episodes(libs, show) {
+  const seasons = await get(`/api/items?parentId=${(await item(libs.Series, show)).id}`)
+  return (await Promise.all(seasons.map((s) => get(`/api/items?parentId=${s.id}`)))).flat()
+}
+
 async function history(libs) {
   const minutes = (m) => m * 60 * 10_000_000
   const progress = async (title, m) =>
@@ -177,10 +184,12 @@ async function history(libs) {
   await progress("Tears of Steel", 4)
   for (const title of ["Tears of Steel", "Big Buck Bunny", "The General"])
     await call("PUT", `/api/items/${(await item(libs.Films, title)).id}/user-data`, { isFavorite: true })
-  const episodes = await get(`/api/items?libraryId=${libs.Series}&kind=Episode`)
-  const played = (show, season, upTo) =>
-    episodes.filter((e) => e.seriesTitle === show && e.seasonNumber === season && e.episodeNumber <= upTo)
-  for (const e of [...played("Bonanza", 1, 4), ...played("Sherlock Holmes", 1, 2), ...played("Flash Gordon", 1, 1)])
+  const played = async (show, season, upTo) => {
+    const list = (await episodes(libs, show)).filter((e) => e.seasonNumber === season && e.episodeNumber <= upTo)
+    if (list.length !== upTo) throw new Error(`${show}: ${list.length} of season ${season}'s first ${upTo} episodes`)
+    return list
+  }
+  for (const e of [...await played("Bonanza", 1, 4), ...await played("Sherlock Holmes", 1, 2), ...await played("Flash Gordon", 1, 1)])
     await call("PUT", `/api/items/${e.id}/user-data`, { played: true })
   log("history")
 }
@@ -221,6 +230,25 @@ async function shot(p, name, path) {
   if (!(await p.evaluate(() => matchMedia("(pointer: coarse)").matches))) await p.mouse.move(0, 0)
   await p.screenshot({ path: `${OUT}/${name}.jpg`, type: "jpeg", quality: 88 })
   log(name)
+}
+
+// Skip intro and Up next on Bonanza S02E03, the real episode, by its chapters (scripts/screenshots.sh): the title card
+// from 1:48 to 1:51, the four Cartwrights from 48:04. A window of its own, after Home's shots (it ends played).
+async function episode(state, libs) {
+  const ep = (await episodes(libs, "Bonanza")).find((e) => e.seasonNumber === 2 && e.episodeNumber === 3)
+  if (!ep) throw new Error("No Bonanza S02E03")
+  const c = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: "dark", storageState: state })
+  const p = await c.newPage()
+  const at = async (from, until, testId) => {
+    await p.goto(`${BASE}/play/${ep.id}?t=${from}`, { waitUntil: "domcontentloaded" })
+    await p.getByTestId(testId).waitFor({ timeout: 60_000 })
+    await p.waitForFunction((u) => (document.querySelector("video")?.currentTime ?? 0) > u, until, { timeout: 60_000 })
+    await p.screenshot({ path: `${OUT}/${testId}.jpg`, type: "jpeg", quality: 88 })
+    log(testId)
+  }
+  await at(105, 109.3, "skip-intro")
+  await at(2880, 2884.8, "up-next")
+  await c.close()
 }
 
 async function player(tos) {
@@ -275,6 +303,8 @@ const tvCtx = await browser.newContext({ viewport: { width: 1920, height: 1080 }
 await tvCtx.addInitScript(() => localStorage.setItem("stroopwafelcast.tv", "on"))
 await shot(await tvCtx.newPage(), "tv-home", "/")
 await tvCtx.close()
+
+await episode(state, libs)
 
 // Now the made-up channels, for the guide (a window without the music queue).
 await addLiveTv()

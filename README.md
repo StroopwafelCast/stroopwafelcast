@@ -1,7 +1,7 @@
 <p align="center"><img src="web/src/assets/stroopwafelcast.png" alt="StroopwafelCast" width="420"></p>
 
 A self-hosted media server for films, series, music, live TV and radio. It runs as one Docker container and plays in
-the browser: on a computer, a phone (iPhone included) or a TV.
+the browser: on a computer, a phone or a TV.
 
 **[stroopwafelcast.org](https://stroopwafelcast.org)** has screenshots, the install guide and the rest of the guide.
 
