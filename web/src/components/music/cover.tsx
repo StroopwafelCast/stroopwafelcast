@@ -1,9 +1,19 @@
+import { useState } from "react"
 import type { ImageRef } from "@/api/client"
 import { Icon } from "@/components/icon"
 import { PlaceholderArt } from "@/components/media/placeholder-art"
 import { ArtistIcon } from "@/lib/icons"
 import { imageSrcSet, imageUrl } from "@/lib/images"
 import { cn } from "@/lib/utils"
+
+/**
+ * Whether a picture's `src` may be shown: not once it failed to load (a cover the server couldn't get answers 404), so
+ * the placeholder shows instead of an empty box. Another `src` gets its own try.
+ */
+function useLoads(src: string | null) {
+  const [failed, setFailed] = useState<string | null>(null)
+  return { ok: src !== null && src !== failed, onError: () => setFailed(src) }
+}
 
 /** An album's square cover at a CSS width (srcset for 2x); a gradient with the title without one. Fixed box: no shift. */
 export function Cover({
@@ -19,6 +29,8 @@ export function Cover({
   className?: string
   showTitle?: boolean
 }) {
+  const src = image ? imageUrl(image, width) : null
+  const { ok, onError } = useLoads(src)
   return (
     <div
       className={cn(
@@ -26,13 +38,14 @@ export function Cover({
         className
       )}
     >
-      {image ? (
+      {image && ok ? (
         <img
-          src={imageUrl(image, width)}
+          src={src!}
           srcSet={imageSrcSet(image, width)}
           alt=""
           loading="lazy"
           decoding="async"
+          onError={onError}
           className="size-full object-cover"
         />
       ) : (
@@ -52,6 +65,8 @@ export function ArtistPicture({
   width: number
   className?: string
 }) {
+  const src = image ? imageUrl(image, width) : null
+  const { ok, onError } = useLoads(src)
   return (
     <div
       className={cn(
@@ -59,13 +74,14 @@ export function ArtistPicture({
         className
       )}
     >
-      {image ? (
+      {image && ok ? (
         <img
-          src={imageUrl(image, width)}
+          src={src!}
           srcSet={imageSrcSet(image, width)}
           alt=""
           loading="lazy"
           decoding="async"
+          onError={onError}
           className="size-full object-cover"
         />
       ) : (
@@ -77,6 +93,8 @@ export function ArtistPicture({
 
 /** The cover, blurred and dimmed, behind the page from lg up (like an item's backdrop). */
 export function CoverBackdrop({ url }: { url: string }) {
+  const { ok, onError } = useLoads(url)
+  if (!ok) return null
   return (
     <div
       aria-hidden
@@ -85,6 +103,7 @@ export function CoverBackdrop({ url }: { url: string }) {
       <img
         src={url}
         alt=""
+        onError={onError}
         className="size-full scale-110 object-cover opacity-20 blur-3xl"
       />
       <div className="absolute inset-0 bg-linear-to-b from-background/0 via-background/60 to-background" />
