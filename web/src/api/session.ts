@@ -36,8 +36,10 @@ export function setSession(queryClient: QueryClient, me: Me | null) {
   const previous = queryClient.getQueryData(meQuery.queryKey)
   if (me && previous && previous.id !== me.id) clearUserData(queryClient)
   queryClient.setQueryData(meQuery.queryKey, me)
+  // Someone is signed in, so setup is done; what else the status says (this device at home, codes) stays.
   if (me)
-    queryClient.setQueryData(setupStatusQuery.queryKey, {
-      isSetupComplete: true,
-    })
+    queryClient.setQueryData(
+      setupStatusQuery.queryKey,
+      (status) => status && { ...status, isSetupComplete: true }
+    )
 }

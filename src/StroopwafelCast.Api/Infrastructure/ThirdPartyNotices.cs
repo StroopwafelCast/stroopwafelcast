@@ -74,6 +74,7 @@ public sealed class ThirdPartyNotices
     static ThirdPartyList ReadPackages(ThirdPartySources sources)
     {
         var list = new ListBuilder();
+        AddData(list);
         var depsPath = Path.Combine(sources.AppDirectory, sources.DepsFile);
         if (!File.Exists(depsPath)) return list.Build();
 
@@ -92,6 +93,17 @@ public sealed class ThirdPartyNotices
             list.Packages.Add(ReadPackage(list, Path.Combine(sources.AppDirectory, "third-party", id, version), id, version));
         }
         return list.Build();
+    }
+
+    /// <summary>
+    /// Others' data built into the server: the list of passwords too common to set (<c>Auth/CommonPasswords</c>), from
+    /// SecLists (MIT). Its commit is the one the list was taken from (docs/sign-in-security.md).
+    /// </summary>
+    static void AddData(ListBuilder list)
+    {
+        const string copyright = "Copyright (c) 2018 Daniel Miessler";
+        list.Packages.Add(new ThirdPartyPackage("SecLists (common passwords)", "913b327", "MIT", copyright,
+            "https://github.com/danielmiessler/SecLists", [list.Text(StandardText("MIT", copyright)!)]));
     }
 
     /// <summary>A package ships when it puts files in the app (assemblies, native libraries, resources).</summary>

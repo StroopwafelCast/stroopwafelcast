@@ -27,7 +27,8 @@ On a TrueNAS SCALE system, follow [TrueNAS SCALE](truenas.md) instead; on Window
    - /home/you/Music:/media/music:ro
    ```
 3. In that folder: `docker compose up -d`
-4. Open `http://<that computer's address>:8097` and create your account: the first one is the administrator.
+4. Open `http://<that computer's address>:8097` and create your account: the first one is the administrator. (From
+   outside your network, setup asks for a code from the log: see [On a server of its own](away-from-home.md#on-a-server-of-its-own).)
 5. Add libraries with the folders as StroopwafelCast sees them: `/media/films` (Movies), `/media/series` (TV shows)
    and `/media/music` (Music). **Browse** next to the folder field shows what's there.
 
@@ -64,6 +65,7 @@ services:
 - `StroopwafelCast__Tmdb__ApiKey`: your own TMDB key. StroopwafelCast has one built in; if Administration ever says
   "TMDB rejected the API key", get your own free key at [themoviedb.org](https://www.themoviedb.org/settings/api).
 - `StroopwafelCast__KnownProxies`: see [Away from home](away-from-home.md#a-reverse-proxy-with-https).
+- `StroopwafelCast__HomeNetworks`: what counts as your network; see [What works only at home](away-from-home.md#what-works-only-at-home).
 
 Run `docker compose up -d` again after a change.
 

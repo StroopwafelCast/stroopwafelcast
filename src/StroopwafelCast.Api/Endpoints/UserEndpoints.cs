@@ -105,14 +105,14 @@ public static class UserEndpoints
         Guid id, SetPasswordRequest request, ClaimsPrincipal principal, StroopwafelCastDbContext db, IPasswordHasher<User> hasher,
         UserSessions sessions, HttpContext http, CancellationToken ct)
     {
-        var errors = new Dictionary<string, string[]>();
-        UserRules.ValidatePassword(errors, request.Password);
-        if (errors.Count > 0)
-            return TypedResults.ValidationProblem(errors);
-
         var user = await db.Users.FindAsync([id], ct);
         if (user is null)
             return TypedResults.NotFound();
+
+        var errors = new Dictionary<string, string[]>();
+        UserRules.ValidatePassword(errors, request.Password, "password", user.Username);
+        if (errors.Count > 0)
+            return TypedResults.ValidationProblem(errors);
 
         await StorePasswordAsync(user, request.Password, db, hasher, sessions, ct);
         if (id == principal.GetUserId())

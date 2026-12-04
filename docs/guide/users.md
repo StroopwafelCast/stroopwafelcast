@@ -11,6 +11,10 @@ playlists and subtitle choices.
   them).
 - Everyone changes their own name and picture in their name's menu → **Profile…**, and their password in
   **Change password…**. Changing it signs out their other devices.
+- A password has at least 12 characters, isn't the username, and isn't one of the passwords people use most ("That
+  password is too common. Choose another.").
+- With StroopwafelCast on the internet, administrators sign in at home, and Administration → **Sign-in** shows failed
+  sign-ins and accounts paused after wrong passwords: see [What works only at home](away-from-home.md#what-works-only-at-home).
 - Administrators also get Administration (libraries, people, live TV, radio, the recorder) and can fix a film's match
   or edit collections. Everyone watches, listens and records.
 

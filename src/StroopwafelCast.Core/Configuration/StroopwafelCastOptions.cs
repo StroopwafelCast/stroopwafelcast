@@ -17,6 +17,14 @@ public sealed class StroopwafelCastOptions
     /// </summary>
     public string KnownProxies { get; set; } = "private";
 
+    /// <summary>
+    /// Addresses that count as the home network (docs/sign-in-security.md): first-run setup, sign-in codes and
+    /// administrators' passwords are allowed from there, and sign-ins from there are never paused. <c>private</c> (the
+    /// default: private networks, loopback and Tailscale's 100.64.0.0/10), a comma-separated list that may include
+    /// <c>private</c> (<c>private, 2a02:a46::/64</c>), or <c>none</c> (a server of its own on the internet: no one is home).
+    /// </summary>
+    public string HomeNetworks { get; set; } = "private";
+
     public TmdbOptions Tmdb { get; set; } = new();
 
     public ImageOptions Images { get; set; } = new();

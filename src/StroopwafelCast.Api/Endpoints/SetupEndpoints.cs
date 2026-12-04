@@ -18,17 +18,40 @@ public static class SetupEndpoints
     {
         var group = api.MapGroup("/setup").WithTags("Setup").AllowAnonymous();
 
-        group.MapGet("/status", async (StroopwafelCastDbContext db, CancellationToken ct) =>
-            new SetupStatusResponse(await db.Users.AnyAsync(ct)));
+        // Also what the sign-in page offers this device: whether it's home, and whether it may sign in with a code.
+        group.MapGet("/status", async (StroopwafelCastDbContext db, HttpContext http, HomeNetwork homeNetwork,
+            SignInSettingsStore settings, CancellationToken ct) =>
+        {
+            var atHome = homeNetwork.IsHome(http);
+            var codes = atHome || (http.Request.IsHttps && (await settings.GetAsync(ct)).CodesFromAnywhere);
+            return new SetupStatusResponse(await db.Users.AnyAsync(ct), atHome, codes);
+        });
 
-        group.MapPost("/", CreateAdmin);
+        group.MapPost("/", CreateAdmin).RequireRateLimiting(AuthEndpoints.LoginRateLimitPolicy);
     }
 
-    /// <summary>Creates the first (admin) user and signs them in. Only allowed while no users exist.</summary>
+    /// <summary>
+    /// Creates the first (admin) user and signs them in. Only allowed while no users exist; away from home only over
+    /// HTTPS and with the setup code from the server's log (<see cref="SetupCode"/>, docs/sign-in-security.md).
+    /// </summary>
     private static async Task<Results<Ok<MeResponse>, ValidationProblem, ProblemHttpResult>> CreateAdmin(
         SetupRequest request, StroopwafelCastDbContext db, IPasswordHasher<User> hasher, ServerTimeZone timeZone, HttpContext http,
-        CancellationToken ct)
+        HomeNetwork homeNetwork, SetupCode setupCode, KnownDevices knownDevices, ILoggerFactory loggers, CancellationToken ct)
     {
+        if (!homeNetwork.IsHome(http))
+        {
+            if (!http.Request.IsHttps)
+                return TypedResults.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Away from home, set StroopwafelCast up over HTTPS.");
+            if (!setupCode.Matches(request.SetupCode))
+            {
+                SignInLog.Of(loggers).LogWarning("Setup refused from {Address}: wrong setup code", HomeNetwork.AddressOf(http));
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["setupCode"] = ["That isn't the setup code in the server's log."],
+                });
+            }
+        }
+
         var errors = UserRules.Validate(request.Username, request.Password);
         if (errors.Count > 0)
             return TypedResults.ValidationProblem(errors);
@@ -52,6 +75,8 @@ public static class SetupEndpoints
 
             await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, ClaimsPrincipalExtensions.CreatePrincipal(user),
                 new AuthenticationProperties { IsPersistent = true });
+            knownDevices.Remember(http, user.Id);
+            SignInLog.Of(loggers).LogInformation("Set up by {Username} from {Address}", user.Username, HomeNetwork.AddressOf(http));
             return TypedResults.Ok(MeResponse.From(user));
         }
         finally
