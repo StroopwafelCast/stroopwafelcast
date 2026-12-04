@@ -4516,6 +4516,55 @@ step("Logs finds the scan, filters errors, and downloads every day zipped")
     "TV layout: Y searches, LB steps to the previous tab, and an Xbox app's GamepadA and GamepadB keys play and leave"
   )
 
+  // A show's page: ↓ goes into the open season at its top, never onto the season's tab panel itself (Base UI makes the
+  // panel focusable: ↓ stopped on the whole episode list, then on the middle episode, the user's Xbox, 2026-12-04).
+  const seriesLibrary = films.find((l) => l.name === "Series")
+  const exampleShow = (
+    await (
+      await tv.request.get(BASE + `/api/items?libraryId=${seriesLibrary.id}`)
+    ).json()
+  ).find((s) => s.title === "Example Show")
+  await tv.goto(`${BASE}/items/${exampleShow.id}`)
+  await waitFocus((f) => f.inMain, "Example Show's page starts in it")
+  const inSeason = () =>
+    tv.evaluate(() => {
+      const el = document.activeElement
+      const panel = el?.closest('[role="tabpanel"]')
+      if (!el || !panel) return null
+      const episode = panel.querySelector("a[href^='/items/']")
+      return {
+        panel: el === panel,
+        // At or above its first episode ("Mark all played" sits above them).
+        top:
+          !!episode &&
+          (el === episode ||
+            !!(
+              el.compareDocumentPosition(episode) &
+              Node.DOCUMENT_POSITION_FOLLOWING
+            )),
+        label: (el.textContent ?? "").trim().slice(0, 40),
+      }
+    })
+  for (let i = 0; ; i++) {
+    const s = await inSeason()
+    if (s?.panel) throw new Error("TV: ↓ stopped on a season's whole tab panel")
+    if (s) {
+      if (!s.top)
+        throw new Error(
+          `TV: ↓ entered the season at ${s.label}, below its first episode`
+        )
+      break
+    }
+    if (i === 10)
+      throw new Error(
+        `TV: ↓ never reached the season: focus is on ${JSON.stringify(await focused())}`
+      )
+    await press(DOWN)
+  }
+  step(
+    "TV layout: ↓ on a show's page goes into the season at its first episode, not onto the season's panel"
+  )
+
   // A DVD's menu: the D-pad moves the disc's highlight and A presses it (its Back button, focused first, took A once:
   // the user's Xbox, 2026-11-25); B leaves.
   const paper = (
