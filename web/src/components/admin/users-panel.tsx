@@ -431,7 +431,7 @@ function UserForm({
               autoComplete="new-password"
               required
             />
-            <FieldDescription>At least 8 characters.</FieldDescription>
+            <FieldDescription>At least 12 characters.</FieldDescription>
             <FieldError>{error?.fieldError("password")}</FieldError>
           </Field>
         )}

@@ -2,13 +2,13 @@ namespace StroopwafelCast.Api.Endpoints;
 
 internal static class UserRules
 {
-    public const int MinPasswordLength = 8;
+    public const int MinPasswordLength = 12;
 
     public static Dictionary<string, string[]> Validate(string? username, string? password, string passwordField = "password")
     {
         var errors = new Dictionary<string, string[]>();
         ValidateUsername(errors, username);
-        ValidatePassword(errors, password, passwordField);
+        ValidatePassword(errors, password, passwordField, username);
         return errors;
     }
 
@@ -26,9 +26,18 @@ internal static class UserRules
             errors["displayName"] = ["Display name can be at most 64 characters."];
     }
 
-    public static void ValidatePassword(Dictionary<string, string[]> errors, string? password, string field = "password")
+    /// <summary>
+    /// At least <see cref="MinPasswordLength"/> characters, not the username, and not one of the passwords bots try
+    /// first (<see cref="Auth.CommonPasswords"/>). For passwords set from now on; existing ones keep working.
+    /// </summary>
+    public static void ValidatePassword(Dictionary<string, string[]> errors, string? password, string field, string? username)
     {
-        if ((password ?? "").Length < MinPasswordLength)
+        password ??= "";
+        if (password.Length < MinPasswordLength)
             errors[field] = [$"Password must be at least {MinPasswordLength} characters."];
+        else if (username is not null && string.Equals(password.Trim(), username.Trim(), StringComparison.OrdinalIgnoreCase))
+            errors[field] = ["The password can't be the username."];
+        else if (Auth.CommonPasswords.Contains(password))
+            errors[field] = ["That password is too common. Choose another."];
     }
 }

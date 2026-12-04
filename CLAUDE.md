@@ -86,6 +86,7 @@ The rest of this guidance lives in `docs/`, one file per subject. Read the "Star
 |---|---|
 | [tv-layout.md](docs/tv-layout.md) | The 10-foot layout: telling an Xbox, controller input, spatial navigation, toolbars, sounds, layout scale, button glyphs, the players, the controller test page. |
 | [sign-in-with-a-code.md](docs/sign-in-with-a-code.md) | Signing a TV in with a code a signed-in phone approves: the codes, their limits, the API, the sign-in page and `/link`, phishing. |
+| [sign-in-security.md](docs/sign-in-security.md) | Servers on the internet: the home network (`HomeNetworks`, and when it fails open), what's kept for home (setup with a code from the log, codes, administrators, HTTPS), the per-account pause and known devices, common passwords, the sign-in log lines for fail2ban, Administration → Sign-in, the security headers. |
 | [third-party-licenses.md](docs/third-party-licenses.md) | About → Open-source licenses: the web app's list from the build (Vite plugin), the server's from its deps.json and the notices the build copies, the programs in the image, the fallback texts and the fail-on-missing rule, the page and its TV scrolling. |
 | [discovery.md](docs/discovery.md) | Finding the server on the network: why Docker's bridge needs a scan, the server's id, the UDP answer, the Xbox app's broadcast and scan. |
 | [xbox-app.md](docs/xbox-app.md) | The Xbox app: its own repo (cloned into `xbox/`, where its README has the app itself), what the web app does inside it, its pictures. |

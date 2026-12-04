@@ -4,6 +4,8 @@ using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.Scanning;
 using Microsoft.EntityFrameworkCore;
+using StroopwafelCast.Api.Auth;
+using StroopwafelCast.Api.Infrastructure;
 
 namespace StroopwafelCast.Api.Subsonic;
 
@@ -141,12 +143,23 @@ public static class SubsonicEndpoints
         app.MapSubsonicRadio();
     }
 
+    /// <summary>A music app's wrong password or key: logged like a password sign-in and listed in Administration → Sign-in.</summary>
+    private static void LogFailure(HttpContext http, SubsonicParams p, SignInGuard guard, HomeNetwork homeNetwork, ILoggerFactory loggers)
+    {
+        var name = p.Get("u") is { } username ? SignInLog.Name(username) : "(API key)";
+        var address = HomeNetwork.AddressOf(http);
+        var atHome = homeNetwork.IsHome(http);
+        guard.Fail("", name, address, atHome, SignInVia.MusicApp, counted: false);
+        SignInLog.Of(loggers).LogWarning("Music app sign-in failed for {Username} from {Address} ({Where})", name, address, SignInLog.Where(atHome));
+    }
+
     private static Task<IResult> Ok(SubsonicNode? payload = null) => Task.FromResult<IResult>(SubsonicResult.Ok(payload));
 
     private static Task<IResult> NotHere(SubsonicRequest _) => throw new SubsonicException(50, "Radio stations are added in StroopwafelCast.");
 
     private static async Task<IResult> DispatchAsync(string method, HttpContext http, StroopwafelCastDbContext db, ISecretProtector secrets,
-        SubsonicThrottle throttle, MusicSettingsStore music, CancellationToken ct)
+        SubsonicThrottle throttle, MusicSettingsStore music, SignInGuard guard, HomeNetwork homeNetwork, ILoggerFactory loggers,
+        CancellationToken ct)
     {
         IEnumerable<KeyValuePair<string, Microsoft.Extensions.Primitives.StringValues>> values = http.Request.Query;
         if (http.Request.HasFormContentType) values = values.Concat(await http.Request.ReadFormAsync(ct));
@@ -159,7 +172,11 @@ public static class SubsonicEndpoints
         else
         {
             var (user, failure) = await SubsonicAuth.SignInAsync(p, http.Connection.RemoteIpAddress?.ToString() ?? "", db, secrets, throttle, ct);
-            if (user is null) result = SubsonicResult.Error(failure!.Code, failure.Message);
+            if (user is null)
+            {
+                result = SubsonicResult.Error(failure!.Code, failure.Message);
+                if (failure.Checked) LogFailure(http, p, guard, homeNetwork, loggers);
+            }
             else if (!Methods.TryGetValue(name, out var handler)) result = SubsonicResult.Error(0, $"Not supported here: {name}");
             else
             {

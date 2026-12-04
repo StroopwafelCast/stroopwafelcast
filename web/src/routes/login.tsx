@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router"
 import { ApiError, fetchClient, unwrap, type Me } from "@/api/client"
 import { meQuery, setSession, setupStatusQuery } from "@/api/session"
@@ -46,12 +46,14 @@ function LoginPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const tv = useTv()
+  // Codes are for home unless Administration → Sign-in allows them from anywhere (docs/sign-in-security.md).
+  const codes = useQuery(setupStatusQuery).data?.codeSignIn ?? false
   // The TV layout starts on a code (typing a password with a controller is the worst part); elsewhere it's a button.
   // Once asked for, the code keeps waiting while the password form shows, so going back finds it as it was.
   const [view, setView] = useState<"code" | "password">(
-    tv ? "code" : "password"
+    tv && codes ? "code" : "password"
   )
-  const [wantsCode, setWantsCode] = useState(tv)
+  const [wantsCode, setWantsCode] = useState(tv && codes)
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [rememberMe, setRememberMe] = useState(true)
@@ -78,7 +80,8 @@ function LoginPage() {
       await signedIn(me)
     } catch (err) {
       setError(
-        err instanceof ApiError && err.status === 429
+        // The per-address limit says nothing; a paused account says so itself.
+        err instanceof ApiError && err.status === 429 && !err.problem?.title
           ? "Too many attempts. Wait a minute and try again."
           : err instanceof Error
             ? err.message
@@ -179,17 +182,19 @@ function LoginPage() {
                 {pending && <Spinner data-icon="inline-start" />}
                 Sign in
               </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => {
-                  setWantsCode(true)
-                  setView("code")
-                }}
-                className="w-full"
-              >
-                Sign in with a code
-              </Button>
+              {codes && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setWantsCode(true)
+                    setView("code")
+                  }}
+                  className="w-full"
+                >
+                  Sign in with a code
+                </Button>
+              )}
               {changeServerButton}
             </FieldGroup>
           </form>

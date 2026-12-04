@@ -34,6 +34,8 @@ public sealed class SignInCodes : IDisposable
     public const string Alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     public const int Length = 6;
     public const int MaxWaiting = 100;
+    /// <summary>Of <see cref="MaxWaiting"/>, the most that may be from away from home, so home always gets a code.</summary>
+    public const int MaxWaitingFromOutside = 50;
     public const int FailureLimit = 10;
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
     public static readonly TimeSpan FailureWindow = TimeSpan.FromMinutes(10);
@@ -50,9 +52,10 @@ public sealed class SignInCodes : IDisposable
         _sweep = time.CreateTimer(_ => Sweep(), null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
     }
 
-    private sealed class Entry(string code, string secret, string? device, string network, DateTime requestedAt)
+    private sealed class Entry(string code, string secret, string? device, string network, bool outside, DateTime requestedAt)
     {
         public string Code { get; } = code;
+        public bool Outside { get; } = outside;
         public string Secret { get; } = secret;
         public string? Device { get; } = device;
         public string Network { get; } = network;
@@ -79,16 +82,20 @@ public sealed class SignInCodes : IDisposable
     /// <summary>"K7M4QX" → "K7M-4QX", as shown.</summary>
     public static string Format(string code) => code.Length == Length ? $"{code[..3]}-{code[3..]}" : code;
 
-    /// <summary>A new code for a device; null when <see cref="MaxWaiting"/> are already waiting.</summary>
-    public SignInCodeStarted? Start(string? device, string network)
+    /// <summary>
+    /// A new code for a device; null when <see cref="MaxWaiting"/> are already waiting, or for a device away from home
+    /// (<paramref name="outside"/>) when <see cref="MaxWaitingFromOutside"/> from outside are.
+    /// </summary>
+    public SignInCodeStarted? Start(string? device, string network, bool outside = false)
     {
-        if (_byCode.Count >= MaxWaiting) Sweep();
-        if (_byCode.Count >= MaxWaiting) return null;
+        bool Full() => _byCode.Count >= MaxWaiting || (outside && _byCode.Values.Count(e => e.Outside) >= MaxWaitingFromOutside);
+        if (Full()) Sweep();
+        if (Full()) return null;
         var secret = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
         while (true)
         {
             var code = string.Concat(Enumerable.Range(0, Length).Select(_ => Alphabet[RandomNumberGenerator.GetInt32(Alphabet.Length)]));
-            var entry = new Entry(code, secret, device, network, Now);
+            var entry = new Entry(code, secret, device, network, outside, Now);
             if (!_byCode.TryAdd(code, entry)) continue;
             _bySecret[secret] = entry;
             return new SignInCodeStarted(code, secret, entry.ExpiresAt);

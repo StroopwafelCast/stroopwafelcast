@@ -316,6 +316,12 @@ builder.Services.AddDataProtection()
 builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddSingleton<UserSessions>();
 builder.Services.AddSingleton<SignInCodes>();
+// Sign-ins on the internet (docs/sign-in-security.md).
+builder.Services.AddSingleton<HomeNetwork>();
+builder.Services.AddSingleton<SignInGuard>();
+builder.Services.AddSingleton<KnownDevices>();
+builder.Services.AddSingleton<SetupCode>();
+builder.Services.AddSingleton<SignInSettingsStore>();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(o =>
     {
@@ -379,6 +385,8 @@ if (!isGeneratingOpenApi)
         app.Logger.LogInformation("Upgrade: {Step}", step);
     await DatabaseInitializer.InitializeAsync(app.Services);
     await LegacyData.UpgradeAsync(app.Services);
+    _ = app.Services.GetRequiredService<HomeNetwork>(); // a wrong StroopwafelCast:HomeNetworks stops the start, not a sign-in
+    await LogSetupCodeAsync(app.Services);
     // The server's id, made now so health never writes (docs/discovery.md).
     await app.Services.GetRequiredService<ServerIdentity>().EnsureAsync(app.Lifetime.ApplicationStopping);
     await app.Services.GetRequiredService<ServerTimeZone>().ApplyStoredAsync(app.Lifetime.ApplicationStopping);
@@ -388,6 +396,7 @@ if (!isGeneratingOpenApi)
 }
 
 app.UseForwardedHeaders();
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseSerilogRequestLogging(o => o.GetLevel = (ctx, elapsed, ex) =>
     // The live proxy logs its own upstream failures (host only): its paths carry tokens (music apps' radio links keys),
     // and players retry a lot.
@@ -426,6 +435,7 @@ api.MapHealthEndpoints();
 api.MapLicenseEndpoints();
 api.MapSetupEndpoints();
 api.MapAuthEndpoints();
+api.MapSignInAdminEndpoints();
 api.MapUserEndpoints();
 api.MapImportEndpoints();
 api.MapLibraryEndpoints();
@@ -456,6 +466,16 @@ app.MapFallback("/api/{**path}", () => Results.NotFound());
 app.MapFallbackToFile("index.html", spaFiles);
 
 app.Run();
+
+// While no account exists, the setup code for setting up away from home (a server of its own on the internet).
+static async Task LogSetupCodeAsync(IServiceProvider services)
+{
+    await using var scope = services.CreateAsyncScope();
+    if (await scope.ServiceProvider.GetRequiredService<StroopwafelCastDbContext>().Users.AnyAsync()) return;
+    SignInLog.Of(services.GetRequiredService<ILoggerFactory>()).LogWarning(
+        "No account yet: set StroopwafelCast up from your own network, or from anywhere with the setup code {SetupCode}",
+        services.GetRequiredService<SetupCode>().Display);
+}
 
 static bool IsStream(PathString path) =>
     (path.StartsWithSegments("/api/files") && (path.Value!.EndsWith("/stream", StringComparison.Ordinal) || path.Value.EndsWith("/remux", StringComparison.Ordinal)))

@@ -718,6 +718,77 @@
         }
       }
     },
+    "/api/admin/sign-in": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInAdminResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInSettings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/sign-in/unpause": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnpauseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/api/users": {
       "get": {
         "tags": [
@@ -8029,6 +8100,38 @@
           null
         ]
       },
+      "FailedSignIn": {
+        "required": [
+          "at",
+          "username",
+          "address",
+          "atHome",
+          "via",
+          "paused"
+        ],
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "username": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "atHome": {
+            "type": "boolean"
+          },
+          "via": {
+            "$ref": "#/components/schemas/SignInVia"
+          },
+          "paused": {
+            "type": "boolean"
+          }
+        }
+      },
       "FavoriteRequest": {
         "required": [
           "favorite"
@@ -10628,6 +10731,31 @@
           },
           "text": {
             "type": "string"
+          }
+        }
+      },
+      "PausedAccount": {
+        "required": [
+          "key",
+          "username",
+          "until",
+          "pauses"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pauses": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -13738,16 +13866,30 @@
               "null",
               "string"
             ]
+          },
+          "setupCode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
       "SetupStatusResponse": {
         "required": [
-          "isSetupComplete"
+          "isSetupComplete",
+          "atHome",
+          "codeSignIn"
         ],
         "type": "object",
         "properties": {
           "isSetupComplete": {
+            "type": "boolean"
+          },
+          "atHome": {
+            "type": "boolean"
+          },
+          "codeSignIn": {
             "type": "boolean"
           }
         }
@@ -13765,6 +13907,35 @@
           },
           "choice": {
             "$ref": "#/components/schemas/SubtitleChoice"
+          }
+        }
+      },
+      "SignInAdminResponse": {
+        "required": [
+          "settings",
+          "you",
+          "paused",
+          "failures"
+        ],
+        "type": "object",
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/SignInSettings"
+          },
+          "you": {
+            "$ref": "#/components/schemas/SignInDevice"
+          },
+          "paused": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PausedAccount"
+            }
+          },
+          "failures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FailedSignIn"
+            }
           }
         }
       },
@@ -13867,6 +14038,40 @@
             ]
           }
         }
+      },
+      "SignInDevice": {
+        "required": [
+          "address",
+          "atHome"
+        ],
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "atHome": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SignInSettings": {
+        "type": "object",
+        "properties": {
+          "codesFromAnywhere": {
+            "type": "boolean",
+            "default": false
+          },
+          "adminsFromAnywhere": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "SignInVia": {
+        "enum": [
+          "Password",
+          "MusicApp"
+        ]
       },
       "SourcePurpose": {
         "enum": [
@@ -14853,6 +15058,17 @@
               "number"
             ],
             "format": "double"
+          }
+        }
+      },
+      "UnpauseRequest": {
+        "required": [
+          "key"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
           }
         }
       },

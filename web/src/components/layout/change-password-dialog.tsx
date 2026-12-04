@@ -94,7 +94,7 @@ function ChangePasswordForm({ onDone }: { onDone: () => void }) {
             autoComplete="new-password"
             required
           />
-          <FieldDescription>At least 8 characters.</FieldDescription>
+          <FieldDescription>At least 12 characters.</FieldDescription>
           <FieldError>{error?.fieldError("newPassword")}</FieldError>
         </Field>
         {error && !error.problem?.errors && (

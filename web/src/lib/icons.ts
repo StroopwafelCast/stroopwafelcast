@@ -60,6 +60,7 @@ export {
   Moon02Icon as MoonIcon,
   MoreHorizontalIcon as MoreIcon,
   MusicNote01Icon as MusicIcon,
+  Shield01Icon as SignInIcon,
   SmartPhone01Icon as MusicAppsIcon,
   MusicNoteSquare01Icon as SongsIcon,
   MinimizeScreenIcon as ExitFullScreenIcon,
