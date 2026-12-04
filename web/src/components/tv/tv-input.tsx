@@ -14,6 +14,7 @@ import {
 import { GamepadRepeater, heldCommands, HOLDS } from "@/lib/tv/gamepad"
 import { holdEnded, holdStarted } from "@/lib/tv/hold"
 import { TEST_PAGE, tvLog } from "@/lib/tv/input-log"
+import { isTextField, nextField, openKeyboard } from "@/lib/tv/keyboard"
 import {
   focusOn,
   focusStart,
@@ -81,11 +82,15 @@ const typing = () => {
 }
 
 /**
- * What A presses by clicking (a synthetic Enter doesn't click the way a real one does); a text field clicked brings up
- * the console's keyboard.
+ * What A presses by clicking (a synthetic Enter doesn't click the way a real one does). A text field isn't clicked:
+ * that doesn't bring up the console's keyboard in the Xbox app (`openKeyboard`).
  */
 const CLICKABLE =
   'a[href], button, input, textarea, select, [role="button"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], [role="tab"], [role="checkbox"], [role="switch"], [role="link"], summary'
+
+/** What A only clicks, without the Enter first: Enter on these sends their form. */
+const TOGGLES =
+  'input[type="checkbox"], input[type="radio"], [role="checkbox"], [role="switch"], [role="radio"]'
 
 /**
  * TV mode's input (M20): the controller through the Gamepad API (Edge on Xbox once "Use game controls" is on) and the
@@ -183,14 +188,19 @@ function TvInputOn() {
           ? active
           : document.body
       const popup = popupOpen()
-      const key = new KeyboardEvent("keydown", {
-        ...KEY_OF[command],
-        bubbles: true,
-        cancelable: true,
-      })
-      ours.add(key)
-      target.dispatchEvent(key)
-      if (key.defaultPrevented) return
+      // A ticks a checkbox, switch or radio button the way a click does: Enter on one sends its form (Base UI does as
+      // the browser does: A on the sign-in page's "Keep me signed in" asked for the username, the user's Xbox,
+      // 2026-12-04).
+      if (!(command === "select" && target.matches(TOGGLES))) {
+        const key = new KeyboardEvent("keydown", {
+          ...KEY_OF[command],
+          bubbles: true,
+          cancelable: true,
+        })
+        ours.add(key)
+        target.dispatchEvent(key)
+        if (key.defaultPrevented) return
+      }
       if (isDirection(command)) {
         step(command, target)
         return
@@ -198,6 +208,7 @@ function TvInputOn() {
       switch (command) {
         case "select":
           if (target === document.body) focusStart()
+          else if (isTextField(target)) openKeyboard(target)
           else if (target.matches(CLICKABLE)) target.click()
           break
         case "back":
@@ -263,6 +274,21 @@ function TvInputOn() {
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (ours.has(e)) return
+      // Enter on the console's keyboard: on to the form's next field and its keyboard; from the last, the form is sent.
+      if (
+        e.key === "Enter" &&
+        e.isTrusted &&
+        !e.isComposing &&
+        !e.defaultPrevented &&
+        isTextField(e.target)
+      ) {
+        const next = nextField(e.target)
+        if (next) {
+          e.preventDefault()
+          openKeyboard(next)
+        }
+        return
+      }
       const pad = gamepadKeyCommand(e)
       if (pad) {
         // ≡ isn't prevented: holding it is how Edge's own menu comes up, to leave the game controls (prevented, it

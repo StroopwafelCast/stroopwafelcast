@@ -43,3 +43,5 @@ The TV is signed in. On a computer or phone, **Sign in a TV…** in your name's 
 
 Codes work at home. A TV away from home (StroopwafelCast behind a [reverse proxy](away-from-home.md#what-works-only-at-home))
 opens on the password form instead, unless an administrator allows codes from anywhere in Administration → **Sign-in**.
+There, move between the fields with the D-pad and press **A** on one to type; **Enter** on the keyboard goes on to
+the password, and from there signs you in.

@@ -4653,6 +4653,54 @@ step("Logs finds the scan, filters errors, and downloads every day zipped")
   await first.tv.waitForFunction(
     () => document.activeElement?.id === "username"
   )
+  // The form by controller (the user's Xbox, 2026-12-04: the D-pad opened the console's keyboard on every field, which
+  // then had the D-pad; A on a field opened nothing; A on "Keep me signed in" sent the form): the D-pad moves onto a
+  // field quietly (`inputmode="none"`), A opens its keyboard (its own mode back), Enter on it goes on to the next
+  // field, and A ticks the checkbox without sending the form.
+  const onForm = () =>
+    first.tv.evaluate(() => {
+      const el = document.activeElement
+      return {
+        id: el?.id,
+        role: el?.getAttribute("role"),
+        mode: el?.getAttribute("inputmode"),
+        checked: el?.getAttribute("aria-checked"),
+        invalid: window.__invalid ?? 0,
+      }
+    })
+  const formIs = async (want, what) => {
+    for (let i = 0; i < 30; i++) {
+      const at = await onForm()
+      if (Object.entries(want).every(([k, v]) => at[k] === v)) return
+      await first.tv.waitForTimeout(50)
+    }
+    throw new Error(`TV sign-in: ${what}: ${JSON.stringify(await onForm())}`)
+  }
+  await first.tv.evaluate(() =>
+    document.querySelector("form").addEventListener(
+      "invalid",
+      () => (window.__invalid = (window.__invalid ?? 0) + 1),
+      true
+    )
+  )
+  await appKey(first.tv, "GamepadDPadDown", 204)
+  await formIs({ id: "password", mode: "none" }, "↓ onto the password, quietly")
+  await appKey(first.tv, "GamepadDPadUp", 203)
+  await formIs({ id: "username", mode: "none" }, "↑ back onto the username")
+  await appKey(first.tv, "GamepadA", 195)
+  await formIs({ id: "username", mode: null }, "A opens the username's keyboard")
+  await first.tv.keyboard.type("x")
+  await first.tv.keyboard.press("Enter")
+  await formIs({ id: "password", mode: null }, "Enter goes on to the password")
+  await appKey(first.tv, "GamepadDPadDown", 204)
+  await formIs({ role: "checkbox", checked: "true" }, "↓ onto Keep me signed in")
+  await appKey(first.tv, "GamepadA", 195)
+  await formIs(
+    { role: "checkbox", checked: "false", invalid: 0 },
+    "A unticks Keep me signed in without sending the form"
+  )
+  await appKey(first.tv, "GamepadA", 195)
+  await formIs({ role: "checkbox", checked: "true", invalid: 0 }, "A ticks it")
   await appKey(first.tv, "GamepadB", 196)
   await first.code.waitFor()
   if ((await codeOf(first.code)) !== code)
