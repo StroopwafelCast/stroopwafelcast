@@ -1,4 +1,5 @@
 import type { Direction } from "./commands"
+import { isTextField, quiet } from "./keyboard"
 
 export interface Box {
   left: number
@@ -150,6 +151,8 @@ function intoRow(next: HTMLElement, active: Element, allowed: HTMLElement[]) {
 }
 
 export function focusOn(el: HTMLElement) {
+  // Onto a text field without the console's keyboard: A opens it (`keyboard.ts`).
+  if (isTextField(el)) quiet(el)
   el.focus({ preventScroll: true })
   el.scrollIntoView({ block: "nearest", inline: "nearest" })
 }
