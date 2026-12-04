@@ -1,7 +1,7 @@
 namespace StroopwafelCast.Core.Entities;
 
 /// <summary>
-/// Films that belong together: a TMDB collection ("Star Wars Collection", from the films' TMDB data; its overview and
+/// Films that belong together: a TMDB collection ("… Collection", from the films' TMDB data; its overview and
 /// how many films it has come from TMDB on the first visit of its page, <see cref="Metadata.CollectionDetailsService"/>)
 /// or one an admin made ("Christmas"). Its films are <see cref="CollectionItem"/>s. See <c>CollectionRules</c> for when
 /// one shows and when it goes.

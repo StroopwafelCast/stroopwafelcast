@@ -278,7 +278,7 @@ public sealed partial class MetadataService(
             }
             else
             {
-                // The files may follow another of TMDB's episode orders (Initial D by stage); otherwise TMDB's own seasons.
+                // The files may follow another of TMDB's episode orders (an anime by stage); otherwise TMDB's own seasons.
                 var group = forcedTmdbId is null || forcedTmdbId == item.TmdbId ? item.TmdbEpisodeGroupId : null;
                 var seasons = group is null ? await SeasonNumbersAsync(itemId, ct) : [];
                 var tv = await tmdb.GetTvAsync(tmdbId.Value, lang, seasons, ct);
@@ -427,7 +427,7 @@ public sealed partial class MetadataService(
     {
         var children = await db.Items.Where(i => i.SeriesId == series.Id && (i.Kind == ItemKind.Season || i.Kind == ItemKind.Episode)).ToListAsync(ct);
 
-        // A season whose files mostly aren't in TMDB's season is numbered differently (Initial D: the movie counts as
+        // A season whose files mostly aren't in TMDB's season is numbered differently (an anime whose film counts as
         // season 3 on disk, not on TMDB). Its episodes would get other episodes' titles, so it keeps the file data.
         var mismatched = new HashSet<int>();
         foreach (var group in children.Where(c => c.Kind == ItemKind.Episode && c.EpisodeNumber != null).GroupBy(c => c.SeasonNumber ?? 0))

@@ -4,7 +4,7 @@ import { describe as text, LinkCode, newRegisters, run } from "./commands"
 const fixed = { now: () => 0, random: () => 0.5 }
 
 describe("DVD commands", () => {
-  it("decodes the links of Man of Steel's menu buttons", () => {
+  it("decodes the links of a real disc's menu buttons", () => {
     expect(text("2004000000000008")).toBe("LinkPGCN 8") // Play
     expect(text("3005000100010000")).toBe("JumpVTS_PTT 1:1") // scene 1
     expect(text("3005000600010000")).toBe("JumpVTS_PTT 1:6")

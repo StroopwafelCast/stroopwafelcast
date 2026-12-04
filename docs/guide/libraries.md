@@ -11,9 +11,9 @@ A folder per film, named after the film and its year, is the surest:
 
 ```
 Films/
-  Blade Runner (1982)/
-    Blade Runner (1982).mkv
-    Blade Runner (1982).en.srt
+  Big Buck Bunny (2008)/
+    Big Buck Bunny (2008).mkv
+    Big Buck Bunny (2008).en.srt
   Sintel (2010)/
     Sintel.2010.1080p.BluRay.x264.mkv
 ```
@@ -22,8 +22,8 @@ Films/
   A loose file in the library folder is named after itself.
 - Release-style names are cleaned up: `Night.of.the.Living.Dead.1968.1080p.x264.mkv` is "Night of the Living Dead"
   (1968).
-- To pin a film to the right one, put its TMDB or IMDb id in the folder name: `Dune (2021) [tmdbid-438631]` or
-  `[imdbid-tt1160419]`.
+- To pin a film to the right one, put its TMDB or IMDb id in the folder name: `Tears of Steel (2012) [tmdbid-133701]`
+  or `[imdbid-tt2285752]`.
 - An `.nfo` file next to the film (from Kodi, Jellyfin or a ripper) is read first, ids included.
 - Two copies of a film in its folder (4K and 1080p, or a DVD and a rip) are versions of one film. The largest plays
   unless you pick another.
@@ -53,7 +53,7 @@ Series/
 
 Trailers, featurettes and the like show in Extras rows on their film, show or season page. They're found in folders
 named `Extras`, `Featurettes`, `Trailers`, `Behind the Scenes`, `Deleted Scenes`, `Interviews`, `Scenes`, `Shorts` or
-`Clips`, and from a suffix such as `Blade Runner (1982)-trailer.mkv`.
+`Clips`, and from a suffix such as `Big Buck Bunny (2008)-trailer.mkv`.
 
 ## Subtitle files
 
@@ -87,8 +87,8 @@ Each library has these switches, in Administration → Libraries → Edit:
   the internet for that library; what's there stays.
 - **Metadata language:** the language of titles and descriptions.
 - **Watch for library changes on supported filesystems:** the copy-in detection above.
-- **Automatically add to collection:** puts each film in the collection TMDB says it belongs to (Star Wars, John
-  Wick…). A collection shows once two of its films are here. Admins also make their own on a library's Collections
+- **Automatically add to collection:** puts each film in the collection TMDB says it belongs to (a film and its
+  sequels). A collection shows once two of its films are here. Admins also make their own on a library's Collections
   page and add films by hand.
 - **Make seek bar thumbnails:** the previews over the seek bar.
 - **Find intros and credits:** for **Skip intro**, and **Up next** at the end credits.

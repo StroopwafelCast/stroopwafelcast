@@ -12,8 +12,8 @@ public sealed record EpisodeInfo(int? Season, int? Episode, int? EpisodeEnd, str
 public static partial class SeasonFolderParser
 {
     /// <summary>
-    /// Season number of a folder directly below a series folder: "Season 1", "Seizoen 2", "Futurama Season 5 Part 2 Movies",
-    /// "Initial D - Season 3", "Season 1 (BluRay)", "S1", "3", "Specials" → 0. Null when the folder isn't a season folder.
+    /// Season number of a folder directly below a series folder: "Season 1", "Seizoen 2", "Show Season 5 Part 2 Movies",
+    /// "Show - Season 3", "Season 1 (BluRay)", "S1", "3", "Specials" → 0. Null when the folder isn't a season folder.
     /// </summary>
     public static int? Parse(string folderName)
     {
@@ -109,8 +109,8 @@ public static partial class EpisodeParser
     }
 
     /// <summary>
-    /// Removes the show name only when it's separated by " - ": "Isolation - Mind Field" → "Isolation",
-    /// "Hallo K3 - Poes weg" → "Poes weg", but "St. Lucifer" and "The Call of the Simpsons" stay as they are.
+    /// Removes the show name only when it's separated by " - ": "Episode - Show" → "Episode",
+    /// "Show - Episode" → "Episode", but "St. Show" and "The Call of the Show" stay as they are.
     /// </summary>
     public static string StripShowName(string title, string? seriesTitle)
     {

@@ -370,8 +370,8 @@ export function LibraryForm({
                 />
               </TooltipTrigger>
               <TooltipContent className="block">
-                Puts each film in the collection TMDB says it belongs to (Star
-                Wars, John Wick…). A collection shows once two of its films are
+                Puts each film in the collection TMDB says it belongs to (a film
+                and its sequels). A collection shows once two of its films are
                 here. Switched off, new films aren&apos;t added; the collections
                 there are stay, and you can still add films by hand.
               </TooltipContent>

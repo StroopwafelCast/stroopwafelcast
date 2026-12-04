@@ -19,7 +19,7 @@ const track = (key: string, over: Partial<Track> = {}): Track => ({
 
 describe("subtitle choice", () => {
   it("finds a track without a language in the next episode", () => {
-    // DuckTales: "<episode>.srt", no language in the name.
+    // A cartoon on the NAS: "<episode>.srt", no language in the name.
     const picked = track("x1", { language: null, label: "Subtitles" })
     const next = [track("x2", { language: null, label: "Subtitles" })]
     expect(trackFor(next, choiceOf(picked))?.key).toBe("x2")

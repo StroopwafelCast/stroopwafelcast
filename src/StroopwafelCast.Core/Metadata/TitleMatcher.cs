@@ -8,7 +8,7 @@ public sealed record MatchCandidate(int Id, string? Title, string? OriginalTitle
 
 /// <summary>
 /// What we know locally about a movie or series. <see cref="FileTitle"/> is the title in the video's file name when it
-/// differs from the folder's ("Inside (2021)/Bo.Burnham.Inside.2021…").
+/// differs from the folder's ("Title (2021)/Maker.Title.2021…").
 /// </summary>
 public sealed record MatchQuery(string Title, string? OriginalTitle, int? Year, int? AltYear, string? FileTitle = null)
 {
@@ -40,8 +40,8 @@ public static class TitleMatcher
 
     /// <summary>
     /// The searches for a query, in order: the title, ` - ` as `: `, the original title, the file's title, then the part
-    /// before ` - ` (only an exact title counts; for movies also only with an exact year, because "Star Wars - Return of
-    /// the Jedi" must not become "Star Wars"). Each with the year, the alternative year, then without a year.
+    /// before ` - ` (only an exact title counts; for movies also only with an exact year, because "Saga - Part
+    /// Three" must not become "Saga"). Each with the year, the alternative year, then without a year.
     /// </summary>
     public static IReadOnlyList<SearchAttempt> Plan(MatchQuery query, bool series = false)
     {
@@ -135,7 +135,7 @@ public static class TitleMatcher
     /// One title's words all appear in the other's, in order: "john wick 2" in "john wick chapter 2", "star wars" in
     /// "star wars a new hope". Scored by how much of the longer title is covered; a shared start of 2+ words counts more.
     /// When the candidate (<paramref name="b"/>) is the longer one and starts differently, it's usually another work
-    /// built on ours ("Cardboard Star Wars: A New Hope", "The Making of …"), so that scores lower.
+    /// built on ours ("Cardboard …", "The Making of …"), so that scores lower.
     /// </summary>
     private static double Containment(string query, string candidate)
     {

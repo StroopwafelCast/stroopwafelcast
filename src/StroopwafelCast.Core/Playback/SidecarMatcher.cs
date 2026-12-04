@@ -19,7 +19,7 @@ public sealed record Sidecar(string Key, string RelativePath, SidecarFormat Form
 
 /// <summary>
 /// Finds the subtitle files that belong to a video, the way they're named on the NAS: next to the video with its name
-/// ("Iron Man (2008).srt", "My Cousin Vinny (1992) English.srt"), language-only names ("English.eng.srt",
+/// ("Film (2008).srt", "Film (1992) English.srt"), language-only names ("English.eng.srt",
 /// "English [Forced].eng.srt"), or in Subs/ folders ("Subs/Dut.srt", "Subs/European Spanish.spa.srt",
 /// "Subs/&lt;episode&gt;/2_English.srt"). When the folder has one video (extras don't count) every subtitle file in it is
 /// that video's; otherwise a file must start with the video's name.
