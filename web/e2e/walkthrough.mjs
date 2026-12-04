@@ -1053,7 +1053,7 @@ await page.request.post(BASE + "/api/playback/progress", {
 })
 step("HEVC: transcoded, and a start lands exactly")
 
-// An extra (a series-level Featurettes folder, like Chernobyl's) plays from the show's Extras. Extras keep no resume
+// An extra (a series-level Featurettes folder, as a miniseries has) plays from the show's Extras. Extras keep no resume
 // point, so the player reports no progress for one.
 const progressReports = []
 const countProgress = (request) => {

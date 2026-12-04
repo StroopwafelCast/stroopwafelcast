@@ -37,15 +37,15 @@ public sealed record SceneCuts(IReadOnlyList<double[]> Ranges, IReadOnlyList<Sce
 
 /// <summary>
 /// Moves the edges of what the sound found onto the scene cuts the episodes share. The sound gives what's shared, not
-/// what's on screen: Silicon Valley's title animation runs 3:10–3:20 in S02E03, its theme 3:14.6–3:25.6 (the tail over
+/// what's on screen: a sitcom's title animation runs 3:10–3:20 in one episode, its theme 3:14.6–3:25.6 (the tail over
 /// the next shot). The animation is the same in every episode, so its cuts sit at the same place in each one's intro;
 /// cuts in the episode around it don't.
 /// <list type="bullet">
 /// <item>The start goes to the earliest shared cut before it (or at most a second after: a cut well after the music
-/// starts is inside the intro; Death Note's opening fades in, its first cut is 1.7 s in).</item>
+/// starts is inside the intro; an anime's opening fades in, its first cut is 1.7 s in).</item>
 /// <item>The end goes to the latest shared cut near it that leads out of the shared pictures: the frame after it looks
-/// different in the other episodes (Silicon Valley's 3:20 leads into each episode's own scene). One that leads into a
-/// shot they all have is inside the intro (Death Note's 1:21 leads into the closing logo, which then fades out).</item>
+/// different in the other episodes (the sitcom's 3:20 leads into each episode's own scene). One that leads into a
+/// shot they all have is inside the intro (the anime's 1:21 leads into the closing logo, which then fades out).</item>
 /// </list>
 /// With no such cut, the sound's edge stays.
 /// </summary>
@@ -61,8 +61,8 @@ public static class SceneSnap
     public const double Tolerance = 0.25;
 
     /// <summary>
-    /// How far from where the sound puts it a partner's cut into the same frame may be (pictures against music: Silicon
-    /// Valley S02E03's are 5.7 s and 6.6 s off two partners'). Wider than <see cref="Window"/>: the same frame is specific.
+    /// How far from where the sound puts it a partner's cut into the same frame may be (pictures against music: the
+    /// sitcom's are 5.7 s and 6.6 s off two partners'). Wider than <see cref="Window"/>: the same frame is specific.
     /// </summary>
     public const double PairWindow = 10;
 
@@ -107,7 +107,7 @@ public static class SceneSnap
     /// <summary>
     /// Where this episode's pictures sit in a partner's: the sound's offset, unless cuts into the same frame (it looks the
     /// same) pair up within <see cref="PairWindow"/>, then the offset most of those pairs agree on. The music needn't sit
-    /// in the same place against the pictures: in Silicon Valley S02E03 the theme plays ~6 s later against the title
+    /// in the same place against the pictures: in one of the sitcom's episodes the theme plays ~6 s later against the title
     /// animation than in the episodes around it.
     /// </summary>
     private static double PictureOffset(SceneCuts own, SceneCuts theirs, double soundOffset)

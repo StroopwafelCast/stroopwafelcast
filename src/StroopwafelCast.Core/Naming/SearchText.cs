@@ -5,8 +5,8 @@ namespace StroopwafelCast.Core.Naming;
 
 /// <summary>
 /// The normalised text search matches against (<see cref="MediaItem.SearchTitle"/>, <see cref="Person.SearchName"/>)
-/// and the normalised query. Both go through <see cref="Normalize"/>, so "Léon", "charlotte's" and "Spider-Man" are
-/// found as "leon", "charlottes" and "spiderman".
+/// and the normalised query. Both go through <see cref="Normalize"/>, so "Café", "someone's" and "Well-Known" are
+/// found as "cafe", "someones" and "wellknown".
 /// </summary>
 public static partial class SearchText
 {

@@ -54,7 +54,7 @@ public static class TrickplayPlan
     /// <summary>
     /// Containers whose header describes every stream (Matroska, MP4): ffmpeg needn't read into the file to learn them.
     /// It does by default (up to 5 MB from the start): skipping that made thumbnails over SMB 10–35 % faster, the same
-    /// pictures (Spectre, an MP4, HDR10, Dolby Vision, an anamorphic rip).
+    /// pictures (a 1080p remux, an MP4, HDR10, Dolby Vision, an anamorphic rip).
     /// </summary>
     public static bool QuickOpen(string? container) => container is "mkv" or "webm" or "mp4" or "mov";
 
