@@ -47,7 +47,7 @@ describe("overlay pixels", () => {
   })
 
   it("paints the overlay's own colours, and the colour table inside the highlighted button", () => {
-    // Man of Steel's root menu: outside buttons nothing shows; Play's table 000047a0 puts palette 0 (red) at alpha
+    // The real disc's root menu: outside buttons nothing shows; Play's table 000047a0 puts palette 0 (red) at alpha
     // 10/15 on pattern pixels (value 1), 7/15 on value 2 and 4/15 on value 3.
     const overlay: Overlay = {
       stream: 0,

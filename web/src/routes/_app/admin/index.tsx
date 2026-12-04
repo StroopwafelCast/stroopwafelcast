@@ -7,6 +7,7 @@ import { IssuesPanel } from "@/components/admin/issues-panel"
 import { LibrariesPanel } from "@/components/admin/libraries-panel"
 import { RadioPanel } from "@/components/admin/radio-panel"
 import { RecorderPanel } from "@/components/admin/recorder-panel"
+import { SignInPanel } from "@/components/admin/sign-in-panel"
 import { LiveTvPanel } from "@/components/admin/live-tv-panel"
 import { LogsPanel } from "@/components/admin/logs-panel"
 import { MusicPanel } from "@/components/admin/music-panel"
@@ -30,6 +31,7 @@ import {
   MusicIcon,
   RadioIcon,
   RecordIcon,
+  SignInIcon,
   SystemIcon,
   TasksIcon,
   UsersIcon,
@@ -43,6 +45,7 @@ const TABS = [
   "radio",
   "recorder",
   "users",
+  "sign-in",
   "import",
   "status",
   "activity",
@@ -81,6 +84,7 @@ const SECTIONS: {
     label: "People",
     tabs: [
       { value: "users", label: "Users", icon: UsersIcon },
+      { value: "sign-in", label: "Sign-in", icon: SignInIcon },
       { value: "import", label: "Import", icon: ImportIcon },
     ],
   },
@@ -300,6 +304,9 @@ function AdminPage() {
           </TabsContent>
           <TabsContent value="users">
             <UsersPanel />
+          </TabsContent>
+          <TabsContent value="sign-in">
+            <SignInPanel />
           </TabsContent>
           <TabsContent value="import">
             <ImportPanel />

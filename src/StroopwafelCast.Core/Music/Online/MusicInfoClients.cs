@@ -95,13 +95,36 @@ public sealed class MusicInfoClients(IHttpClientFactory http, IOptions<Stroopwaf
     }
 
     /// <summary>The release group of an album by this artist (exact title key), for its cover.</summary>
-    public async Task<string?> ReleaseGroupAsync(string artistId, string title, CancellationToken ct)
+    public async Task<IReadOnlyList<string>> ReleaseGroupsAsync(string artistId, string title, CancellationToken ct)
     {
         using var doc = await MusicBrainzAsync($"release-group?query={Query($"arid:{artistId} AND releasegroup:\"{Lucene(title)}\"")}&limit=10&fmt=json", ct);
-        if (doc is null) return null;
+        if (doc is null) return [];
         var key = MusicNaming.Key(title);
         return Items(doc.RootElement, "release-groups").Where(rg => Str(rg, "title") is { } t && MusicNaming.Key(t) == key)
-            .Select(rg => Str(rg, "id")).FirstOrDefault();
+            .Select(rg => Str(rg, "id")).OfType<string>().ToList();
+    }
+
+    /// <summary>
+    /// Whether the Cover Art Archive has a front cover for this release group: true or false, or null when it couldn't
+    /// say (down, slow). MusicBrainz knows many release groups the archive has nothing for, and a front-500 link to one
+    /// of those answers 404 forever.
+    /// </summary>
+    public async Task<bool?> HasFrontCoverAsync(string releaseGroupId, CancellationToken ct)
+    {
+        try
+        {
+            var (status, doc) = await GetJsonAsync(new Uri(new Uri(Options.CoverArtUrl), $"release-group/{releaseGroupId}"), ct);
+            using (doc)
+            {
+                if (doc is not null)
+                    return Items(doc.RootElement, "images").Any(i => i.TryGetProperty("front", out var front) && front.ValueKind == JsonValueKind.True);
+                return status == HttpStatusCode.NotFound ? false : null;
+            }
+        }
+        catch (MusicInfoUnavailableException)
+        {
+            return null;
+        }
     }
 
     private async Task<JsonDocument?> MusicBrainzAsync(string pathAndQuery, CancellationToken ct)

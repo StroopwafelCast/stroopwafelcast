@@ -24,7 +24,7 @@ const DEFAULT = "default"
 
 /**
  * Which of TMDB's episode orders the files follow ("Absolute Order", DVD, ...). For shows whose seasons on disk don't
- * match TMDB's (Initial D: the movie is season 3 on disk). A submenu of a show's ⋯ menu; options load when it opens.
+ * match TMDB's (an anime whose film is season 3 on disk). A submenu of a show's ⋯ menu; options load when it opens.
  */
 export function EpisodeOrderSubmenu({
   seriesId,

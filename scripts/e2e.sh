@@ -60,7 +60,7 @@ clip 20 "$M/Series/Example Show/Season 1/Example Show S01E02 - The Second One.mk
 clip 20 "$M/Series/Example Show/Season 2/Example.Show.S02E01.720p.WEB-DL.x264.mkv" -c:v libx265 -x265-params log-level=error -c:a aac
 clip 2 "$M/Series/Example Show/Season 2/Example Show - Bonus Movie.mkv" "${H264[@]}"
 clip 2 "$M/Series/Example Show/Specials/Example Show S00E01 - Behind It All.mkv" "${H264[@]}"
-# A series-level extras folder (Chernobyl's shape): played from the show's Extras.
+# A series-level extras folder (a miniseries' shape): played from the show's Extras.
 clip 4 "$M/Series/Example Show/Featurettes/Making Of.mkv" "${H264[@]}"
 : > "$M/Other/Something (2001)/Something.mkv" # empty: ffprobe fails on it
 # Slow Line: 240 s of 720p noise at ~8 Mbps with AC-3 (converted, so it's fed through MSE), copied into the library at

@@ -1,4 +1,5 @@
 import type { Direction } from "./commands"
+import { isTextField, quiet } from "./keyboard"
 
 export interface Box {
   left: number
@@ -89,7 +90,9 @@ const inMenu = (el: Element | null) => !!el?.closest(MENU)
  * What the D-pad can land on in `scope`: focusable, shown, not disabled, inert or in a `[data-tv-skip]`; the items
  * only (`toolbars` "skip": a toolbar isn't in the D-pad's way, a left stick click goes there, like a game's options),
  * or only what's in the toolbars ("only", while focus is in one; the person's menu counts though the tab bar around
- * it is skipped).
+ * it is skipped). Never a tab panel: Base UI makes the open one focusable (the tabs pattern), but it's only the box
+ * around its items; on a show's page ↓ landed on a season's whole episode list, and the next ↓, measured from its
+ * middle, on the fourth episode (the user's Xbox, 2026-12-04).
  */
 export function focusables(
   scope: ParentNode,
@@ -98,6 +101,7 @@ export function focusables(
   return Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
     (el) =>
       el.tabIndex >= 0 &&
+      el.getAttribute("role") !== "tabpanel" &&
       !(el as HTMLButtonElement).disabled &&
       !el.closest("[inert]") &&
       (toolbars === "only"
@@ -150,6 +154,8 @@ function intoRow(next: HTMLElement, active: Element, allowed: HTMLElement[]) {
 }
 
 export function focusOn(el: HTMLElement) {
+  // Onto a text field without the console's keyboard: A opens it (`keyboard.ts`).
+  if (isTextField(el)) quiet(el)
   el.focus({ preventScroll: true })
   el.scrollIntoView({ block: "nearest", inline: "nearest" })
 }

@@ -1036,6 +1036,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SignInAdminResponse"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SignInSettings"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SignInSettings"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/sign-in/unpause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UnpauseRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users": {
         parameters: {
             query?: never;
@@ -7492,6 +7594,15 @@ export interface components {
         };
         /** @enum {unknown} */
         ExtraType: "Trailer" | "Featurette" | "BehindTheScenes" | "DeletedScene" | "Interview" | "Scene" | "Short" | "Sample" | "Clip" | "Other" | null;
+        FailedSignIn: {
+            /** Format: date-time */
+            at: string;
+            username: string;
+            address: string;
+            atHome: boolean;
+            via: components["schemas"]["SignInVia"];
+            paused: boolean;
+        };
         FavoriteRequest: {
             favorite: boolean;
         };
@@ -8107,6 +8218,14 @@ export interface components {
             /** Format: date-time */
             at: string;
             text: string;
+        };
+        PausedAccount: {
+            key: string;
+            username: string;
+            /** Format: date-time */
+            until: string;
+            /** Format: int32 */
+            pauses: number;
         };
         PersonCredit: {
             item: components["schemas"]["ItemSummary"];
@@ -8882,14 +9001,23 @@ export interface components {
             username: string;
             password: string;
             timeZone?: null | string;
+            setupCode?: null | string;
         };
         SetupStatusResponse: {
             isSetupComplete: boolean;
+            atHome: boolean;
+            codeSignIn: boolean;
         };
         ShowSubtitlesRequest: {
             /** Format: uuid */
             itemId: string;
             choice: components["schemas"]["SubtitleChoice"];
+        };
+        SignInAdminResponse: {
+            settings: components["schemas"]["SignInSettings"];
+            you: components["schemas"]["SignInDevice"];
+            paused: components["schemas"]["PausedAccount"][];
+            failures: components["schemas"]["FailedSignIn"][];
         };
         SignInCodeInfo: {
             code: string;
@@ -8916,6 +9044,18 @@ export interface components {
             state: components["schemas"]["SignInCodeState"];
             me: null | components["schemas"]["MeResponse"];
         };
+        SignInDevice: {
+            address: string;
+            atHome: boolean;
+        };
+        SignInSettings: {
+            /** @default false */
+            codesFromAnywhere: boolean;
+            /** @default false */
+            adminsFromAnywhere: boolean;
+        };
+        /** @enum {unknown} */
+        SignInVia: "Password" | "MusicApp";
         /** @enum {unknown} */
         SourcePurpose: "Tv" | "Radio";
         /** @enum {unknown} */
@@ -9150,6 +9290,9 @@ export interface components {
             signalPercent: null | number;
             /** Format: double */
             cnrDb: null | number;
+        };
+        UnpauseRequest: {
+            key: string;
         };
         UpdateChannelRequest: {
             hidden: null | boolean;

@@ -49,7 +49,7 @@
     - health and the version, the web app, the firewall rule and its profiles
     - `ffprobe.exe`; the CUDA filters, `tonemapx` and `h264_nvenc` in the Windows ffmpeg (the runner has no GPU)
     - the notices, the data folder's ACL, `settings.json`
-    - setup, then a Movies library on a film named `Amélie (2001)` with a French audio title, made with ffmpeg: the scan finds it, ffprobe reads it, the label keeps `é` (UTF-8), and a conversion (`remux?video=transcode`) streams
+    - setup, then a Movies library on a film with an `é` in its name and a French audio title, made with ffmpeg: the scan finds it, ffprobe reads it, the label keeps `é` (UTF-8), and a conversion (`remux?video=transcode`) streams
     - Stop-Service leaves no ffmpeg; Start-Service and still signed in; installing over itself keeps it running with the data
     - uninstalling removes the service, the program and the rule, and keeps the data
   - **On failure:** the step prints the installer's log and the server's. The installer is always kept as an artifact for 14 days.

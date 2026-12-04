@@ -41,6 +41,11 @@
     <EmbeddedResource Include="Licenses\*.txt" LogicalName="Licenses.%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!-- Passwords too common to set (docs/sign-in-security.md): SecLists' NCSC list, 12+ characters, lower case. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Auth\common-passwords.txt.gz" LogicalName="CommonPasswords.txt.gz" />
+  </ItemGroup>
+
   <!--
     Open-source licenses (docs/third-party-licenses.md): the .nuspec and license files of every package with files in
     the app go to third-party/{id}/{version}/ in the build and publish output, where ThirdPartyNotices reads them. Which

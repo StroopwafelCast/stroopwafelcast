@@ -14,6 +14,7 @@ import {
 import { GamepadRepeater, heldCommands, HOLDS } from "@/lib/tv/gamepad"
 import { holdEnded, holdStarted } from "@/lib/tv/hold"
 import { TEST_PAGE, tvLog } from "@/lib/tv/input-log"
+import { isTextField, nextField, openKeyboard } from "@/lib/tv/keyboard"
 import {
   focusOn,
   focusStart,
@@ -37,9 +38,14 @@ import {
 /** LB/RB that nothing else took (the players use them) step through the TV layout's tabs. */
 export const TAB_STEP_EVENT = "stroopwafelcast:tv-tab"
 
-/** The link focused on each page (by URL) when it was left, or START for the page's start (`data-tv-autofocus`). */
+/**
+ * The link focused on each page when it was left, or START for the page's start (`data-tv-autofocus`), by history entry:
+ * Back (or Forward) comes back to it, a new visit to the same page starts afresh (by URL, the creator's name a show was
+ * left by stayed focused every later time it was opened: the user's Xbox, 2026-12-04). The last LEFT_AT entries.
+ */
 const leftAt = new Map<string, string>()
 const START = "@start"
+const LEFT_AT = 200
 
 /** A press that came both from the controller and as a key within this long is one press. */
 const DUPLICATE_MS = 150
@@ -81,11 +87,15 @@ const typing = () => {
 }
 
 /**
- * What A presses by clicking (a synthetic Enter doesn't click the way a real one does); a text field clicked brings up
- * the console's keyboard.
+ * What A presses by clicking (a synthetic Enter doesn't click the way a real one does). A text field isn't clicked:
+ * that doesn't bring up the console's keyboard in the Xbox app (`openKeyboard`).
  */
 const CLICKABLE =
   'a[href], button, input, textarea, select, [role="button"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], [role="tab"], [role="checkbox"], [role="switch"], [role="link"], summary'
+
+/** What A only clicks, without the Enter first: Enter on these sends their form. */
+const TOGGLES =
+  'input[type="checkbox"], input[type="radio"], [role="checkbox"], [role="switch"], [role="radio"]'
 
 /**
  * TV mode's input (M20): the controller through the Gamepad API (Edge on Xbox once "Use game controls" is on) and the
@@ -183,14 +193,19 @@ function TvInputOn() {
           ? active
           : document.body
       const popup = popupOpen()
-      const key = new KeyboardEvent("keydown", {
-        ...KEY_OF[command],
-        bubbles: true,
-        cancelable: true,
-      })
-      ours.add(key)
-      target.dispatchEvent(key)
-      if (key.defaultPrevented) return
+      // A ticks a checkbox, switch or radio button the way a click does: Enter on one sends its form (Base UI does as
+      // the browser does: A on the sign-in page's "Keep me signed in" asked for the username, the user's Xbox,
+      // 2026-12-04).
+      if (!(command === "select" && target.matches(TOGGLES))) {
+        const key = new KeyboardEvent("keydown", {
+          ...KEY_OF[command],
+          bubbles: true,
+          cancelable: true,
+        })
+        ours.add(key)
+        target.dispatchEvent(key)
+        if (key.defaultPrevented) return
+      }
       if (isDirection(command)) {
         step(command, target)
         return
@@ -198,6 +213,7 @@ function TvInputOn() {
       switch (command) {
         case "select":
           if (target === document.body) focusStart()
+          else if (isTextField(target)) openKeyboard(target)
           else if (target.matches(CLICKABLE)) target.click()
           break
         case "back":
@@ -263,6 +279,21 @@ function TvInputOn() {
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (ours.has(e)) return
+      // Enter on the console's keyboard: on to the form's next field and its keyboard; from the last, the form is sent.
+      if (
+        e.key === "Enter" &&
+        e.isTrusted &&
+        !e.isComposing &&
+        !e.defaultPrevented &&
+        isTextField(e.target)
+      ) {
+        const next = nextField(e.target)
+        if (next) {
+          e.preventDefault()
+          openKeyboard(next)
+        }
+        return
+      }
       const pad = gamepadKeyCommand(e)
       if (pad) {
         // ≡ isn't prevented: holding it is how Edge's own menu comes up, to leave the game controls (prevented, it
@@ -394,7 +425,11 @@ function TvInputOn() {
       if (performance.now() - movedAt < CLICK_MS) click()
     }
     document.addEventListener("focusin", onFocusIn)
-    const page = () => router.state.location.href
+    // The history entry (each push gets a new key; Back and Forward return to the entry with its key).
+    const entry = () => {
+      const { state, href } = router.state.location
+      return state.__TSR_key ?? state.key ?? href
+    }
     const onLeave = () => {
       const active = document.activeElement
       // The page's start (Play, which may be Resume by the time Back comes here) is remembered as that.
@@ -403,15 +438,20 @@ function TvInputOn() {
         : active.hasAttribute("data-tv-autofocus")
           ? START
           : active.getAttribute("href")
-      if (href) leftAt.set(page(), href)
-      else leftAt.delete(page())
+      const at = entry()
+      leftAt.delete(at)
+      if (href) leftAt.set(at, href)
+      for (const old of leftAt.keys()) {
+        if (leftAt.size <= LEFT_AT) break
+        leftAt.delete(old)
+      }
     }
     let starting = 0
     const startFocus = () => {
       // The page's address, which the address bar doesn't follow in TV mode (memory history): for tests and debugging.
       document.documentElement.dataset.tvPage = router.state.location.href
       window.clearInterval(starting)
-      const was = leftAt.get(page())
+      const was = leftAt.get(entry())
       let tries = 0
       starting = window.setInterval(() => {
         tries++

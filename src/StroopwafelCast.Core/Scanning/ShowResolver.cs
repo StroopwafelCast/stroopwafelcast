@@ -177,7 +177,7 @@ public static partial class ShowResolver
         }
     }
 
-    /// <summary>"Lucifer (2016) - S01E01 - …" gives Lucifer a year when its folder has none. Only when all episodes agree.</summary>
+    /// <summary>"Show (2016) - S01E01 - …" gives the show a year when its folder has none. Only when all episodes agree.</summary>
     private static int? YearFromEpisodeNames(FsDir dir, string title)
     {
         var years = new HashSet<int>();

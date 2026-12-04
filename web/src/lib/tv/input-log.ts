@@ -70,7 +70,7 @@ export function tvLog(
   }
 }
 
-/** An element in a few words: `a[href=/items/…] "Skyfall"`. */
+/** An element in a few words: `a[href=/items/…] "Sintel"`. */
 export function describe(target: EventTarget | null): string {
   if (target === window) return "window"
   if (target === document) return "document"

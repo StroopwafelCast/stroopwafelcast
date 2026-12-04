@@ -5,10 +5,13 @@ using StroopwafelCast.Core.Scanning;
 
 namespace StroopwafelCast.Api.Endpoints;
 
-public sealed record SetupStatusResponse(bool IsSetupComplete);
+/// <param name="AtHome">This device is on the home network (docs/sign-in-security.md): setup needs no code.</param>
+/// <param name="CodeSignIn">This device may sign in with a code.</param>
+public sealed record SetupStatusResponse(bool IsSetupComplete, bool AtHome, bool CodeSignIn);
 
 /// <param name="TimeZone">The browser's IANA time zone (<c>Europe/Amsterdam</c>), kept as the server's (ServerTimeZone).</param>
-public sealed record SetupRequest(string Username, string Password, string? TimeZone = null);
+/// <param name="SetupCode">Away from home: the setup code in the server's log.</param>
+public sealed record SetupRequest(string Username, string Password, string? TimeZone = null, string? SetupCode = null);
 
 public sealed record LoginRequest(string Username, string Password, bool RememberMe);
 

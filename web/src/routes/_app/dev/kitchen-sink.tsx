@@ -643,12 +643,12 @@ function OverlaysSection() {
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Identify “Star Wars - A New Hope”</DialogTitle>
+              <DialogTitle>Identify “Sintel”</DialogTitle>
               <DialogDescription>
                 Pick the correct match from TMDB.
               </DialogDescription>
             </DialogHeader>
-            <Input placeholder="Search TMDB…" defaultValue="Star Wars" />
+            <Input placeholder="Search TMDB…" defaultValue="Sintel" />
             <DialogFooter>
               <DialogClose render={<Button variant="ghost" />}>
                 Cancel
@@ -665,7 +665,7 @@ function OverlaysSection() {
           <SheetContent>
             <SheetHeader>
               <SheetTitle>Media info</SheetTitle>
-              <SheetDescription>Ant-Man (2015).mkv · 2.6 GB</SheetDescription>
+              <SheetDescription>Sintel (2010).mkv · 2.6 GB</SheetDescription>
             </SheetHeader>
             <div className="px-4 text-xs text-muted-foreground">
               Video: H.264 1080p · Audio: AC-3 5.1 (eng) · Subtitles: SRT (eng,

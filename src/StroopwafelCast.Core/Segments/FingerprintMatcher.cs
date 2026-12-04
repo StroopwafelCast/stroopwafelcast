@@ -11,7 +11,7 @@ public sealed record SharedStretch(double AStart, double AEnd, double BStart, do
 /// <summary>
 /// The longest stretch of sound two Chromaprint fingerprints share, at any offset between them (Jellyfin's Intro
 /// Skipper's approach). Measured on the dev share: at most 8 of a point's 32 bits may differ (at 10, random scenes of
-/// Silicon Valley matched); a stretch may skip 3.5 s of points that don't (dialogue over the theme); and its ends are
+/// a sitcom matched); a stretch may skip 3.5 s of points that don't (dialogue over the theme); and its ends are
 /// trimmed to where most points match, since a point hears ~2 s around it and an untrimmed stretch ran 4–5 s past the
 /// shared audio on both sides (which would skip the first seconds of the episode).
 /// </summary>
@@ -36,7 +36,7 @@ public static class FingerprintMatcher
 
     /// <summary>
     /// Every offset is scored on every this many points. Not only offsets where points are exactly equal (Intro Skipper's
-    /// inverted index): The Simpsons' S01E02 and E04 share their 1:29 intro with 71 % of points within 8 bits and not one
+    /// inverted index): a cartoon's S01E02 and E04 share their 1:29 intro with 71 % of points within 8 bits and not one
     /// equal, so that offset was never tried. A true offset scores ~70 % of its stretch, a chance one well under 1 %.
     /// </summary>
     private const int Sample = 4;

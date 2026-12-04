@@ -23,11 +23,13 @@ public sealed record SubsonicUser(Guid Id, string Username, bool IsAdmin, string
 
 /// <summary>
 /// Wrong sign-ins per client address: past <see cref="Limit"/> in a minute, further ones fail at once without being
-/// checked (guessing stops; the app keeps getting "wrong username or password"). In memory.
+/// checked (guessing stops; the app keeps getting "wrong username or password"). In memory; addresses quiet for a
+/// minute are forgotten once more than <see cref="SweepAbove"/> are kept, so many addresses don't make it grow.
 /// </summary>
 public sealed class SubsonicThrottle(TimeProvider time)
 {
     public const int Limit = 10;
+    public const int SweepAbove = 1000;
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
     private readonly ConcurrentDictionary<string, (int Count, DateTime Since)> _failures = new(StringComparer.Ordinal);
 
@@ -37,6 +39,9 @@ public sealed class SubsonicThrottle(TimeProvider time)
     public void Fail(string address)
     {
         var now = time.GetUtcNow().UtcDateTime;
+        if (_failures.Count > SweepAbove)
+            foreach (var entry in _failures)
+                if (now - entry.Value.Since >= Window) _failures.TryRemove(entry);
         _failures.AddOrUpdate(address, _ => (1, now), (_, f) => now - f.Since < Window ? (f.Count + 1, f.Since) : (1, now));
     }
 }
@@ -48,7 +53,8 @@ public sealed class SubsonicThrottle(TimeProvider time)
 /// </summary>
 public static class SubsonicAuth
 {
-    public sealed record Failure(int Code, string Message);
+    /// <param name="Checked">A username and password (or key) were checked and were wrong: a failed sign-in to log.</param>
+    public sealed record Failure(int Code, string Message, bool Checked = false);
 
     public static async Task<(SubsonicUser? User, Failure? Failure)> SignInAsync(SubsonicParams p, string address, StroopwafelCastDbContext db,
         ISecretProtector secrets, SubsonicThrottle throttle, CancellationToken ct)
@@ -58,7 +64,7 @@ public static class SubsonicAuth
         if (apiKey is not null && username is not null)
             return (null, new Failure(43, "Use either apiKey or a username, not both."));
         if (apiKey is null && username is null) return (null, new Failure(10, "Required parameter is missing: u"));
-        if (throttle.Blocked(address)) return (null, Wrong(apiKey is not null));
+        if (throttle.Blocked(address)) return (null, Wrong(apiKey is not null, false));
 
         if (apiKey is not null)
         {
@@ -68,7 +74,7 @@ public static class SubsonicAuth
                 if (secrets.Unprotect(c.ProtectedAppPassword!) is { } key && Same(key, apiKey))
                     return (new SubsonicUser(c.Id, c.Username, c.IsAdmin, SubsonicRadioLinks.Stamp(key)), null);
             throttle.Fail(address);
-            return (null, Wrong(true));
+            return (null, Wrong(true, true));
         }
 
         var normalized = User.Normalize(username!);
@@ -87,10 +93,11 @@ public static class SubsonicAuth
             return (null, new Failure(10, "Required parameter is missing: p or t"));
         if (ok) return (new SubsonicUser(user!.Id, user.Username, user.IsAdmin, SubsonicRadioLinks.Stamp(password!)), null);
         throttle.Fail(address);
-        return (null, Wrong(false));
+        return (null, Wrong(false, true));
     }
 
-    private static Failure Wrong(bool key) => key ? new Failure(44, "Invalid API key.") : new Failure(40, "Wrong username or password.");
+    private static Failure Wrong(bool key, bool @checked) =>
+        key ? new Failure(44, "Invalid API key.", @checked) : new Failure(40, "Wrong username or password.", @checked);
 
     /// <summary>A password as sent: plain, or <c>enc:</c> and its UTF-8 bytes in hex.</summary>
     public static string Decode(string given)

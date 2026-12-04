@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using StroopwafelCast.Api.Auth;
+using StroopwafelCast.Api.Infrastructure;
 using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.Entities;
@@ -136,7 +137,7 @@ public static class AuthEndpoints
         var errors = new Dictionary<string, string[]>();
         if (hasher.VerifyHashedPassword(user, user.PasswordHash, request.CurrentPassword ?? "") == PasswordVerificationResult.Failed)
             errors["currentPassword"] = ["That isn't your current password."];
-        UserRules.ValidatePassword(errors, request.NewPassword, "newPassword");
+        UserRules.ValidatePassword(errors, request.NewPassword, "newPassword", user.Username);
         if (errors.Count > 0)
             return TypedResults.ValidationProblem(errors);
 
@@ -145,11 +146,33 @@ public static class AuthEndpoints
         return TypedResults.NoContent();
     }
 
+    /// <summary>
+    /// Password sign-in (docs/sign-in-security.md). Away from home: only over HTTPS, not while the account is paused
+    /// (<see cref="SignInGuard"/>, unless this device signed in as it before), and administrators only when
+    /// Administration → Sign-in allows it from anywhere. A refused administrator hears exactly what a wrong password
+    /// hears, so a right guess isn't given away; the log says why.
+    /// </summary>
     private static async Task<Results<Ok<MeResponse>, ProblemHttpResult>> Login(
-        LoginRequest request, StroopwafelCastDbContext db, IPasswordHasher<User> hasher, HttpContext http, CancellationToken ct)
+        LoginRequest request, StroopwafelCastDbContext db, IPasswordHasher<User> hasher, HttpContext http, HomeNetwork homeNetwork,
+        SignInGuard guard, KnownDevices knownDevices, SignInSettingsStore settingsStore, ILoggerFactory loggers, CancellationToken ct)
     {
+        var atHome = homeNetwork.IsHome(http);
+        if (!atHome && !http.Request.IsHttps)
+            return TypedResults.Problem(statusCode: StatusCodes.Status403Forbidden, title: HttpsNeeded);
+
+        var log = SignInLog.Of(loggers);
+        var address = HomeNetwork.AddressOf(http);
+        var name = SignInLog.Name(request.Username);
         var normalized = User.Normalize(request.Username ?? "");
         var user = await db.Users.SingleOrDefaultAsync(u => u.NormalizedUsername == normalized, ct);
+        var exempt = atHome || (user is not null && knownDevices.Knows(http, user.Id));
+
+        if (!exempt && guard.PausedUntil(normalized) is not null)
+        {
+            guard.Fail(normalized, name, address, atHome, SignInVia.Password, counted: false, paused: true);
+            log.LogWarning("Sign-in failed for {Username} from {Address} ({Where})", name, address, SignInLog.Where(atHome, paused: true));
+            return TypedResults.Problem(statusCode: StatusCodes.Status429TooManyRequests, title: Paused);
+        }
 
         PasswordVerificationResult result;
         if (user is null)
@@ -162,8 +185,20 @@ public static class AuthEndpoints
             result = hasher.VerifyHashedPassword(user, user.PasswordHash, request.Password ?? "");
         }
 
-        if (user is null || result == PasswordVerificationResult.Failed)
-            return TypedResults.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Invalid username or password.");
+        var settings = await settingsStore.GetAsync(ct);
+        var adminsAtHomeOnly = !atHome && !settings.AdminsFromAnywhere;
+        if (user is null || result == PasswordVerificationResult.Failed || (user.IsAdmin && adminsAtHomeOnly))
+        {
+            if (user is not null && result != PasswordVerificationResult.Failed)
+                log.LogWarning("Refused administrator {Username} from {Address}: administrators sign in at home only (Administration → Sign-in)",
+                    user.Username, address);
+            var pausedUntil = guard.Fail(normalized, name, address, atHome, SignInVia.Password, counted: !exempt);
+            log.LogWarning("Sign-in failed for {Username} from {Address} ({Where})", name, address, SignInLog.Where(atHome));
+            if (pausedUntil is { } until)
+                log.LogWarning("Paused password sign-in for {Username} from outside until {Until:u}: too many wrong passwords", name, until);
+            return TypedResults.Problem(statusCode: StatusCodes.Status401Unauthorized,
+                title: adminsAtHomeOnly ? "Invalid username or password. Administrators can only sign in at home." : "Invalid username or password.");
+        }
 
         if (result == PasswordVerificationResult.SuccessRehashNeeded)
             user.PasswordHash = hasher.HashPassword(user, request.Password!);
@@ -172,8 +207,13 @@ public static class AuthEndpoints
 
         await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, ClaimsPrincipalExtensions.CreatePrincipal(user),
             new AuthenticationProperties { IsPersistent = request.RememberMe });
+        knownDevices.Remember(http, user.Id);
+        log.LogInformation("Signed {Username} in from {Address} ({Where})", user.Username, address, SignInLog.Where(atHome));
         return TypedResults.Ok(MeResponse.From(user));
     }
+
+    public const string HttpsNeeded = "Away from home, sign in over HTTPS.";
+    private const string Paused = "Too many wrong passwords for this account. Try again later.";
 
     private static async Task<Results<Ok<MeResponse>, UnauthorizedHttpResult>> Me(
         ClaimsPrincipal principal, StroopwafelCastDbContext db, HttpContext http, CancellationToken ct)

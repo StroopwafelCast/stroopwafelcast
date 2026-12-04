@@ -610,8 +610,8 @@ function CollectionGrid({
           </EmptyMedia>
           <EmptyTitle>No collections yet</EmptyTitle>
           <EmptyDescription>
-            A collection (Star Wars, John Wick…) shows here once two of its
-            films are in this library.
+            A film series' collection shows here once two of its films are in
+            this library.
           </EmptyDescription>
         </EmptyHeader>
         {onNew && (

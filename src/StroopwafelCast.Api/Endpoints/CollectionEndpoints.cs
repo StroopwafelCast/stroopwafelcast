@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore;
 namespace StroopwafelCast.Api.Endpoints;
 
 /// <summary>
-/// Collections: TMDB's ("Star Wars Collection", filled by the metadata pass where the library allows it) and ones an
+/// Collections: TMDB's ("… Collection", filled by the metadata pass where the library allows it) and ones an
 /// admin made ("Christmas"). Everyone sees the ones that show (<see cref="CollectionRules"/>); admins edit them: make,
 /// rename, delete, put films in and take them out. A film taken out of its TMDB collection stays out (the metadata pass
 /// sees <see cref="CollectionItem.Removed"/>); a collection an admin made goes when its last film does.

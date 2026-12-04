@@ -27,18 +27,30 @@ public static class CodeSignInEndpoints
         auth.MapPost("/codes/{code}/deny", Deny).RequireAuthorization();
     }
 
-    private static Results<Ok<SignInCodeStart>, ProblemHttpResult> Start(HttpContext http, SignInCodes codes)
+    /// <summary>
+    /// A new code. Away from home only when Administration → Sign-in allows codes from anywhere, and over HTTPS
+    /// (docs/sign-in-security.md): otherwise anyone could fill the waiting codes, or start one to send someone to approve.
+    /// </summary>
+    private static async Task<Results<Ok<SignInCodeStart>, ProblemHttpResult>> Start(HttpContext http, SignInCodes codes,
+        HomeNetwork homeNetwork, SignInSettingsStore settings, CancellationToken ct)
     {
-        var started = codes.Start(DeviceName.Of(http.Request.Headers.UserAgent), ClientNetwork.Of(http.Connection.RemoteIpAddress));
+        var atHome = homeNetwork.IsHome(http);
+        if (!atHome && !http.Request.IsHttps)
+            return TypedResults.Problem(statusCode: StatusCodes.Status403Forbidden, title: AuthEndpoints.HttpsNeeded);
+        if (!atHome && !(await settings.GetAsync(ct)).CodesFromAnywhere)
+            return TypedResults.Problem(statusCode: StatusCodes.Status403Forbidden, title: AtHomeOnly);
+        var started = codes.Start(DeviceName.Of(http.Request.Headers.UserAgent), ClientNetwork.Of(http.Connection.RemoteIpAddress), outside: !atHome);
         return started is null
             ? TypedResults.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
                 title: "Too many sign-in codes are waiting. Try again in a few minutes.")
             : TypedResults.Ok(new SignInCodeStart(started.Code, started.Secret, started.ExpiresAt));
     }
 
+    public const string AtHomeOnly = "Signing in with a code only works at home. Use a password.";
+
     private static async Task<Ok<SignInCodeStatus>> PollAsync(
-        SignInCodePollRequest request, SignInCodes codes, StroopwafelCastDbContext db, HttpContext http,
-        ILogger<SignInCodes> log, CancellationToken ct)
+        SignInCodePollRequest request, SignInCodes codes, StroopwafelCastDbContext db, HttpContext http, KnownDevices knownDevices,
+        ILoggerFactory loggers, CancellationToken ct)
     {
         var outcome = codes.Poll(request.Secret);
         if (outcome.State != SignInCodeState.Approved || outcome.UserId is not { } userId)
@@ -51,7 +63,9 @@ public static class CodeSignInEndpoints
         // A device signed in this way is someone's own (a TV): it stays signed in, like "Keep me signed in".
         await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, ClaimsPrincipalExtensions.CreatePrincipal(user),
             new AuthenticationProperties { IsPersistent = true });
-        log.LogInformation("Signed {User} in on {Device} with a code", user.Username, outcome.Device ?? "a device");
+        knownDevices.Remember(http, user.Id);
+        SignInLog.Of(loggers).LogInformation("Signed {Username} in on {Device} from {Address} with a code", user.Username,
+            outcome.Device ?? "a device", HomeNetwork.AddressOf(http));
         return TypedResults.Ok(new SignInCodeStatus(SignInCodeState.Approved, MeResponse.From(user)));
     }
 

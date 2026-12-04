@@ -7,7 +7,7 @@ namespace StroopwafelCast.Core.Scanning;
 /// <summary>
 /// Turns the entries of a Movies library folder into movies. Identity fallbacks, highest first: NFO, id hint tags,
 /// the folder name, the file name. The folder usually wins over the file because files are often named badly
-/// ("Skyfal 2012.mp4", "B1_t00.mkv") while the folder was named by a person.
+/// ("Titel 2012.mp4", "B1_t00.mkv") while the folder was named by a person.
 /// </summary>
 public static class MovieResolver
 {

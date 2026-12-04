@@ -20,7 +20,7 @@ public sealed record ParsedName(string Title, int? Year, ProviderIds Ids);
 
 public static partial class NameParser
 {
-    /// <summary>Years further in the future than this are part of the title ("Blade Runner 2049").</summary>
+    /// <summary>Years further in the future than this are part of the title ("Title 2049").</summary>
     private static int MaxYear => DateTime.UtcNow.Year + 2;
 
     /// <summary>

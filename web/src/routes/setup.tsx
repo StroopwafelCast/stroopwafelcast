@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router"
 import { toast } from "sonner"
 import { $api, ApiError, fetchClient, unwrap } from "@/api/client"
@@ -64,6 +64,9 @@ function StepLabel({ n }: { n: number }) {
 
 function AccountStep({ onDone }: { onDone: () => void }) {
   const queryClient = useQueryClient()
+  // Away from home, setup takes the code the server writes to its log (docs/sign-in-security.md).
+  const away = useQuery(setupStatusQuery).data?.atHome === false
+  const [setupCode, setSetupCode] = useState("")
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [confirm, setConfirm] = useState("")
@@ -85,6 +88,7 @@ function AccountStep({ onDone }: { onDone: () => void }) {
             username,
             password,
             timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            setupCode: away ? setupCode : undefined,
           },
         })
       )
@@ -109,6 +113,26 @@ function AccountStep({ onDone }: { onDone: () => void }) {
       <CardContent>
         <form onSubmit={submit}>
           <FieldGroup className="gap-3">
+            {away && (
+              <Field
+                data-invalid={!!apiError?.fieldError("setupCode") || undefined}
+              >
+                <FieldLabel htmlFor="setup-code">Setup code</FieldLabel>
+                <Input
+                  id="setup-code"
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  autoFocus
+                  value={setupCode}
+                  onChange={(e) => setSetupCode(e.target.value)}
+                  required
+                />
+                <FieldDescription>From the server&apos;s log.</FieldDescription>
+                <FieldError>{apiError?.fieldError("setupCode")}</FieldError>
+              </Field>
+            )}
             <Field
               data-invalid={!!apiError?.fieldError("username") || undefined}
             >
@@ -119,7 +143,7 @@ function AccountStep({ onDone }: { onDone: () => void }) {
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
-                autoFocus
+                autoFocus={!away}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 required
@@ -138,7 +162,7 @@ function AccountStep({ onDone }: { onDone: () => void }) {
                 onChange={(e) => setPassword(e.target.value)}
                 required
               />
-              <FieldDescription>At least 8 characters.</FieldDescription>
+              <FieldDescription>At least 12 characters.</FieldDescription>
               <FieldError>{apiError?.fieldError("password")}</FieldError>
             </Field>
             <Field>

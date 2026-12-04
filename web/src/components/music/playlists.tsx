@@ -21,6 +21,7 @@ import {
 import { PLAYLIST_PATHS, playlistsQuery } from "@/api/queries"
 import { Icon } from "@/components/icon"
 import { PlaceholderArt } from "@/components/media/placeholder-art"
+import { Cover } from "@/components/music/cover"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -34,7 +35,6 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { AddIcon, PlaylistIcon } from "@/lib/icons"
-import { imageSrcSet, imageUrl } from "@/lib/images"
 import { cn } from "@/lib/utils"
 
 /** A playlist's picture: its first four albums' covers in a square (one cover with fewer), else a gradient. */
@@ -64,14 +64,12 @@ export function PlaylistCover({
         covers
           .slice(0, four ? 4 : 1)
           .map((c) => (
-            <img
+            <Cover
               key={c.id}
-              src={imageUrl(c, four ? width / 2 : width)}
-              srcSet={imageSrcSet(c, four ? width / 2 : width)}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              className="size-full object-cover"
+              image={c}
+              title={name}
+              width={four ? width / 2 : width}
+              className="rounded-none"
             />
           ))
       )}
