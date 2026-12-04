@@ -9,4 +9,4 @@
   - The sign-in page starts on a code to approve from a phone ([Sign in with a code](sign-in-with-a-code.md)).
   - TV mode's memory history stays; it does no harm there.
   - The app's address page finds servers on the network: see [Discovery](discovery.md).
-- **Its pictures:** `scripts/render-logo.mjs` also draws the app's tiles, splash and the address page's logo, into `xbox/StroopwafelCast.Xbox/Assets` when the app's repo is cloned there (it skips them otherwise). Commit them in `xbox/`.
+- **Its pictures:** `scripts/render-logo.mjs` also draws the app's tiles, splash and the address page's logo, into `xbox/StroopwafelCast.Xbox/Assets`, and the Store listing's art into `xbox/Store`, when the app's repo is cloned there (it skips them otherwise). Commit them in `xbox/`.

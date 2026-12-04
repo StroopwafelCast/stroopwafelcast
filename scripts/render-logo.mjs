@@ -70,6 +70,66 @@ for (const [scale, s] of existsSync(xbox) ? [["scale-100", 1], ["scale-200", 2]]
 }
 if (existsSync(xbox)) await png(`${xbox}/Lockup.png`, `<div id="b" style="display:inline-block;padding:0 4px">${lockup(192)}</div>`, "#b")
 
+// The Xbox app's Store listing (xbox/Store/, uploaded by hand in Partner Center; the sizes it asks for an app on Xbox).
+// The mark on a dark glow with the waffle's lattice and its broadcast arcs spreading out. Titled images keep the title in
+// the top two-thirds (the Store lays text over the bottom third); the super hero art and the promotional square have no
+// text, as asked.
+const tagline = "Films, series, music, live TV and radio, from your own server"
+const title = (top, px) =>
+  `<div style="position:absolute;left:0;right:0;top:${top}px;text-align:center;white-space:nowrap;` +
+  `font:700 ${px}px/1.2 Ubuntu,sans-serif;letter-spacing:${-px * 0.019}px;color:#dc9230">` +
+  `Stroopwafel<span style="color:#bd6c17">Cast</span></div>`
+const line = (top, px, width, text) =>
+  `<div style="position:absolute;left:50%;top:${top}px;width:${width}px;margin-left:${-width / 2}px;text-align:center;` +
+  `font:500 ${px}px/1.3 Ubuntu,sans-serif;color:#f0d9b5">${text}</div>`
+// The mark `size` wide, centred at x, y, with what goes on top of the scene.
+function scene(width, height, { x, y, size }, over = "") {
+  const k = size / 100
+  const [cx, cy] = [x - 6 * k, y + 6 * k] // the disc's centre
+  const arc = (r, opacity) => {
+    const [from, to] = [(-74 * Math.PI) / 180, (-16 * Math.PI) / 180]
+    const R = r * k
+    return `<path stroke-opacity="${opacity}" d="M${cx + R * Math.cos(from)} ${cy + R * Math.sin(from)} ` +
+      `A${R} ${R} 0 0 1 ${cx + R * Math.cos(to)} ${cy + R * Math.sin(to)}"/>`
+  }
+  const step = 12 * k
+  const far = Math.hypot(width, height)
+  return `<div id="b" style="position:relative;overflow:hidden;width:${width}px;height:${height}px;` +
+    `background:radial-gradient(circle at ${cx}px ${cy}px,#45270e 0,#25170b ${size * 0.95}px,#130b05 ${far * 0.7}px)">` +
+    `<svg width="${width}" height="${height}" style="position:absolute;inset:0;` +
+    `mask-image:radial-gradient(circle at ${cx}px ${cy}px,#000 ${size * 0.45}px,transparent ${size * 1.7}px)">` +
+    `<defs><pattern id="l" width="${step}" height="${step}" patternUnits="userSpaceOnUse" ` +
+    `patternTransform="rotate(45 ${cx} ${cy}) translate(${cx} ${cy})">` +
+    `<path d="M0 0V${step}M0 0H${step}" stroke="#d98c2b" stroke-opacity="0.08" stroke-width="${1.6 * k}"/></pattern></defs>` +
+    `<rect width="100%" height="100%" fill="url(#l)"/></svg>` +
+    `<svg width="${width}" height="${height}" style="position:absolute;inset:0">` +
+    `<g fill="none" stroke="#d98c2b" stroke-width="${4.5 * k}" stroke-linecap="round">` +
+    `${arc(66, 0.5)}${arc(78, 0.32)}${arc(91, 0.2)}${arc(105, 0.11)}</g></svg>` +
+    `<div style="position:absolute;left:${x - size / 2}px;top:${y - size / 2}px">${markSvg(size)}</div>${over}</div>`
+}
+async function art(file, width, height, html) {
+  await page.setViewportSize({ width, height })
+  await png(file, html, "#b")
+}
+const store = "xbox/Store"
+if (existsSync(store)) {
+  // Store logos: 2:3 poster art and 1:1 box art (both required on Xbox, with the title), the 1:1 app tile.
+  await art(`${store}/PosterArt-1440x2160.png`, 1440, 2160,
+    scene(1440, 2160, { x: 720, y: 600, size: 720 }, title(1010, 150) + line(1240, 58, 1100, tagline)))
+  await art(`${store}/BoxArt-2160x2160.png`, 2160, 2160,
+    scene(2160, 2160, { x: 1080, y: 690, size: 820 }, title(1150, 210)))
+  await art(`${store}/AppTile-300x300.png`, 300, 300,
+    `<div id="b">${markSvg(300, { background: dark, scale: 0.82 })}</div>`)
+  // Display art: 16:9 super hero art (no text), and Xbox's titled hero art, branded key art and promotional square.
+  await art(`${store}/SuperHeroArt-3840x2160.png`, 3840, 2160, scene(3840, 2160, { x: 2620, y: 840, size: 1240 }))
+  await art(`${store}/TitledHeroArt-1920x1080.png`, 1920, 1080,
+    scene(1920, 1080, { x: 960, y: 290, size: 400 }, title(530, 120)))
+  await art(`${store}/BrandedKeyArt-584x800.png`, 584, 800,
+    scene(584, 800, { x: 292, y: 225, size: 290 }, title(395, 58)))
+  await art(`${store}/PromotionalSquareArt-1080x1080.png`, 1080, 1080, scene(1080, 1080, { x: 540, y: 540, size: 600 }))
+  await page.setViewportSize({ width: 1280, height: 720 })
+}
+
 // The Windows icon (docs/windows.md): the exe's, the installer's and the Start menu's. 256 px as PNG, the smaller
 // sizes as plain bitmaps (32-bit BGRA, bottom-up, with an empty AND mask), which every part of Windows reads.
 async function pixels(size) {
