@@ -2051,13 +2051,19 @@ await page.waitForFunction(
 )
 
 // A series: Record series on De film in the guide schedules it, the Recordings view lists it, and stopping it takes
-// what it scheduled (an airing on now records on: it's stopped by hand).
+// what it scheduled (an airing on now records on: it's stopped by hand). De film starts 20 minutes after the simulated
+// guide does, so in a run that gets here just before midnight it's on tomorrow's page of the guide.
 await page.goto(BASE + "/live-tv?view=guide")
-await page
+const deFilm = page
   .getByTestId("guide-programme")
   .filter({ hasText: "De film" })
   .first()
-  .click()
+const deFilmToday = await deFilm
+  .waitFor({ timeout: 10_000 })
+  .then(() => true)
+  .catch(() => false)
+if (!deFilmToday) await page.goto(BASE + "/live-tv?view=guide&day=1")
+await deFilm.click()
 await page
   .getByTestId("series-button")
   .filter({ hasText: "Record series" })
