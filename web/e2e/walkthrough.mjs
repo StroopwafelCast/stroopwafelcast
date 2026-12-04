@@ -4487,6 +4487,37 @@ step("Logs finds the scan, filters errors, and downloads every day zipped")
     "TV layout: A plays, ↑ shows the controls on Play, the seek bar scrubs with its thumbnail and seeks, B hides them, B leaves"
   )
 
+  // Back lands where the page was left; a new visit starts on Play. Léon → its actor (A on the name) → Léon's card on
+  // the actor's page (A): Léon's page again, on Play, not on the actor's name (remembered by URL, it was: the user's
+  // Xbox, 2026-12-04). B: the actor's page, on Léon's card; B again: Léon's page, on the actor's name.
+  const pressOn = async (selector, what) => {
+    await tv.locator(selector).first().waitFor()
+    await tv.locator(selector).first().focus()
+    await waitFocus((f) => f.inMain && f.href, what)
+    await press(A)
+  }
+  await pressOn("main a[href^='/people/']", "Léon's actor")
+  await waitPath((p) => p.startsWith("/people/"), "A opens the actor")
+  const actor = await path()
+  await pressOn(`main a[href='/items/${leon.id}']`, "Léon on the actor's page")
+  await waitPath((p) => p === `/items/${leon.id}`, "A opens Léon")
+  await waitFocus(
+    (f) => /^(Play|Resume)/.test(f.label),
+    "a new visit to Léon's page starts on Play"
+  )
+  await press(B)
+  await waitPath((p) => p === actor, "B back to the actor")
+  await waitFocus(
+    (f) => f.href === `/items/${leon.id}`,
+    "Back lands on Léon's card"
+  )
+  await press(B)
+  await waitPath((p) => p === `/items/${leon.id}`, "B back to Léon")
+  await waitFocus((f) => f.href === actor, "Back lands on the actor's name")
+  step(
+    "TV layout: Back lands where a page was left, a new visit to it starts on Play"
+  )
+
   await press(Y)
   await tv.getByRole("dialog").getByRole("combobox").waitFor()
   await press(B)

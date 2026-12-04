@@ -38,9 +38,14 @@ import {
 /** LB/RB that nothing else took (the players use them) step through the TV layout's tabs. */
 export const TAB_STEP_EVENT = "stroopwafelcast:tv-tab"
 
-/** The link focused on each page (by URL) when it was left, or START for the page's start (`data-tv-autofocus`). */
+/**
+ * The link focused on each page when it was left, or START for the page's start (`data-tv-autofocus`), by history entry:
+ * Back (or Forward) comes back to it, a new visit to the same page starts afresh (by URL, the creator's name a show was
+ * left by stayed focused every later time it was opened: the user's Xbox, 2026-12-04). The last LEFT_AT entries.
+ */
 const leftAt = new Map<string, string>()
 const START = "@start"
+const LEFT_AT = 200
 
 /** A press that came both from the controller and as a key within this long is one press. */
 const DUPLICATE_MS = 150
@@ -420,7 +425,11 @@ function TvInputOn() {
       if (performance.now() - movedAt < CLICK_MS) click()
     }
     document.addEventListener("focusin", onFocusIn)
-    const page = () => router.state.location.href
+    // The history entry (each push gets a new key; Back and Forward return to the entry with its key).
+    const entry = () => {
+      const { state, href } = router.state.location
+      return state.__TSR_key ?? state.key ?? href
+    }
     const onLeave = () => {
       const active = document.activeElement
       // The page's start (Play, which may be Resume by the time Back comes here) is remembered as that.
@@ -429,15 +438,20 @@ function TvInputOn() {
         : active.hasAttribute("data-tv-autofocus")
           ? START
           : active.getAttribute("href")
-      if (href) leftAt.set(page(), href)
-      else leftAt.delete(page())
+      const at = entry()
+      leftAt.delete(at)
+      if (href) leftAt.set(at, href)
+      for (const old of leftAt.keys()) {
+        if (leftAt.size <= LEFT_AT) break
+        leftAt.delete(old)
+      }
     }
     let starting = 0
     const startFocus = () => {
       // The page's address, which the address bar doesn't follow in TV mode (memory history): for tests and debugging.
       document.documentElement.dataset.tvPage = router.state.location.href
       window.clearInterval(starting)
-      const was = leftAt.get(page())
+      const was = leftAt.get(entry())
       let tries = 0
       starting = window.setInterval(() => {
         tries++
