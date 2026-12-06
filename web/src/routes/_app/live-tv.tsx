@@ -51,7 +51,7 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { formatDayName, formatTimeOfDay } from "@/lib/format"
+import { formatDayName, formatTimeOfDay, programmeEpisode } from "@/lib/format"
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -753,10 +753,7 @@ function ProgrammeDetails({
 }) {
   const { group } = Route.useSearch()
   const detail = useQuery(programmeQuery(p.id))
-  const episode =
-    p.season != null || p.episode != null
-      ? `${p.season != null ? `S${String(p.season).padStart(2, "0")}` : ""}${p.episode != null ? `E${String(p.episode).padStart(2, "0")}` : ""}`
-      : null
+  const episode = programmeEpisode(p)
   return (
     <div className="flex flex-col gap-2" data-testid="programme-details">
       {detail.data?.hasImage && (
@@ -769,11 +766,7 @@ function ProgrammeDetails({
       )}
       <div className="flex flex-col gap-0.5">
         <p className="text-sm font-semibold">{p.title}</p>
-        {(p.subTitle || episode) && (
-          <p className="text-xs text-muted-foreground">
-            {[episode, p.subTitle].filter(Boolean).join(" · ")}
-          </p>
-        )}
+        {episode && <p className="text-xs text-muted-foreground">{episode}</p>}
         <p className="text-[0.6875rem] text-muted-foreground tabular-nums">
           {channel.name} · {formatTimeOfDay(p.start)} – {formatTimeOfDay(p.end)}
           {p.categories.length > 0 &&
