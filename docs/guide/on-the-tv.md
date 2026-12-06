@@ -5,7 +5,7 @@ listening: Home, libraries, films and shows, search, the players, Live TV, radio
 
 ## On an Xbox
 
-Get **StroopwafelCast** from the Microsoft Store on the Xbox.
+Get [**StroopwafelCast** from the Microsoft Store](https://apps.microsoft.com/detail/9PP75K0WPTL7) on the Xbox.
 
 1. The first time it opens, it lists the servers it finds on your network. Choose yours, or type its address.
 2. Sign in (see below: no typing your password). From then on, the app opens your server by itself.
