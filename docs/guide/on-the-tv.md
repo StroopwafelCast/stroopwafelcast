@@ -5,14 +5,16 @@ listening: Home, libraries, films and shows, search, the players, Live TV, radio
 
 ## On an Xbox
 
-An [Xbox app](https://github.com/StroopwafelCast/stroopwafelcast-xbox) is in the making. Until it's out, the browser will do: open the server's address in Microsoft Edge on the
-Xbox and sign in (see below: no typing your password).
+Get **StroopwafelCast** from the Microsoft Store on the Xbox.
 
-1. To use the controller instead of the cursor, hold the **≡** (Menu) button and choose **Use game controls**. Hold
-   it again to get the cursor back.
-2. StroopwafelCast switches to its TV layout by itself: at once when the address is HTTPS, else at the first button
-   you press with game controls on.
-3. Pin the page to Home for next time.
+1. The first time it opens, it lists the servers it finds on your network. Choose yours, or type its address.
+2. Sign in (see below: no typing your password). From then on, the app opens your server by itself.
+3. To change server, hold the **View** button for two seconds, or choose **Change server…** in your name's menu.
+
+The browser works too: open the server's address in Microsoft Edge on the Xbox and sign in. To use the controller
+instead of the cursor, hold the **≡** (Menu) button and choose **Use game controls** (hold it again to get the cursor
+back). StroopwafelCast switches to its TV layout by itself: at once when the address is HTTPS, else at the first button
+you press with game controls on.
 
 | Button | |
 |---|---|
