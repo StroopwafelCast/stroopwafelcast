@@ -1,6 +1,6 @@
 # The Xbox app (M21)
 
-- **What** (the user's choice, 2026-11-30): an Xbox app that shows the web app in WebView2. It went to the Store with a private audience (2026-12-05), and was submitted for the public on 2026-12-06.
+- **What** (the user's choice, 2026-11-30): an Xbox app that shows the web app in WebView2. It went to the Store with a private audience (2026-12-05), and to everyone on 2026-12-06 (Store ID `9PP75K0WPTL7`).
 - **Where** (2026-12-01): its own repo, `StroopwafelCast/stroopwafelcast-xbox`, with its history; until then it was `xbox/` here. Its README has the app itself: the project, the address page, the WebView2 and the controller's focus, holding View, the manifest, the Windows build in CI, installing in Dev Mode, what was seen on the Xbox and what's left for the Store. To work on it next to the server, it's cloned into `xbox/` here, which this repo ignores: commit its changes in `xbox/`, to its own repo.
 - **The web app in it** (`inXboxApp` in `lib/tv/tv-mode.ts`, from the token ` Xbox StroopwafelCastXbox/<version>` the app adds to the user agent):
   - TV mode is on by itself (the agent says Xbox).
