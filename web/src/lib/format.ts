@@ -70,6 +70,18 @@ export function formatRelative(value: string | null | undefined) {
   return relative.format(Math.round(amount), "year")
 }
 
+/** A guide programme's episode: "S01E04 · Triangular Diplomacy", "E12", or only the episode title; "" when it has none. */
+export function programmeEpisode(p: {
+  season?: number | null
+  episode?: number | null
+  subTitle?: string | null
+}) {
+  const code =
+    (p.season != null ? `S${String(p.season).padStart(2, "0")}` : "") +
+    (p.episode != null ? `E${String(p.episode).padStart(2, "0")}` : "")
+  return [code, p.subTitle].filter(Boolean).join(" · ")
+}
+
 /** "S01E04", "S07E15–E16", "S05 · unnumbered". */
 export function episodeLabel(item: {
   seasonNumber?: number | null
