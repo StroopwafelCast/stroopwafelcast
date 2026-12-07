@@ -36,7 +36,7 @@ What the real library looks like (it drives the parser and tests):
 - **`Video/Regionale TV.m3u8`** is a real IPTV test playlist:
   - 6 HLS channels with `tvg-id`, `tvg-name`, `tvg-logo` and `group-title`.
   - Header: `#EXTM3U url-tvg="…epg_ripper_NL1.xml.gz,…PlutoTV/us.xml.gz"`.
-- `Captures`, `Clips`, `Web` and `TV-Opnames` are home videos and recordings. They're out of scope until there's a "Home videos" library type.
+- `Captures`, `Clips`, `Web` and `TV-Opnames` are home videos and recordings. They're out of scope (a Home videos library type was dropped, the user's call 2026-12-07).
 
 ## Stack (versions checked on npm/NuGet/GitHub, 2026-11-06)
 
@@ -424,12 +424,11 @@ The user asked for a System section in Administration, starting with logs, and p
 - **Tasks:** library scans, artwork downloads, artist lookups, DVD menus, playlist and guide refreshes and recording planning, with their last run, next run and Run now; the jobs without a database row of their own keep their last run in `data/tasks.json`.
 
 ### Later (not planned in detail)
-- 5.1 AAC output; HLS if progressive fMP4 falls short; VAAPI/QSV (Intel/AMD) transcoding.
+- ~~VAAPI/QSV (Intel/AMD) transcoding~~ (done 2026-12-07 as M24: VAAPI on Linux; QSV on Windows later).
+- Parked (the user's call, 2026-12-07: no 5.1 equipment to test with): 5.1 AAC output.
 - Live TV extras: catch-up for M3U playlists (Kodi's `catchup=` attributes, on M12's catch-up playback), reminders.
 - TV tuners: teletext 888 and DVB subtitles, cable (DVB-C) and satellite scans, radio, more audio tracks, a signal meter for aiming the antenna.
-- Music extras: (lyrics are M23. Offline downloads in the web app are dropped, the user's call 2026-11-24: Amperfy keeps music offline through the Subsonic API, M19.)
 - Radio extras: logos for FM-only stations (RadioDNS: the Dutch broadcasters publish 600×600 logos and official names there; DAB SPI over the air), favourites and presets, recording, several FM windows on one stick, switching DAB↔FM while playing, network SDRs (rtl_tcp from elsewhere), `radio="true"` entries in TV playlists.
-- A "Home videos" library type.
 - Parental controls, guest stars, phone layout tuning.
 - ~~**Harden sign-in for servers on the internet**~~ (the user's ask, 2026-12-02; done 2026-12-03 for the Xbox reviewer's demo server, [sign-in-security.md](sign-in-security.md)): setup, codes and administrators' passwords at home only (settings in Administration → Sign-in; setup away from home with a code from the log), HTTPS away from home, a per-account pause that home and known devices skip, passwords of 12+ characters and common ones refused, failed sign-ins listed and logged for fail2ban, security headers. Not done: escalating per-address bans, pauses kept over restarts.
 
@@ -454,7 +453,8 @@ The web app can't keep music offline, can't do CarPlay, and on an iPhone it depe
 - **Checked:** unit and API tests on generated songs; nothing in the pipeline got in the way of `/rest` (CSRF covers `/api` only, explicit routes beat the SPA fallback, query strings stay out of the logs).
 - **Tried for real:** Amperfy on the user's iPhone over the LAN (`npm run dev:lan`), 2026-11-24: it signs in, syncs and plays.
 - **Radio** (2026-11-24, the user's ask after trying Amperfy): the stations as Subsonic internet radio, tuner stations too, with their logos (`coverArt`, as Navidrome sends it; Amperfy shows it from its release after 2.1.1). Apps play a station's `streamUrl` as it is (no cookie, no sign-in parameters) and keep it, so each link carries a key of its own that never expires but ends with the app password it was made with; asking for it starts the station like the web's Play. **The link is one endless AAC stream, not HLS:** Amperfy's player (AudioStreaming) only plays Icecast-style streams, and the first version's `.m3u8` crashed the app. It's cut from the station's HLS without converting again, with ICY titles for the lock screen. Each connection is a listener; hanging up is leaving (an app never says it left, and a DAB+ station after an FM one needs the stick).
-- **Not yet:** bookmarks, lyrics, ratings, zip downloads of albums.
+- **Not yet:** bookmarks, ratings, zip downloads of albums (lyrics came with M23).
+- **Dropped:** offline music in the web app (the user's call, 2026-11-24): Amperfy keeps music offline through this API.
 
 ### M20 TV layout and Xbox controller (planned and done 2026-11-24)
 StroopwafelCast already played well in Edge on the user's Xbox, but the controller only drove a cursor over a desktop UI. The user's choices: watching and listening only (Administration stays as it is: a computer, or the Xbox cursor), on by itself in Edge on Xbox plus a per-device **TV layout** switch for other TVs, a one-line hint for Edge's "Use game controls", and tabs along the top.
@@ -481,7 +481,12 @@ The user's ask: a Windows build like Jellyfin's, so people can run StroopwafelCa
 ### M23 Lyrics (planned and done 2026-12-07)
 The user asked about lyrics from Later and had it planned. Their choices: LRCLIB is asked **when a song is played** (and the next one in the queue), never in a pass over the library; on desktop and TV a **panel on the right** like Spotify's, the song's cover and title above the lyrics (first built full screen; the user preferred the panel); admins can **search LRCLIB and pick** other lyrics, or No lyrics. Before that, a `.lrc` next to the song and lyrics in its tags (both read when asked, never stored). Synced lines follow the song and a click plays from there; music apps get them through OpenSubsonic's `songLyrics`. Details in [music.md](music.md) and [music-online-info.md](music-online-info.md).
 - **Found first, on the dev share:** 32 of 885 MP3s have plain lyrics in their tags (two empty, one only the title), none synced, no `.lrc` files: LRCLIB is the main source. It had synced lyrics for 8 of 9 songs sampled, each found in under a second.
-- **Also brainstormed that day and skipped** (the user's call: "a big mess"): an Images library with albums and phone backup, and the Home videos library type.
+- **Also brainstormed that day and skipped** (the user's call: "a big mess"): an Images library with albums and phone backup, and the Home videos library type (scratched from Later).
+
+### M24 Intel and AMD transcoding (planned and built 2026-12-07)
+From Later: many NAS boxes and mini PCs have only Intel graphics (or AMD) and converted on the processor, two at a time and 1080p at most. The user's choices: **VAAPI on Linux/Docker** for both (AMD shipped untested: no hardware here), **jellyfin-ffmpeg's `.deb`** in the image (it bundles the drivers; licenses checked: GPL-3 with permissive drivers, and the image carries every bundled library's license), with several GPUs **automatic, NVIDIA first, plus a choice in Administration**, **playback and live TV** (seek previews stay on the CPU), **Windows later** (QSV/D3D11 is another interface). Details in [transcoding.md](transcoding.md) and [docker.md](docker.md).
+- **Tried on the test laptop** (Acer Nitro: UHD 630 / Coffee Lake + GTX 1050, Linux Mint, the image with `--gpus all --device /dev/dri`): every filter works through VAAPI; `tonemap_vaapi` crushed shadows and OpenCL can't run there, so HDR is tone-mapped on the CPU between GPU scaling and encoding (the same colours as NVENC); AV1 can't be asked of a chip without it, so decoding follows vainfo. Through the app: every clip (4K HDR10, interlaced H.264, MPEG-2, AV1 10-bit, H.264 10-bit), the Quality menu's sizes, a burned-in PGS subtitle (the same as NVENC's), two live channels (1080i → 50p, HEVC) with 2 s keyframes, four 4K HDR conversions at once at 1.3× each and the fifth refused, the Status picker, a saved device that's gone, and NVIDIA-only, Intel-only and neither.
+- **Found on the way:** a broken test file (12.5 fps interlaced with no frames after a seek) made `h264_vaapi` crash instead of ending empty, as NVENC does; nothing to play either way. The licenses page failed on a dangling doc link one of the `.deb`'s fonts packages has.
 
 ## Verification
 

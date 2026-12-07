@@ -26,7 +26,7 @@ public sealed class RemuxException(string message, bool busy = false) : Exceptio
 }
 
 /// <summary>
-/// Streams a file as fragmented MP4 through ffmpeg: the video copied (remux) or transcoded to H.264 (NVENC or the
+/// Streams a file as fragmented MP4 through ffmpeg: the video copied (remux) or transcoded to H.264 (NVENC, VAAPI or the
 /// CPU, see <see cref="TranscodePlan"/>), the audio copied or converted to stereo AAC. One process per stream, sent in
 /// one response or, for the player, in parts (<see cref="RemuxProcess.CopyAsync"/>); a request the player abandons
 /// ends it. A player sends a session id: a new request for the same session (a seek, another track, another
@@ -164,15 +164,15 @@ public sealed class Remuxer(FfmpegLocator locator, TranscodeHardware hardware, T
         void Release() => slot.Dispose();
         try
         {
-            var args = TranscodePlan.Arguments(request, capability.Encoder, out var output);
+            var args = TranscodePlan.Arguments(request, capability, out var output);
             try
             {
                 return await RunAsync(ffmpeg, args, request, key, new TranscodeRun(output, Release), ct);
             }
-            catch (RemuxException ex) when (!ex.Busy && capability.Encoder == TranscodeEncoder.Nvenc && !ct.IsCancellationRequested)
+            catch (RemuxException ex) when (!ex.Busy && capability.Encoder != TranscodeEncoder.Cpu && !ct.IsCancellationRequested)
             {
                 logger.LogWarning("The GPU couldn't transcode {Path}; trying the CPU", request.Source.File.RelativePath);
-                var cpuArgs = TranscodePlan.Arguments(request, TranscodeEncoder.Cpu, out var cpuOutput);
+                var cpuArgs = TranscodePlan.Arguments(request, capability.OnCpu(), out var cpuOutput);
                 return await RunAsync(ffmpeg, cpuArgs, request, key, new TranscodeRun(cpuOutput, Release), ct);
             }
         }
@@ -225,8 +225,8 @@ public sealed class Remuxer(FfmpegLocator locator, TranscodeHardware hardware, T
         {
             var o = transcode.Output;
             logger.LogInformation("Transcoding {Path} at {Start}: {Summary}, {Encoder}{Decode}", request.Source.File.RelativePath,
-                Clock(request.Start), o.Summary, o.Encoder == TranscodeEncoder.Nvenc ? "NVENC" : "CPU",
-                o.Encoder == TranscodeEncoder.Nvenc && !o.GpuDecode ? " (decoded on the CPU)" : "");
+                Clock(request.Start), o.Summary, TranscodeCapability.LogName(o.Encoder),
+                o.Encoder != TranscodeEncoder.Cpu && !o.GpuDecode ? " (decoded on the CPU)" : "");
             stream.OnStopped = (elapsed, position, speed, reason) => logger.LogInformation(
                 "Stopped transcoding {Path} after {Elapsed}: up to {Position}, {Speed} real time ({Reason})",
                 request.Source.File.RelativePath, Clock(elapsed.TotalSeconds), Clock(position), speed is { } x ? $"{x:0.#}×" : "?", reason);

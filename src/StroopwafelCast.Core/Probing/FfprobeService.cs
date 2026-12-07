@@ -7,7 +7,7 @@ using StroopwafelCast.Core.IO;
 namespace StroopwafelCast.Core.Probing;
 
 /// <summary>
-/// Finds ffmpeg and ffprobe: the configured folder (portable jellyfin-ffmpeg in dev, the image's) first, then the
+/// Finds ffmpeg, ffprobe and vainfo: the configured folder (portable jellyfin-ffmpeg in dev, the image's .deb) first, then the
 /// folder that ships next to the app (the Windows package's <c>ffmpeg\</c>), then PATH. <c>.exe</c> on Windows.
 /// </summary>
 public sealed class FfmpegLocator(string? ffmpegDir, string? besideApp = null)
@@ -16,8 +16,13 @@ public sealed class FfmpegLocator(string? ffmpegDir, string? besideApp = null)
     private readonly Lazy<string?> _ffmpeg = new(() => Find(ffmpegDir, besideApp, "ffmpeg"));
     private readonly Lazy<string?> _version = new(() => ReadVersion(Find(ffmpegDir, besideApp, "ffprobe")));
 
+    private readonly Lazy<string?> _vainfo = new(() => Find(ffmpegDir, besideApp, "vainfo"));
+
     public string? FfprobePath => _ffprobe.Value;
     public string? FfmpegPath => _ffmpeg.Value;
+
+    /// <summary>vainfo: in the image next to ffmpeg (jellyfin-ffmpeg's .deb), else on PATH; null without it (VAAPI decodes nothing then).</summary>
+    public string? VainfoPath => _vainfo.Value;
 
     /// <summary>"8.1.3-Jellyfin", or null when ffprobe is missing.</summary>
     public string? Version => _version.Value;

@@ -71,7 +71,7 @@ public abstract class LiveConversion : IHlsStream
     private ConversionChoice? _choice;
     private IDisposable? _slot;
     private HlsFfmpeg? _ffmpeg;
-    private TranscodeEncoder _encoder;
+    private TranscodeCapability? _hardware;
     private bool _copy;
     private TranscodeOutput? _output;
     private Task? _stopping;
@@ -309,21 +309,21 @@ public abstract class LiveConversion : IHlsStream
         {
             var capability = await _host.Hardware.GetAsync(ct);
             _slot = await _host.Slots.TakeAsync(capability.MaxTranscodes, ct);
-            _encoder = capability.Encoder;
+            _hardware = capability;
         }
         Directory.CreateDirectory(Folder);
         try
         {
             await LaunchAsync(ffmpeg, sample, append: false, ct);
         }
-        catch (ChannelUnavailableException) when (!_copy && _encoder == TranscodeEncoder.Nvenc && !ct.IsCancellationRequested && !BusyGpu)
+        catch (ChannelUnavailableException) when (!_copy && _hardware is { Encoder: not TranscodeEncoder.Cpu } && !ct.IsCancellationRequested && !BusyGpu)
         {
             Logger.LogWarning("The GPU couldn't convert {Channel}; trying the CPU", Name);
-            _encoder = TranscodeEncoder.Cpu;
+            _hardware = _hardware.OnCpu();
             await LaunchAsync(ffmpeg, sample, append: false, ct);
         }
         Logger.LogInformation("Live TV: streaming {Channel} {Origin} ({Summary}, {Encoder}) in {Seconds:0.0} s",
-            Name, Origin, _output?.Summary, _copy ? "copied" : _encoder == TranscodeEncoder.Nvenc ? "NVENC" : "CPU", _clock.Elapsed.TotalSeconds);
+            Name, Origin, _output?.Summary, _copy ? "copied" : TranscodeCapability.LogName(_hardware?.Encoder ?? TranscodeEncoder.Cpu), _clock.Elapsed.TotalSeconds);
         _ = WatchAsync();
     }
 
@@ -394,7 +394,7 @@ public abstract class LiveConversion : IHlsStream
             _ => LiveTranscode.PipedInput,
         };
         var args = LiveTranscode.Arguments(new LiveTranscodeInput(input, _choice!.VideoMap, _choice.AudioMap, _copy), _choice.Video, _choice.Audio,
-            _encoder, _settings.MaxrateKbps, Folder, Prefix, window, append, out var output);
+            _hardware ?? new TranscodeCapability(TranscodeEncoder.Cpu, null, 1), _settings.MaxrateKbps, Folder, Prefix, window, append, out var output);
         _output = output;
         ChannelReader<byte[]>? reader = null;
         if (_input is ConversionInput.Piped)

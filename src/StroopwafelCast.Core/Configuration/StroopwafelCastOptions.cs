@@ -159,10 +159,16 @@ public sealed class ImageOptions
 
 public sealed class TranscodingOptions
 {
-    /// <summary>"Auto" (NVENC when a test encode works, else the CPU), "Nvenc" or "Cpu".</summary>
+    /// <summary>
+    /// "Auto" (NVENC when a test encode works, else Intel/AMD through VAAPI, else the CPU), "Nvenc", "Vaapi" or "Cpu".
+    /// The choice in Administration → System → Status overrides it once made.
+    /// </summary>
     public string Hardware { get; set; } = "Auto";
 
-    /// <summary>Video transcodes at once; null: 6 on NVENC (this driver allows 12 sessions), 2 on the CPU (each takes ~9 cores).</summary>
+    /// <summary>
+    /// Video transcodes at once; null: 6 on NVENC (this driver allows 12 sessions), 4 on VAAPI (a UHD 630 ran three 4K HDR
+    /// at 1.4× each, six 1080p at 3.5×), 2 on the CPU (each takes ~9 cores).
+    /// </summary>
     public int? MaxTranscodes { get; set; }
 
     /// <summary>Test the hardware in the background at startup (off in tests: a first transcode tests it anyway).</summary>

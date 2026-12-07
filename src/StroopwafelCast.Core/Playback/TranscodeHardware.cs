@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Probing;
 using Microsoft.Extensions.Logging;
@@ -16,23 +17,63 @@ public enum TranscodeEncoder
 
     /// <summary>libx264 and software filters: about 9 cores for one 1080p stream.</summary>
     Cpu,
+
+    /// <summary>Intel or AMD graphics through VAAPI (Linux): decode where the chip can, filters and encode on the GPU.</summary>
+    Vaapi,
 }
 
-/// <summary>What transcodes run on, found once: a one-frame NVENC encode through CUDA filters, else the CPU.</summary>
-public sealed record TranscodeCapability(TranscodeEncoder Encoder, string? Device, int MaxTranscodes);
+/// <summary>
+/// An Intel or AMD render node that encodes H.264: its path now (<c>/dev/dri/renderD129</c>; numbers change when another
+/// GPU's driver loads), its PCI address (stable, the id a choice is saved by), what its decoder takes (<see cref="VaapiDecodes"/>
+/// keys from vainfo) and how its encoder took the test: low-power entrypoint, QVBR or plain VBR.
+/// </summary>
+public sealed record VaapiDevice(string Path, string Pci, string Vendor, string Name, IReadOnlySet<string> Decodes, bool LowPower, bool Qvbr);
+
+/// <summary>What transcodes run on: the encoder, the GPU's name, how many at once, and for VAAPI the device.</summary>
+public sealed record TranscodeCapability(TranscodeEncoder Encoder, string? Device, int MaxTranscodes, VaapiDevice? Vaapi = null)
+{
+    /// <summary>The same transcode on the CPU, for a GPU that failed one stream (the slot count stays the GPU's).</summary>
+    public TranscodeCapability OnCpu() => this with { Encoder = TranscodeEncoder.Cpu, Device = null, Vaapi = null };
+
+    /// <summary>"NVENC", "VAAPI" or "CPU", for the log.</summary>
+    public static string LogName(TranscodeEncoder encoder) => encoder switch
+    {
+        TranscodeEncoder.Nvenc => "NVENC",
+        TranscodeEncoder.Vaapi => "VAAPI",
+        _ => "CPU",
+    };
+}
+
+/// <summary>One thing that can convert video, for the choice in Administration: <c>nvenc</c>, <c>vaapi:&lt;pci&gt;</c> or <c>cpu</c>.</summary>
+public sealed record TranscodeOption(string Id, TranscodeEncoder Encoder, string? Device);
 
 /// <summary>
-/// Decides whether video transcodes run on an NVIDIA GPU or the CPU. The test runs once (lazily, or in the background
-/// at startup) and is cached; <c>StroopwafelCast:Transcoding:Hardware</c> can force either.
+/// Finds what can convert video (an NVIDIA GPU by a one-frame NVENC encode; Intel and AMD render nodes by vainfo and a
+/// one-frame VAAPI encode; always the CPU) once, lazily or in the background at startup, and picks one: the admin's choice
+/// (<see cref="TranscodingSettingsStore"/>), else <c>StroopwafelCast:Transcoding:Hardware</c>; Auto is NVIDIA, else Intel,
+/// else AMD, else the CPU. A choice of the CPU needs no detection (tests force it). See docs/transcoding.md.
 /// </summary>
-public sealed class TranscodeHardware(FfmpegLocator locator, IOptions<StroopwafelCastOptions> options, ILogger<TranscodeHardware> logger)
+public sealed partial class TranscodeHardware(
+    FfmpegLocator locator, IOptions<StroopwafelCastOptions> options, TranscodingSettingsStore settings, ILogger<TranscodeHardware> logger)
 {
+    public const string Auto = "auto", Nvenc = "nvenc", Cpu = "cpu", VaapiPrefix = "vaapi:";
+
     private static readonly TimeSpan TestTimeout = TimeSpan.FromSeconds(20);
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private Detection? _detection;
     private TranscodeCapability? _capability;
+    private string? _logged;
 
-    /// <summary>The answer if the test has run, else null (the admin header shows "checking").</summary>
+    private sealed record Detection(TranscodeOption? Nvenc, string? NvencDevice, IReadOnlyList<VaapiDevice> Vaapi);
+
+    /// <summary>The answer if it's known, else null (the admin header shows "checking").</summary>
     public TranscodeCapability? Known => _capability;
+
+    /// <summary>What was found, for the choice in Administration (null until detection ran); the CPU is always last.</summary>
+    public IReadOnlyList<TranscodeOption>? KnownOptions => _detection is { } d ? OptionsOf(d) : null;
+
+    /// <summary>The saved choice (or null: the configuration's), as last read.</summary>
+    public string? KnownChoice { get; private set; }
 
     public async Task<TranscodeCapability> GetAsync(CancellationToken ct)
     {
@@ -40,7 +81,7 @@ public sealed class TranscodeHardware(FfmpegLocator locator, IOptions<Stroopwafe
         await _gate.WaitAsync(ct);
         try
         {
-            return _capability ??= await DetectAsync(ct);
+            return _capability ??= await ResolveAsync(ct);
         }
         finally
         {
@@ -48,29 +89,234 @@ public sealed class TranscodeHardware(FfmpegLocator locator, IOptions<Stroopwafe
         }
     }
 
-    private async Task<TranscodeCapability> DetectAsync(CancellationToken ct)
+    /// <summary>Starts detection in the background if it hasn't run (Status asks, so the choice has something to offer).</summary>
+    public void EnsureDetecting(CancellationToken ct)
     {
-        var settings = options.Value.Transcoding;
-        var wanted = settings.Hardware.Trim().ToLowerInvariant();
-        TranscodeCapability Cpu() => new(TranscodeEncoder.Cpu, null, Math.Max(1, settings.MaxTranscodes ?? 2));
-        if (wanted == "cpu" || locator.FfmpegPath is not { } ffmpeg) return Cpu();
+        if (_detection is not null) return;
+        _ = Task.Run(async () =>
+        {
+            await _gate.WaitAsync(ct);
+            try
+            {
+                _detection ??= await DetectAsync(ct);
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }, ct);
+    }
 
+    /// <summary>Saves the admin's choice (<c>auto</c>, <c>nvenc</c>, <c>vaapi:&lt;pci&gt;</c>, <c>cpu</c>); the next transcode uses it.</summary>
+    public async Task<TranscodeCapability> ChooseAsync(string choice, CancellationToken ct)
+    {
+        await settings.SaveAsync(new TranscodingSettings(choice), ct);
+        await _gate.WaitAsync(ct);
+        try
+        {
+            return _capability = await ResolveAsync(ct);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Whether a choice names something this server can have: the fixed ids or a VAAPI device's PCI address.</summary>
+    public static bool IsValidChoice(string choice) =>
+        choice is Auto or Nvenc or Cpu || (choice.StartsWith(VaapiPrefix, StringComparison.Ordinal) && choice.Length > VaapiPrefix.Length);
+
+    private async Task<TranscodeCapability> ResolveAsync(CancellationToken ct)
+    {
+        var transcoding = options.Value.Transcoding;
+        KnownChoice = (await settings.GetAsync(ct)).Hardware;
+        var wanted = (KnownChoice ?? transcoding.Hardware).Trim().ToLowerInvariant();
+        var capability = wanted == Cpu || locator.FfmpegPath is null
+            ? CpuCapability()
+            : Pick(wanted, _detection ??= await DetectAsync(ct));
+        var line = capability.Encoder switch
+        {
+            TranscodeEncoder.Nvenc => $"NVENC on {capability.Device ?? "the NVIDIA GPU"}",
+            TranscodeEncoder.Vaapi => $"VAAPI on {capability.Device} ({capability.Vaapi?.Path})",
+            _ => "the CPU",
+        };
+        if (line != _logged) logger.LogInformation("Transcodes use {Hardware}", line);
+        _logged = line;
+        return capability;
+    }
+
+    private TranscodeCapability Pick(string wanted, Detection found)
+    {
+        var max = options.Value.Transcoding.MaxTranscodes;
+        TranscodeCapability? NvencCapability() =>
+            found.Nvenc is null ? null : new(TranscodeEncoder.Nvenc, found.NvencDevice, Math.Max(1, max ?? 6));
+        TranscodeCapability? VaapiCapability(VaapiDevice? device) =>
+            device is null ? null : new(TranscodeEncoder.Vaapi, device.Name, Math.Max(1, max ?? 4), device);
+
+        TranscodeCapability? chosen = wanted switch
+        {
+            Nvenc => NvencCapability(),
+            "vaapi" => VaapiCapability(found.Vaapi.FirstOrDefault()),
+            _ when wanted.StartsWith(VaapiPrefix, StringComparison.Ordinal) =>
+                VaapiCapability(found.Vaapi.FirstOrDefault(d => d.Pci == wanted[VaapiPrefix.Length..])),
+            _ => null,
+        };
+        if (chosen is not null) return chosen;
+        if (wanted != Auto) logger.LogWarning("Transcoding on {Wanted} was asked for but isn't available here, so it's chosen automatically", wanted);
+        return NvencCapability() ?? VaapiCapability(found.Vaapi.FirstOrDefault()) ?? CpuCapability();
+    }
+
+    private TranscodeCapability CpuCapability() => new(TranscodeEncoder.Cpu, null, Math.Max(1, options.Value.Transcoding.MaxTranscodes ?? 2));
+
+    private static IReadOnlyList<TranscodeOption> OptionsOf(Detection d)
+    {
+        var list = new List<TranscodeOption>();
+        if (d.Nvenc is { } nvenc) list.Add(nvenc);
+        list.AddRange(d.Vaapi.Select(v => new TranscodeOption(VaapiPrefix + v.Pci, TranscodeEncoder.Vaapi, v.Name)));
+        list.Add(new TranscodeOption(Cpu, TranscodeEncoder.Cpu, null));
+        return list;
+    }
+
+    private async Task<Detection> DetectAsync(CancellationToken ct)
+    {
+        if (locator.FfmpegPath is not { } ffmpeg) return new Detection(null, null, []);
+        TranscodeOption? nvenc = null;
+        string? nvencDevice = null;
         var (ok, error) = await RunAsync(ffmpeg, [
             "-nostdin", "-hide_banner", "-v", "error",
             "-init_hw_device", "cuda=cu:0", "-filter_hw_device", "cu",
             "-f", "lavfi", "-i", "color=black:s=256x144:d=0.1",
             "-vf", "format=nv12,hwupload,scale_cuda=format=nv12", "-c:v", "h264_nvenc", "-frames:v", "1", "-f", "null", "-",
         ], ct);
-        if (!ok)
+        if (ok)
         {
-            if (wanted == "nvenc") logger.LogWarning("NVENC was asked for but doesn't work here, so transcodes use the CPU: {Error}", error);
-            else logger.LogInformation("No NVIDIA encoder ({Error}); transcodes use the CPU", error);
-            return Cpu();
+            nvencDevice = await GpuNameAsync(ct);
+            nvenc = new TranscodeOption(Nvenc, TranscodeEncoder.Nvenc, nvencDevice);
+            logger.LogInformation("Found NVENC on {Device}", nvencDevice ?? "the NVIDIA GPU");
         }
-        var device = await GpuNameAsync(ct);
-        logger.LogInformation("Transcodes use NVENC on {Device}", device ?? "the NVIDIA GPU");
-        return new TranscodeCapability(TranscodeEncoder.Nvenc, device, Math.Max(1, settings.MaxTranscodes ?? 6));
+        else logger.LogInformation("No NVIDIA encoder ({Error})", error);
+
+        var vaapi = new List<VaapiDevice>();
+        if (OperatingSystem.IsLinux())
+        {
+            foreach (var node in RenderNodes())
+            {
+                if (await TestVaapiAsync(ffmpeg, node, ct) is { } device)
+                {
+                    vaapi.Add(device);
+                    logger.LogInformation("Found VAAPI on {Device} ({Path}, {Pci}): decodes {Decodes}{LowPower}", device.Name, device.Path, device.Pci,
+                        device.Decodes.Count == 0 ? "nothing" : string.Join(' ', device.Decodes.Order()), device.LowPower ? ", low-power encoder" : "");
+                }
+            }
+        }
+        return new Detection(nvenc, nvencDevice, vaapi.OrderBy(d => d.Vendor == "Intel" ? 0 : 1).ToList());
     }
+
+    /// <summary>An Intel or AMD render node passed into this system (its <c>/dev/dri</c> file exists), from sysfs.</summary>
+    private sealed record RenderNode(string Path, string Pci, string Vendor);
+
+    private static IEnumerable<RenderNode> RenderNodes()
+    {
+        const string drm = "/sys/class/drm";
+        if (!Directory.Exists(drm)) yield break;
+        foreach (var entry in Directory.EnumerateFileSystemEntries(drm, "renderD*").Order(StringComparer.Ordinal))
+        {
+            var name = System.IO.Path.GetFileName(entry);
+            var path = "/dev/dri/" + name;
+            if (!File.Exists(path)) continue;
+            string vendorId;
+            string? pci;
+            try
+            {
+                vendorId = File.ReadAllText(System.IO.Path.Combine(entry, "device", "vendor")).Trim();
+                // "device" links to the PCI device ("../../../0000:00:02.0"): its last part is the address.
+                pci = new DirectoryInfo(System.IO.Path.Combine(entry, "device")).LinkTarget is { } target
+                    ? System.IO.Path.GetFileName(target.TrimEnd('/'))
+                    : null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+            var vendor = vendorId switch
+            {
+                "0x8086" => "Intel",
+                "0x1002" => "AMD",
+                _ => null, // NVIDIA (0x10de) goes through CUDA
+            };
+            if (vendor is not null) yield return new RenderNode(path, pci ?? name, vendor);
+        }
+    }
+
+    private async Task<VaapiDevice?> TestVaapiAsync(string ffmpeg, RenderNode node, CancellationToken ct)
+    {
+        var decodes = new HashSet<string>(StringComparer.Ordinal);
+        var name = node.Vendor == "Intel" ? "Intel graphics" : "AMD graphics";
+        if (locator.VainfoPath is { } vainfo)
+        {
+            var (ok, output) = await RunAsync(vainfo, ["--display", "drm", "--device", node.Path], ct, stdout: true);
+            if (ok)
+            {
+                decodes = VainfoDecodes(output);
+                if (node.Vendor == "AMD" && AmdName().Match(output) is { Success: true } m) name = m.Groups[1].Value.Trim();
+            }
+        }
+
+        string? lastError = null;
+        foreach (var (lowPower, qvbr) in new[] { (false, true), (true, true), (false, false), (true, false) })
+        {
+            List<string> args = [
+                "-nostdin", "-hide_banner", "-v", "error",
+                "-init_hw_device", $"vaapi=va:{node.Path}", "-filter_hw_device", "va",
+                "-f", "lavfi", "-i", "color=black:s=256x144:d=0.1",
+                "-vf", "format=nv12,hwupload,scale_vaapi=format=nv12", "-c:v", "h264_vaapi",
+            ];
+            if (lowPower) args.AddRange(["-low_power", "1"]);
+            args.AddRange(qvbr
+                ? ["-rc_mode", "QVBR", "-global_quality", "23", "-b:v", "1M", "-maxrate", "1M"]
+                : ["-rc_mode", "VBR", "-b:v", "1M", "-maxrate", "1M"]);
+            args.AddRange(["-frames:v", "1", "-f", "null", "-"]);
+            var (ok, error) = await RunAsync(ffmpeg, args, ct);
+            if (ok) return new VaapiDevice(node.Path, node.Pci, node.Vendor, name, decodes, lowPower, qvbr);
+            lastError = error;
+        }
+        logger.LogInformation("{Vendor} graphics at {Path} doesn't encode H.264 through VAAPI ({Error})", node.Vendor, node.Path, lastError);
+        return null;
+    }
+
+    /// <summary>
+    /// vainfo's decode entrypoints (<c>VAProfileHEVCMain10 : VAEntrypointVLD</c>) as <see cref="TranscodePlan.VaapiDecodes"/>
+    /// keys: <c>h264</c>, <c>hevc</c>, <c>hevc10</c>, <c>vp9</c>, <c>vp910</c>, <c>av1</c>, <c>mpeg2video</c>, <c>vc1</c>, <c>vp8</c>.
+    /// </summary>
+    public static HashSet<string> VainfoDecodes(string vainfo)
+    {
+        var set = new HashSet<string>(StringComparer.Ordinal);
+        foreach (Match m in VldProfile().Matches(vainfo))
+        {
+            var key = m.Groups[1].Value switch
+            {
+                "H264Main" or "H264High" => "h264",
+                "HEVCMain" => "hevc",
+                "HEVCMain10" => "hevc10",
+                "VP9Profile0" => "vp9",
+                "VP9Profile2" => "vp910",
+                "AV1Profile0" => "av1",
+                "MPEG2Simple" or "MPEG2Main" => "mpeg2video",
+                "VC1Simple" or "VC1Main" or "VC1Advanced" => "vc1",
+                "VP8Version0_3" => "vp8",
+                _ => null,
+            };
+            if (key is not null) set.Add(key);
+        }
+        return set;
+    }
+
+    [GeneratedRegex(@"VAProfile(\w+)\s*:\s*VAEntrypointVLD")]
+    private static partial Regex VldProfile();
+
+    /// <summary>Mesa's "Driver version: Mesa Gallium driver 25.0.7 for AMD Radeon RX 6600 (radeonsi, navi23, …)".</summary>
+    [GeneratedRegex(@"Driver version:.*? for (AMD [^(\r\n]+?)\s*\(")]
+    private static partial Regex AmdName();
 
     /// <summary>"NVIDIA GeForce RTX 2080 SUPER" → "RTX 2080 SUPER", or null without nvidia-smi.</summary>
     private static async Task<string?> GpuNameAsync(CancellationToken ct)

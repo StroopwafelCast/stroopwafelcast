@@ -6613,6 +6613,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/system/transcoding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TranscodingChoiceRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TranscodingChoice"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/system/platform": {
         parameters: {
             query?: never;
@@ -9358,6 +9406,7 @@ export interface components {
             dab: boolean;
             welleCliPath: null | string;
             welleCliProblem: null | string;
+            hardware: components["schemas"]["TranscodingChoice"];
         };
         TrackLookupRequest: {
             ids: string[];
@@ -9397,7 +9446,19 @@ export interface components {
             lastPlayedAt: null | string;
         };
         /** @enum {unknown} */
-        TranscodeEncoder: "Nvenc" | "Cpu" | null;
+        TranscodeEncoder: "Nvenc" | "Cpu" | "Vaapi" | null;
+        TranscodeOption: {
+            id: string;
+            encoder: components["schemas"]["TranscodeEncoder"];
+            device: null | string;
+        };
+        TranscodingChoice: {
+            choice: string;
+            options: null | components["schemas"]["TranscodeOption"][];
+        };
+        TranscodingChoiceRequest: {
+            hardware: string;
+        };
         TranscodingStatus: {
             available: boolean;
             encoder: null | components["schemas"]["TranscodeEncoder"];

@@ -8,7 +8,7 @@ service on Windows, and plays in the browser: on a computer, a phone or a TV.
 ## What it does
 
 - **Films and series** from your own folders, with posters, descriptions and cast from TMDB.
-- **Plays what a browser can't:** HEVC, DTS and MKV are converted while you watch, on an NVIDIA card or the processor.
+- **Plays what a browser can't:** HEVC, DTS and MKV are converted while you watch, on NVIDIA, Intel or AMD graphics or the processor.
   Auto quality follows the connection. Subtitles, chapters, skip intro and credits, and seek previews.
 - **DVD copies with their menus:** an unencrypted `.iso` or `VIDEO_TS` plays with the disc's own menu.
 - **Live TV:** bring your own channels if you want them: M3U playlists with XMLTV guides, Xtream Codes accounts, or a
@@ -37,6 +37,18 @@ version on Linux.
 The [guide](docs/guide/README.md) has the rest: [installing](docs/guide/install.md), [Windows](docs/guide/windows.md), updating, video conversion,
 TrueNAS, naming your files, TV and radio sticks, recording, music apps, the Xbox, and moving over from NetNietFlix
 (StroopwafelCast's old name). It's also on [stroopwafelcast.org](https://stroopwafelcast.org/docs/install/).
+
+## Hardware encoding
+
+A graphics card, or the graphics built into the processor, converts video many times faster than the processor alone.
+What it takes depends on the brand:
+
+- **[NVIDIA](https://stroopwafelcast.org/docs/video-conversion/#nvidia):** the NVIDIA driver and the NVIDIA Container
+  Toolkit on the computer, and the `deploy:` block in `compose.yaml`.
+- **[Intel](https://stroopwafelcast.org/docs/video-conversion/#intel):** `/dev/dri` in `compose.yaml`.
+- **[AMD](https://stroopwafelcast.org/docs/video-conversion/#amd):** `/dev/dri` in `compose.yaml` (untested so far).
+
+Without one, the processor does it.
 
 ## Building it yourself
 

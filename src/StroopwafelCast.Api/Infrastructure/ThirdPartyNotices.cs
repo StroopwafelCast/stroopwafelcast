@@ -64,6 +64,15 @@ public sealed class ThirdPartyNotices
         new("curl", "curl", null, null),
         new("tzdata", "tzdata", null, null),
         new("ca-certificates", "ca-certificates", null, null),
+        // What jellyfin-ffmpeg's .deb pulls in from Ubuntu (its own libraries and drivers are in jellyfin-ffmpeg's notices).
+        // The packages installing it added to the image (8.1.3-2 on resolute); check again when the version changes.
+        .. new[]
+        {
+            "fontconfig-config", "fonts-dejavu-core", "fonts-dejavu-mono", "libbluray3", "libelf1t64", "libexpat1", "libfontconfig1",
+            "libfreetype6", "libnuma1", "libogg0", "libopenmpt0t64", "libopus0", "libpciaccess0", "libpng16-16t64", "libsharpyuv0",
+            "libudfread3", "libvorbis0a", "libvorbisenc2", "libvorbisfile3", "libvpx12", "libwebp7", "libwebpmux3", "libx264-165",
+            "libx265-215", "libxml2-16", "libzvbi0t64", "libzvbi-common", "ocl-icd-libopencl1",
+        }.Select(p => new ProgramEntry(p, p, null, null)),
     ];
 
     sealed record ProgramEntry(string Doc, string Name, string? License, string? Url);
@@ -183,7 +192,7 @@ public sealed class ThirdPartyNotices
             var folder = Path.Combine(sources.DocRoot, program.Doc);
             if (!Directory.Exists(folder)) continue;
             var files = Directory.GetFiles(folder)
-                .Where(f => !f.EndsWith(".gz", StringComparison.Ordinal))
+                .Where(f => !f.EndsWith(".gz", StringComparison.Ordinal) && Resolves(f))
                 .OrderBy(f => Path.GetFileName(f) == "README" ? 0 : Path.GetFileName(f) == "copyright" ? 1 : 2)
                 .ThenBy(f => f, StringComparer.Ordinal)
                 .ToList();
@@ -207,6 +216,14 @@ public sealed class ThirdPartyNotices
             list.Packages.Add(new ThirdPartyPackage(program.Name, version, program.License, null, program.Url, texts.Distinct().ToList()));
         }
         return list.Build();
+    }
+
+    /// <summary>Not a link to nothing: links to what the base image leaves out of /usr/share/doc (fonts-dejavu-core's
+    /// README.md) dangle, and File.Exists is true for those.</summary>
+    static bool Resolves(string path)
+    {
+        var info = new FileInfo(path);
+        return info.LinkTarget is null || info.ResolveLinkTarget(returnFinalTarget: true) is { Exists: true };
     }
 
     /// <summary>The common licenses a Debian copyright file points to ("/usr/share/common-licenses/GPL-2").</summary>
