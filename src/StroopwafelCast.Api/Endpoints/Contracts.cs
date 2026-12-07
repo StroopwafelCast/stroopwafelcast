@@ -74,6 +74,14 @@ public sealed record UpdateLibraryRequest(string Name, IReadOnlyList<LibraryFold
 
 public sealed record ValidatePathRequest(string Path);
 
+/// <summary>Administration → Metadata fetching.</summary>
+/// <param name="DefaultLanguage">A new library's metadata language.</param>
+/// <param name="Tmdb">Ask TMDB at all.</param>
+/// <param name="TmdbApiKey">An own TMDB v3 key; null: the built-in one.</param>
+/// <param name="Lyrics">Ask LRCLIB at all.</param>
+/// <param name="LrclibUrl">A self-hosted LRCLIB; null: lrclib.net.</param>
+public sealed record MetadataSettingsDto(string DefaultLanguage, bool Tmdb, string? TmdbApiKey, bool Lyrics, string? LrclibUrl);
+
 public sealed record ValidatePathResponse(bool IsValid, string? Error, int? EntryCount);
 
 // ---- Scans and admin data ------------------------------------------------------------------------

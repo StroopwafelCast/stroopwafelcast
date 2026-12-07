@@ -38,7 +38,8 @@ follow the song; click or tap a line to play from there.
 
 - A `.lrc` file next to a song (`Song.mp3` and `Song.lrc`) is used first, then lyrics in the song's tags.
 - Without those, lyrics are looked up on [LRCLIB](https://lrclib.net) when a song is played, unless the library's
-  **Fetch lyrics** switch (on its Metadata tab) is off.
+  **Fetch lyrics** switch (on its Metadata tab) is off. Administration → **Metadata fetching** turns lookups off for
+  every library, or points them at an LRCLIB server of your own.
 - Wrong lyrics? An administrator can pick others with the search button in the lyrics view, or choose **No lyrics**.
   **Automatic** goes back to finding them by themselves.
 

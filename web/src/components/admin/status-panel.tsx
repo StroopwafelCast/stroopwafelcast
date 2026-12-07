@@ -166,10 +166,10 @@ export function StatusPanel() {
             </Fact>
             <Fact label="TMDB">
               {!s.tools.tmdb.configured ? (
-                <Problem>Not configured: no online metadata</Problem>
+                <Problem>Off: no online metadata for films and shows</Problem>
               ) : s.tools.tmdb.keyRejected ? (
                 <Problem>
-                  Rejected the API key: set StroopwafelCast__Tmdb__ApiKey
+                  Rejected the API key: set another in Metadata fetching
                 </Problem>
               ) : s.tools.tmdb.lastError ? (
                 <Problem>

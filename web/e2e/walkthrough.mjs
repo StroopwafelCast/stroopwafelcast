@@ -92,6 +92,18 @@ await page.fill("#confirm", "correct horse")
 await page.click("button[type=submit]")
 await page.getByText("Media libraries").first().waitFor()
 step("account created, library step")
+// A key of the test's own before any scan (never the built-in one), set as Administration → Metadata fetching does.
+const keySet = await page.request.put(`${BASE}/api/admin/metadata`, {
+  headers: { "X-StroopwafelCast-Request": "1" },
+  data: {
+    defaultLanguage: "en-US",
+    tmdb: true,
+    tmdbApiKey: "e2e",
+    lyrics: true,
+    lrclibUrl: null,
+  },
+})
+if (!keySet.ok()) throw new Error(`setting the TMDB key: ${keySet.status()}`)
 await shot("02-setup-libraries-empty")
 
 // Jellyfin-style: each library is added through its own dialog.

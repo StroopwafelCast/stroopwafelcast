@@ -171,7 +171,7 @@ public static class ItemEndpoints
     private static async Task<ProblemHttpResult?> RefusedAsync(MetadataService metadata, StroopwafelCastDbContext db, Guid id, CancellationToken ct)
     {
         if (!metadata.IsConfigured)
-            return TypedResults.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "TMDB isn't configured (StroopwafelCast:Tmdb:ApiKey).");
+            return TypedResults.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "TMDB is turned off (Administration → Metadata fetching).");
         var fetches = await db.Items.Where(i => i.Id == id).Join(db.Libraries, i => i.LibraryId, l => l.Id, (i, l) => (bool?)l.FetchFromInternet)
             .FirstOrDefaultAsync(ct);
         return fetches == false

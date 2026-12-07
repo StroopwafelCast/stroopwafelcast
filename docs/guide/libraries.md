@@ -103,4 +103,15 @@ Administration → Libraries → Edit opens a library's settings, on three tabs.
 - **Make seek bar thumbnails** (films and shows): the previews over the seek bar.
 - **Find intros and credits** (shows): for **Skip intro**, and **Up next** at the end credits.
 
+## Metadata fetching
+
+Administration → **Metadata fetching** holds what goes for every library:
+
+- **Default language for new libraries.**
+- **TMDB:** switch it off and nothing is asked of TMDB. StroopwafelCast has an API key built in; if Administration
+  ever says "TMDB rejected the API key", get your own free key at
+  [themoviedb.org](https://www.themoviedb.org/settings/api) and enter it here. A key is tried before it's saved.
+- **Lyrics:** switch lookups off, or enter the address of your own [LRCLIB](https://github.com/tranxuanthang/lrclib)
+  server instead of lrclib.net.
+
 Administration → System → **Tasks** shows the background work and lets you run it now.

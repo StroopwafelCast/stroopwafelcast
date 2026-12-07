@@ -10,6 +10,7 @@ import { RecorderPanel } from "@/components/admin/recorder-panel"
 import { SignInPanel } from "@/components/admin/sign-in-panel"
 import { LiveTvPanel } from "@/components/admin/live-tv-panel"
 import { LogsPanel } from "@/components/admin/logs-panel"
+import { MetadataPanel } from "@/components/admin/metadata-panel"
 import { MusicPanel } from "@/components/admin/music-panel"
 import { StatusPanel } from "@/components/admin/status-panel"
 import { TasksPanel } from "@/components/admin/tasks-panel"
@@ -27,6 +28,7 @@ import {
   ImportIcon,
   LibraryIcon,
   LiveTvIcon,
+  MetadataIcon,
   LogsIcon,
   MusicIcon,
   RadioIcon,
@@ -40,6 +42,7 @@ import {
 const TABS = [
   "libraries",
   "issues",
+  "metadata",
   "music",
   "livetv",
   "radio",
@@ -69,6 +72,7 @@ const SECTIONS: {
     tabs: [
       { value: "libraries", label: "Libraries", icon: LibraryIcon },
       { value: "issues", label: "Needs attention", icon: AlertIcon },
+      { value: "metadata", label: "Metadata fetching", icon: MetadataIcon },
       { value: "music", label: "Music", icon: MusicIcon },
     ],
   },
@@ -179,16 +183,16 @@ function AdminPage() {
                 {!tmdb.configured ? (
                   <span className="flex items-center gap-1 text-amber-600 dark:text-amber-400">
                     <Icon icon={AlertIcon} className="size-3" />
-                    TMDB not configured: no online metadata
+                    TMDB off: no online metadata for films and shows
                   </span>
                 ) : tmdb.keyRejected ? (
                   <span
                     className="flex items-center gap-1 text-destructive"
-                    title="TMDB no longer accepts the built-in key. Set your own (free at themoviedb.org) in the environment variable StroopwafelCast__Tmdb__ApiKey and restart."
+                    title="TMDB no longer accepts this key. Set your own (free at themoviedb.org) in Metadata fetching."
                     data-testid="tmdb-key-rejected"
                   >
                     <Icon icon={AlertIcon} className="size-3" />
-                    TMDB rejected the API key: set StroopwafelCast__Tmdb__ApiKey
+                    TMDB rejected the API key: set another in Metadata fetching
                   </span>
                 ) : tmdb.lastError ? (
                   <span
@@ -289,6 +293,9 @@ function AdminPage() {
           </TabsContent>
           <TabsContent value="issues">
             <IssuesPanel />
+          </TabsContent>
+          <TabsContent value="metadata">
+            <MetadataPanel />
           </TabsContent>
           <TabsContent value="music">
             <MusicPanel />

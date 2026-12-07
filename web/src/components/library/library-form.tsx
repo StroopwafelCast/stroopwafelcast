@@ -48,15 +48,8 @@ import {
   ShowsIcon,
 } from "@/lib/icons"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { METADATA_LANGUAGES } from "@/lib/metadata-languages"
 import { usePlatform } from "@/lib/use-platform"
-
-const LANGUAGES = [
-  { value: "en-US", label: "English" },
-  { value: "nl-NL", label: "Nederlands" },
-  { value: "de-DE", label: "Deutsch" },
-  { value: "fr-FR", label: "Français" },
-  { value: "es-ES", label: "Español" },
-]
 
 /** Where compose.yaml and the install guides mount each kind of media (Docker; offered when it's there). */
 const USUAL_FOLDER: Record<LibraryType, string> = {
@@ -102,7 +95,12 @@ export function LibraryForm({
   const editing = !!library
   const [name, setName] = useState(library?.name ?? "")
   const [type, setType] = useState<LibraryType>(library?.type ?? "Movies")
-  const [language, setLanguage] = useState(library?.metadataLanguage ?? "en-US")
+  // Adding: the server's default language (Administration → Metadata fetching) until one is picked.
+  const defaults = $api.useQuery("get", "/api/admin/metadata", undefined, {
+    enabled: !library,
+  })
+  const [pickedLanguage, setLanguage] = useState(library?.metadataLanguage)
+  const language = pickedLanguage ?? defaults.data?.defaultLanguage ?? "en-US"
   const [preferLocalArt, setPreferLocalArt] = useState(
     library?.preferLocalArt ?? true
   )
@@ -380,7 +378,7 @@ export function LibraryForm({
               <Field>
                 <FieldLabel>Metadata language</FieldLabel>
                 <Select
-                  items={LANGUAGES}
+                  items={METADATA_LANGUAGES}
                   value={language}
                   onValueChange={(v) => v && setLanguage(v as string)}
                 >
@@ -388,7 +386,7 @@ export function LibraryForm({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {LANGUAGES.map((l) => (
+                    {METADATA_LANGUAGES.map((l) => (
                       <SelectItem key={l.value} value={l.value}>
                         {l.label}
                       </SelectItem>
