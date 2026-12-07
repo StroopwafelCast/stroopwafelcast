@@ -38,6 +38,7 @@ public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbC
     public DbSet<Playlist> Playlists => Set<Playlist>();
     public DbSet<PlaylistEntry> PlaylistEntries => Set<PlaylistEntry>();
     public DbSet<PlayQueue> PlayQueues => Set<PlayQueue>();
+    public DbSet<TrackLyrics> Lyrics => Set<TrackLyrics>();
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
@@ -168,6 +169,13 @@ public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbC
         {
             e.HasOne<MediaFile>().WithMany().HasForeignKey(x => x.MediaFileId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => new { x.MediaFileId, x.Kind }).IsUnique();
+        });
+
+        b.Entity<TrackLyrics>(e =>
+        {
+            e.ToTable("Lyrics");
+            e.HasKey(x => x.ItemId);
+            e.HasOne<MediaItem>().WithMany().HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<PlayQueue>(e =>

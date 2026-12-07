@@ -2538,8 +2538,23 @@ await radioBar.waitFor({ state: "detached" })
   await phonePage.getByTestId("now-playing").waitFor()
   await phonePage.waitForTimeout(500)
   await phonePage.screenshot({ path: `${OUT}/74-music-phone-now-playing.png` })
+  // Lyrics: the .lrc next to each song, its lines following the song; a tap plays from that line.
+  await phonePage.getByTestId("now-playing-lyrics").tap()
+  const lyricLines = phonePage.getByTestId("lyrics-lines").getByRole("button")
+  await lyricLines.nth(2).waitFor()
+  if ((await lyricLines.count()) !== 3)
+    throw new Error(`lyrics: ${await lyricLines.allTextContents()}`)
+  await lyricLines.nth(2).tap()
+  await phonePage.waitForFunction(
+    () =>
+      document.querySelector("[aria-current=true]")?.textContent ===
+      "Third line",
+    null,
+    { timeout: 3000 }
+  )
+  await phonePage.screenshot({ path: `${OUT}/75-music-phone-lyrics.png` })
   await phone.close()
-  step("music: a phone's Now playing")
+  step("music: a phone's Now playing, and lyrics from a .lrc")
 
   await musicBar.getByTestId("music-bar-close").click()
   await musicBar.waitFor({ state: "detached" })

@@ -115,6 +115,7 @@ public sealed class MusicInfoOptions
     public string CommonsUrl { get; set; } = "https://commons.wikimedia.org/";
     public string DeezerUrl { get; set; } = "https://api.deezer.com/";
     public string CoverArtUrl { get; set; } = "https://coverartarchive.org/";
+    public string LrclibUrl { get; set; } = "https://lrclib.net/";
 
     /// <summary>MusicBrainz asks for at most one request a second.</summary>
     public double MusicBrainzPerSecond { get; set; } = 1;
@@ -124,6 +125,9 @@ public sealed class MusicInfoOptions
 
     /// <summary>A first visit to an artist page waits this long for their info (then shows the page; the lookup carries on).</summary>
     public double ArtistTimeoutSeconds { get; set; } = 6;
+
+    /// <summary>Asking for a song's lyrics waits this long for LRCLIB (then answers "pending"; the lookup carries on).</summary>
+    public double LyricsTimeoutSeconds { get; set; } = 6;
 }
 
 public sealed class DiscOptions

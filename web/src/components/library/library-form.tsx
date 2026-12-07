@@ -312,7 +312,7 @@ export function LibraryForm({
           />
           <FieldLabel htmlFor={`${formId}-fetch`} className="font-normal">
             {type === "Music"
-              ? "Fetch artist pictures and info (MusicBrainz, Wikipedia, Deezer)"
+              ? "Fetch artist pictures, info and lyrics (MusicBrainz, Wikipedia, Deezer, LRCLIB)"
               : "Fetch posters, descriptions and cast from TMDB"}
           </FieldLabel>
         </Field>

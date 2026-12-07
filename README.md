@@ -14,7 +14,7 @@ service on Windows, and plays in the browser: on a computer, a phone or a TV.
 - **Live TV:** bring your own channels if you want them: M3U playlists with XMLTV guides, Xtream Codes accounts, or a
   DVB-T/T2/C tuner stick. Record a programme or a whole series from the guide.
 - **Radio:** internet stations, and FM and DAB+ with an RTL-SDR stick.
-- **Music:** artists, albums and songs from your files' tags, artist pictures and bios, playlists, and the
+- **Music:** artists, albums and songs from your files' tags, artist pictures and bios, synced lyrics, playlists, and the
   OpenSubsonic API for phone music apps (Amperfy, Symfonium, …).
 - **On the TV:** an [Xbox app](https://apps.microsoft.com/detail/9PP75K0WPTL7) in the Microsoft Store, and a TV layout for a controller or remote on any TV's browser.
 - **Several people,** each with their own watch history, favourites and playlists.

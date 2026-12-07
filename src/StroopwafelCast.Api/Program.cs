@@ -187,7 +187,8 @@ builder.Services.AddSingleton<ServerTimeZone>();
 builder.Services.AddSingleton<ThirdPartyNotices>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Music.Online.MusicInfoClients>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Music.Online.MusicInfoService>();
-// MusicBrainz, Wikidata, Wikipedia, Deezer: no keys, and no loggers (nothing logs a URL); redirects followed (Commons).
+builder.Services.AddSingleton<StroopwafelCast.Core.Music.Online.LyricsService>();
+// MusicBrainz, Wikidata, Wikipedia, Deezer, LRCLIB: no keys, and no loggers (nothing logs a URL); redirects followed (Commons).
 builder.Services.AddHttpClient(StroopwafelCast.Core.Music.Online.MusicInfoClients.HttpClientName, c => c.Timeout = Timeout.InfiniteTimeSpan)
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(15) })
     .RemoveAllLoggers();
