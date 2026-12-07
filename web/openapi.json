@@ -2316,6 +2316,112 @@
         }
       }
     },
+    "/api/music/tracks/{id}/lyrics": {
+      "get": {
+        "tags": [
+          "Music"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongLyrics"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Music"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChooseLyricsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongLyrics"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/music/lyrics/search": {
+      "get": {
+        "tags": [
+          "Music"
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LyricsSearchResult"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/music/plays": {
       "post": {
         "tags": [
@@ -6661,6 +6767,25 @@
           }
         }
       },
+      "ChooseLyricsRequest": {
+        "required": [
+          "lrclibId",
+          "none"
+        ],
+        "type": "object",
+        "properties": {
+          "lrclibId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "none": {
+            "type": "boolean"
+          }
+        }
+      },
       "ClearCacheResponse": {
         "required": [
           "freedBytes"
@@ -10596,6 +10721,77 @@
           }
         }
       },
+      "LyricLine": {
+        "required": [
+          "startMs",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "startMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "LyricsSearchResult": {
+        "required": [
+          "lrclibId",
+          "title",
+          "artist",
+          "album",
+          "durationSeconds",
+          "synced",
+          "instrumental",
+          "preview"
+        ],
+        "type": "object",
+        "properties": {
+          "lrclibId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "artist": {
+            "type": "string"
+          },
+          "album": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "durationSeconds": {
+            "type": "number",
+            "format": "double"
+          },
+          "synced": {
+            "type": "boolean"
+          },
+          "instrumental": {
+            "type": "boolean"
+          },
+          "preview": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "LyricsSource": {
+        "enum": [
+          "None",
+          "LrcFile",
+          "Tags",
+          "Lrclib"
+        ]
+      },
       "MatchState": {
         "enum": [
           "Unmatched",
@@ -14072,6 +14268,46 @@
           "Password",
           "MusicApp"
         ]
+      },
+      "SongLyrics": {
+        "required": [
+          "source",
+          "lines",
+          "text",
+          "instrumental",
+          "pending",
+          "chosen"
+        ],
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/LyricsSource"
+          },
+          "lines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/LyricLine"
+            }
+          },
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instrumental": {
+            "type": "boolean"
+          },
+          "pending": {
+            "type": "boolean"
+          },
+          "chosen": {
+            "type": "boolean"
+          }
+        }
       },
       "SourcePurpose": {
         "enum": [

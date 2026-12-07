@@ -57,6 +57,7 @@ export {
   Loading03Icon as LoadingIcon,
   Logout01Icon as LogoutIcon,
   Mic01Icon as ArtistIcon,
+  MicVocalIcon as LyricsIcon,
   Moon02Icon as MoonIcon,
   MoreHorizontalIcon as MoreIcon,
   MusicNote01Icon as MusicIcon,

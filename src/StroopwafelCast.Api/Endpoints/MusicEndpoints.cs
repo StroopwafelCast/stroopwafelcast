@@ -4,6 +4,7 @@ using StroopwafelCast.Api.Subsonic;
 using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.Music;
+using StroopwafelCast.Core.Music.Online;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Net.Http.Headers;
@@ -28,6 +29,9 @@ public static class MusicEndpoints
         music.MapGet("/albums/{id:guid}", AlbumAsync);
         music.MapGet("/artists/{id:guid}", ArtistAsync);
         music.MapPost("/tracks/lookup", LookupAsync);
+        music.MapGet("/tracks/{id:guid}/lyrics", LyricsAsync);
+        music.MapPut("/tracks/{id:guid}/lyrics", ChooseLyricsAsync).RequireAuthorization(Policies.Admin);
+        music.MapGet("/lyrics/search", SearchLyricsAsync).RequireAuthorization(Policies.Admin);
         music.MapPost("/plays", PlayedAsync);
         // An <audio> element fetches it (with range requests): not part of the typed client.
         music.MapGet("/tracks/{id:guid}/stream", StreamAsync).ExcludeFromDescription();
@@ -158,6 +162,48 @@ public static class MusicEndpoints
 
         var (stream, problem) = await OpenAsync(path, ct);
         return stream is null ? TypedResults.Problem(statusCode: problem!.Value.Status, title: problem.Value.Title) : FileResult(stream, file);
+    }
+
+    /// <summary>A song's lyrics: waits a few seconds when LRCLIB is asked (then <c>pending</c>: ask again).</summary>
+    private static async Task<Results<Ok<SongLyrics>, NotFound>> LyricsAsync(Guid id, LyricsService lyrics, CancellationToken ct) =>
+        await lyrics.GetAsync(id, ct) is { } found ? TypedResults.Ok(found) : TypedResults.NotFound();
+
+    /// <summary>An admin's choice of a song's lyrics (kept, and never looked up again), or back to finding them.</summary>
+    private static async Task<Results<Ok<SongLyrics>, NotFound, ProblemHttpResult>> ChooseLyricsAsync(
+        Guid id, ChooseLyricsRequest request, LyricsService lyrics, StroopwafelCastDbContext db, CancellationToken ct)
+    {
+        if (!await db.Items.AnyAsync(i => i.Id == id && i.Kind == ItemKind.Track, ct)) return TypedResults.NotFound();
+        try
+        {
+            if (!await lyrics.ChooseAsync(id, request.None ? null : request.LrclibId, request.None, ct)) return TypedResults.NotFound();
+        }
+        catch (MusicInfoUnavailableException)
+        {
+            return TypedResults.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "LRCLIB isn't answering.");
+        }
+        return await lyrics.GetAsync(id, ct) is { } found ? TypedResults.Ok(found) : TypedResults.NotFound();
+    }
+
+    /// <summary>LRCLIB's search (at most 20), for an admin picking a song's lyrics.</summary>
+    private static async Task<Results<Ok<List<LyricsSearchResult>>, ProblemHttpResult>> SearchLyricsAsync(string q, LyricsService lyrics, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(q)) return TypedResults.Ok(new List<LyricsSearchResult>());
+        try
+        {
+            var found = await lyrics.SearchAsync(q.Trim(), ct);
+            return TypedResults.Ok(found.Select(r => new LyricsSearchResult(r.Id, r.Title, r.Artist, r.Album, r.DurationSeconds, r.Synced is not null,
+                r.Instrumental, Preview(r))).ToList());
+        }
+        catch (MusicInfoUnavailableException)
+        {
+            return TypedResults.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "LRCLIB isn't answering.");
+        }
+    }
+
+    private static string? Preview(LrclibRecord r)
+    {
+        var plain = r.Plain ?? (r.Synced is { } synced ? LrcParser.ToPlain(LrcParser.Parse(synced)) : null);
+        return plain is null ? null : string.Join('\n', plain.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(3));
     }
 
     /// <summary>A song's file: where it is, and what it is.</summary>

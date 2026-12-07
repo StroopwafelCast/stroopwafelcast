@@ -16,6 +16,8 @@ Each person makes their own.
 - An app's streaming quality setting (for 4G) gets songs converted to that bitrate. Formats phones don't play (WMA,
   APE, WavPack) are converted too.
 - **Radio:** the app lists your radio stations under Internet radio, favourites first.
+- **Lyrics:** apps that show lyrics (Symfonium, Amperfy, …) get the same [lyrics](music.md#lyrics) as the player, synced
+  where known.
 
 ## Away from home
 

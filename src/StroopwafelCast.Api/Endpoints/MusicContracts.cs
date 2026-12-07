@@ -116,3 +116,10 @@ public sealed record PlaylistAddResponse(int Added, int Already);
 
 /// <summary>The playlist's songs in their new order: entries left out are removed.</summary>
 public sealed record PlaylistOrderRequest(IReadOnlyList<Guid> EntryIds);
+
+/// <summary>Lyrics on LRCLIB, for an admin picking other ones.</summary>
+/// <param name="Preview">The first lines of the words.</param>
+public sealed record LyricsSearchResult(long LrclibId, string Title, string Artist, string? Album, double DurationSeconds, bool Synced, bool Instrumental, string? Preview);
+
+/// <summary>An admin's choice of lyrics for a song: an LRCLIB record, no lyrics, or neither to find them by themselves again.</summary>
+public sealed record ChooseLyricsRequest(long? LrclibId, bool None);

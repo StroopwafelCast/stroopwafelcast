@@ -427,7 +427,7 @@ The user asked for a System section in Administration, starting with logs, and p
 - 5.1 AAC output; HLS if progressive fMP4 falls short; VAAPI/QSV (Intel/AMD) transcoding.
 - Live TV extras: catch-up for M3U playlists (Kodi's `catchup=` attributes, on M12's catch-up playback), reminders.
 - TV tuners: teletext 888 and DVB subtitles, cable (DVB-C) and satellite scans, radio, more audio tracks, a signal meter for aiming the antenna.
-- Music extras: lyrics (embedded, .lrc, LRCLIB). (Offline downloads in the web app are dropped, the user's call 2026-11-24: Amperfy keeps music offline through the Subsonic API, M19.)
+- Music extras: (lyrics are M23. Offline downloads in the web app are dropped, the user's call 2026-11-24: Amperfy keeps music offline through the Subsonic API, M19.)
 - Radio extras: logos for FM-only stations (RadioDNS: the Dutch broadcasters publish 600×600 logos and official names there; DAB SPI over the air), favourites and presets, recording, several FM windows on one stick, switching DAB↔FM while playing, network SDRs (rtl_tcp from elsewhere), `radio="true"` entries in TV playlists.
 - A "Home videos" library type.
 - Parental controls, guest stars, phone layout tuning.
@@ -477,6 +477,11 @@ The user's ask: a proper Xbox app instead of Edge. The choices: a UWP shell arou
 The user's ask: a Windows build like Jellyfin's, so people can run StroopwafelCast as a service on their Windows computers, dropping Linux-only features where needed. The user's choices: RTL-SDR (and DVB) sticks off on Windows for now, the service as LocalSystem, the installer unsigned. Defaults: Inno Setup, x64, self-contained .NET, data in `%ProgramData%\StroopwafelCast`, port 8097 with a firewall rule for private and domain networks, no zip or tray app. Details in [windows.md](windows.md).
 - **Built:** service hosting, the data folder, `settings.json` and the port; `ffmpeg.exe`; paths through `LibraryPaths` and the folder picker's drives; `SharedFile` for files replaced while open; UTF-8 tool output; `/api/system/platform` hiding the sticks; the licenses' Windows sources; the icon; the installer, `windows.yml` and its smoke test.
 - **Not yet:** a run on a real Windows PC (the list in windows.md); FM radio through `rtlsdr.dll`; QSV/AMF; signing; ARM64.
+
+### M23 Lyrics (planned and done 2026-12-07)
+The user asked about lyrics from Later and had it planned. Their choices: LRCLIB is asked **when a song is played** (and the next one in the queue), never in a pass over the library; on desktop and TV a **panel on the right** like Spotify's, the song's cover and title above the lyrics (first built full screen; the user preferred the panel); admins can **search LRCLIB and pick** other lyrics, or No lyrics. Before that, a `.lrc` next to the song and lyrics in its tags (both read when asked, never stored). Synced lines follow the song and a click plays from there; music apps get them through OpenSubsonic's `songLyrics`. Details in [music.md](music.md) and [music-online-info.md](music-online-info.md).
+- **Found first, on the dev share:** 32 of 885 MP3s have plain lyrics in their tags (two empty, one only the title), none synced, no `.lrc` files: LRCLIB is the main source. It had synced lyrics for 8 of 9 songs sampled, each found in under a second.
+- **Also brainstormed that day and skipped** (the user's call: "a big mess"): an Images library with albums and phone backup, and the Home videos library type.
 
 ## Verification
 

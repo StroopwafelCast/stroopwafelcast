@@ -2980,6 +2980,119 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/music/tracks/{id}/lyrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SongLyrics"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ChooseLyricsRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SongLyrics"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/music/lyrics/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query: {
+                    q: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LyricsSearchResult"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/music/plays": {
         parameters: {
             query?: never;
@@ -7209,6 +7322,11 @@ export interface components {
             groups: components["schemas"]["GroupCount"][];
             account: null | components["schemas"]["XtreamAccountResponse"];
         };
+        ChooseLyricsRequest: {
+            /** Format: int64 */
+            lrclibId: null | number;
+            none: boolean;
+        };
         ClearCacheResponse: {
             /** Format: int64 */
             freedBytes: number;
@@ -8184,6 +8302,25 @@ export interface components {
             size: number;
             entries: components["schemas"]["LogEntry"][];
         };
+        LyricLine: {
+            /** Format: int64 */
+            startMs: number;
+            text: string;
+        };
+        LyricsSearchResult: {
+            /** Format: int64 */
+            lrclibId: number;
+            title: string;
+            artist: string;
+            album: null | string;
+            /** Format: double */
+            durationSeconds: number;
+            synced: boolean;
+            instrumental: boolean;
+            preview: null | string;
+        };
+        /** @enum {unknown} */
+        LyricsSource: "None" | "LrcFile" | "Tags" | "Lrclib";
         /** @enum {unknown} */
         MatchState: "Unmatched" | "Matched" | "Manual";
         MediaSegmentsInfo: {
@@ -9056,6 +9193,14 @@ export interface components {
         };
         /** @enum {unknown} */
         SignInVia: "Password" | "MusicApp";
+        SongLyrics: {
+            source: components["schemas"]["LyricsSource"];
+            lines: null | components["schemas"]["LyricLine"][];
+            text: null | string;
+            instrumental: boolean;
+            pending: boolean;
+            chosen: boolean;
+        };
         /** @enum {unknown} */
         SourcePurpose: "Tv" | "Radio";
         /** @enum {unknown} */
