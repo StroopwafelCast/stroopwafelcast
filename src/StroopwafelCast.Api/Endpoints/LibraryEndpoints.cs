@@ -97,7 +97,7 @@ public static class LibraryEndpoints
 
     private static async Task<Results<Created<LibraryResponse>, ValidationProblem>> Create(
         CreateLibraryRequest request, StroopwafelCastDbContext db, ScanQueue queue, LibraryWatcher watcher, RecorderSettingsStore recorder, IOptions<StroopwafelCastOptions> options,
-        CancellationToken ct)
+        MetadataSettingsStore metadataSettings, CancellationToken ct)
     {
         var errors = new Dictionary<string, string[]>();
         var name = ValidateName(request.Name, errors);
@@ -114,10 +114,11 @@ public static class LibraryEndpoints
         {
             Name = name,
             Type = request.Type,
-            MetadataLanguage = Language(request.MetadataLanguage),
+            MetadataLanguage = Language(request.MetadataLanguage, metadataSettings.Current.DefaultLanguage),
             WatchFolders = request.WatchFolders,
             AutoCollections = request.AutoCollections,
             FetchFromInternet = request.FetchFromInternet,
+            FetchLyrics = request.FetchLyrics,
             SeekPreviews = request.SeekPreviews,
             FindIntros = request.FindIntros,
             SortOrder = (await db.Libraries.MaxAsync(l => (int?)l.SortOrder, ct) ?? -1) + 1,
@@ -163,7 +164,7 @@ public static class LibraryEndpoints
                                 || folders.Any(f => f.Id is null || library.Folders.First(x => x.Id == f.Id).Path != f.Path);
         if (foldersWillChange) await queue.CancelAsync(id);
 
-        var language = Language(request.MetadataLanguage);
+        var language = Language(request.MetadataLanguage, library.MetadataLanguage);
         var languageChanged = library.MetadataLanguage != language;
         var artChanged = library.PreferLocalArt != request.PreferLocalArt;
         library.Name = name;
@@ -177,6 +178,7 @@ public static class LibraryEndpoints
         // Off: nothing new is fetched, what was stays. On again: the next scan fetches what's missing.
         var fetchOn = !library.FetchFromInternet && request.FetchFromInternet;
         library.FetchFromInternet = request.FetchFromInternet;
+        library.FetchLyrics = request.FetchLyrics; // looked up when a song plays: nothing to queue
         // Off: none are made any more, what's there stays. On again: a pass makes the rest.
         var previewsOn = !library.SeekPreviews && request.SeekPreviews;
         library.SeekPreviews = request.SeekPreviews;
@@ -238,8 +240,9 @@ public static class LibraryEndpoints
         return name;
     }
 
-    private static string Language(string? requested) =>
-        string.IsNullOrWhiteSpace(requested) ? "en-US" : requested.Trim()[..Math.Min(16, requested.Trim().Length)];
+    /// <summary>A metadata language as asked (at most 16 characters), or <paramref name="fallback"/> when none is.</summary>
+    internal static string Language(string? requested, string fallback) =>
+        string.IsNullOrWhiteSpace(requested) ? fallback : requested.Trim()[..Math.Min(16, requested.Trim().Length)];
 
     /// <summary>Each folder must be readable, and may not overlap a folder of another library or another folder in the list.</summary>
     private static async Task ValidateFoldersAsync(StroopwafelCastDbContext db, RecorderSettingsStore recorder, List<string> paths, Guid? libraryId, string key,
@@ -297,7 +300,7 @@ public static class LibraryEndpoints
             catch (JsonException) { summary = null; }
         }
         return new LibraryResponse(
-            l.Id, l.Name, l.Type, l.MetadataLanguage, l.PreferLocalArt, l.WatchFolders, l.AutoCollections, l.FetchFromInternet, l.SeekPreviews, l.FindIntros,
+            l.Id, l.Name, l.Type, l.MetadataLanguage, l.PreferLocalArt, l.WatchFolders, l.AutoCollections, l.FetchFromInternet, l.FetchLyrics, l.SeekPreviews, l.FindIntros,
             l.Folders.Select(f => f.Path).ToList(),
             l.Folders.Select(f => new LibraryFolderResponse(f.Id, f.Path, f.IsOffline, watcher.Status(f.Id))).ToList(),
             new LibraryCounts(Count(ItemKind.Movie), Count(ItemKind.Series), Count(ItemKind.Episode),

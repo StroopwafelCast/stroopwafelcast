@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using System.Threading.RateLimiting;
 using StroopwafelCast.Core.Configuration;
+using StroopwafelCast.Core.Metadata;
 using StroopwafelCast.Core.Import;
 using Microsoft.Extensions.Options;
 
@@ -33,9 +34,10 @@ public sealed record LrclibRecord(long Id, string Title, string Artist, string? 
 
 /// <summary>
 /// The HTTP side of music lookups: one named client without loggers (nothing logs a URL), the app as User-Agent, no
-/// keys. MusicBrainz is held to its one request a second for the whole app.
+/// keys. MusicBrainz is held to its one request a second for the whole app. LRCLIB's address is
+/// <see cref="MetadataSettings.Lrclib"/> (lrclib.net without <paramref name="settings"/>).
 /// </summary>
-public sealed class MusicInfoClients(IHttpClientFactory http, IOptions<StroopwafelCastOptions> options)
+public sealed class MusicInfoClients(IHttpClientFactory http, IOptions<StroopwafelCastOptions> options, MetadataSettingsStore? settings = null)
 {
     public const string HttpClientName = "music-info";
 
@@ -303,12 +305,32 @@ public sealed class MusicInfoClients(IHttpClientFactory http, IOptions<Stroopwaf
         await _lrclibGate.WaitAsync(ct);
         try
         {
-            var (status, doc) = await GetJsonAsync(new Uri(new Uri(Options.LrclibUrl), pathAndQuery), ct);
+            var (status, doc) = await GetJsonAsync(new Uri(new Uri(settings?.Current.Lrclib ?? MetadataSettings.DefaultLrclibUrl), pathAndQuery), ct);
             return Checked(status, doc, "LRCLIB");
         }
         finally
         {
             _ = Task.Delay(LrclibPause, CancellationToken.None).ContinueWith(_ => _lrclibGate.Release(), TaskScheduler.Default);
+        }
+    }
+
+    /// <summary>
+    /// Whether an LRCLIB answers at <paramref name="baseUrl"/> (a search, as the lyrics view's): null when it does, else
+    /// what went wrong. For Administration → Metadata fetching, before the address is saved.
+    /// </summary>
+    public async Task<string?> CheckLrclibAsync(string baseUrl, CancellationToken ct)
+    {
+        try
+        {
+            var (status, doc) = await GetJsonAsync(new Uri(new Uri(baseUrl), "api/search?q=hello"), ct);
+            using (doc)
+                return doc?.RootElement.ValueKind == JsonValueKind.Array ? null
+                    : doc is null ? $"It answered HTTP {(int)status}: is this an LRCLIB server?"
+                    : "It didn't answer like LRCLIB.";
+        }
+        catch (MusicInfoUnavailableException ex)
+        {
+            return $"It couldn't be reached ({ex.Message}).";
         }
     }
 

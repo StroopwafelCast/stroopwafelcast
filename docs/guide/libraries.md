@@ -81,17 +81,38 @@ for the right one, done. **Refresh metadata** in the same menu fetches its detai
 
 ## A library's settings
 
-Each library has these switches, in Administration → Libraries → Edit:
+Administration → Libraries → Edit opens a library's settings, on three tabs.
 
-- **Fetch posters, descriptions and cast from TMDB** (music: artist pictures and info). Off, nothing is fetched from
-  the internet for that library; what's there stays.
+**General:** the kind of content (it can't change once the library is added), the name and the folders.
+
+**Metadata:**
+
 - **Metadata language:** the language of titles and descriptions.
-- **Watch for library changes on supported filesystems:** the copy-in detection above.
-- **Automatically add to collection:** puts each film in the collection TMDB says it belongs to (a film and its
+- **Fetch posters, descriptions and cast from TMDB** (films and shows). Off, nothing is fetched from the internet for
+  that library; what's there stays.
+- **Fetch artist pictures and info** and **Fetch lyrics** (music): the same, for artists' pictures, bios and album
+  covers, and for [lyrics](music.md#lyrics).
+- **Automatically add to collection** (films): puts each film in the collection TMDB says it belongs to (a film and its
   sequels). A collection shows once two of its films are here. Admins also make their own on a library's Collections
   page and add films by hand.
-- **Make seek bar thumbnails:** the previews over the seek bar.
-- **Find intros and credits:** for **Skip intro**, and **Up next** at the end credits.
 - **Prefer artwork stored with the media** (`folder.jpg`, `fanart.jpg`) over TMDB's.
+
+**Advanced:**
+
+- **Watch for library changes on supported filesystems:** the copy-in detection above.
+- **Make seek bar thumbnails** (films and shows): the previews over the seek bar.
+- **Find intros and credits** (shows): for **Skip intro**, and **Up next** at the end credits.
+
+## Metadata fetching
+
+Administration → **Metadata fetching** holds what goes for every library:
+
+- **Default language for new libraries.**
+- **TMDB:** switch it off and nothing is asked of TMDB. StroopwafelCast has an API key built in; if Administration
+  ever says "TMDB rejected the API key", get your own free key at
+  [themoviedb.org](https://www.themoviedb.org/settings/api), switch on **Use my own API key** and enter it. A key is
+  tried before it's saved.
+- **Lyrics:** switch lookups off, or switch on **Use my own LRCLIB server** and enter the address of your own
+  [LRCLIB](https://github.com/tranxuanthang/lrclib) instead of lrclib.net.
 
 Administration → System → **Tasks** shows the background work and lets you run it now.

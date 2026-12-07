@@ -62,8 +62,6 @@ services:
   you set them. `./config` belongs to that user, and your media must be readable by it. `id` shows your numbers.
 - `TZ`: the time zone, such as `Europe/Amsterdam`, for recordings' file names and the logs. Without it,
   StroopwafelCast uses the time zone of the browser you created your account in.
-- `StroopwafelCast__Tmdb__ApiKey`: your own TMDB key. StroopwafelCast has one built in; if Administration ever says
-  "TMDB rejected the API key", get your own free key at [themoviedb.org](https://www.themoviedb.org/settings/api).
 - `StroopwafelCast__KnownProxies`: see [Away from home](away-from-home.md#a-reverse-proxy-with-https).
 - `StroopwafelCast__HomeNetworks`: what counts as your network; see [What works only at home](away-from-home.md#what-works-only-at-home).
 

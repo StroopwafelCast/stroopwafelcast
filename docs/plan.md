@@ -187,7 +187,7 @@ Built to the detailed M1 plan; the summary:
 
 ### M2 Metadata (TMDB) (done 2026-11-07)
 Built to the detailed M2 plan; the summary:
-- **Key:** StroopwafelCast's own TMDB key, built in (the user's call, so the Docker image works out of the box; [metadata.md](metadata.md)); `StroopwafelCast__Tmdb__ApiKey` overrides it. Never logged.
+- **Key:** StroopwafelCast's own TMDB key, built in (the user's call, so the Docker image works out of the box; [metadata.md](metadata.md)); an own key replaces it in Administration → Metadata fetching (once `StroopwafelCast__Tmdb__ApiKey`). Never logged.
 - **Client:** own thin client, global 20 req/s limiter, Retry-After, per-attempt timeouts; image downloads separate (the CDN isn't limited).
 - **Artwork in the background** (0.1.6, 2026-11-13): after a scan (never part of it), everything pages show is downloaded, posters first, 2 at a time; until then an image downloads on first view. On the dev libraries: 1,843 images in 44 s (+169 MB).
 - **Matching** (scan phase "Metadata", after saving, before probing): TMDB id → IMDb id (`find`) → search with fallbacks (see [metadata.md](metadata.md)). Tested against recorded searches for every NAS title (`tests/StroopwafelCast.Tests/Metadata/Corpus`).

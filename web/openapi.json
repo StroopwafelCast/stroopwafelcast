@@ -1653,6 +1653,62 @@
         }
       }
     },
+    "/api/admin/metadata": {
+      "get": {
+        "tags": [
+          "Metadata"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetadataSettingsDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Metadata"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetadataSettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetadataSettingsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/scans": {
       "get": {
         "tags": [
@@ -7101,6 +7157,10 @@
           "findIntros": {
             "type": "boolean",
             "default": true
+          },
+          "fetchLyrics": {
+            "type": "boolean",
+            "default": true
           }
         }
       },
@@ -10317,6 +10377,7 @@
           "watchFolders",
           "autoCollections",
           "fetchFromInternet",
+          "fetchLyrics",
           "seekPreviews",
           "findIntros",
           "paths",
@@ -10351,6 +10412,9 @@
             "type": "boolean"
           },
           "fetchFromInternet": {
+            "type": "boolean"
+          },
+          "fetchLyrics": {
             "type": "boolean"
           },
           "seekPreviews": {
@@ -10856,6 +10920,39 @@
             "type": "boolean"
           },
           "imageHash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "MetadataSettingsDto": {
+        "required": [
+          "defaultLanguage",
+          "tmdb",
+          "tmdbApiKey",
+          "lyrics",
+          "lrclibUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "defaultLanguage": {
+            "type": "string"
+          },
+          "tmdb": {
+            "type": "boolean"
+          },
+          "tmdbApiKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lyrics": {
+            "type": "boolean"
+          },
+          "lrclibUrl": {
             "type": [
               "null",
               "string"
@@ -15403,6 +15500,10 @@
           "findIntros": {
             "type": "boolean",
             "default": true
+          },
+          "fetchLyrics": {
+            "type": "boolean",
+            "default": true
           }
         }
       },
@@ -15759,6 +15860,9 @@
     },
     {
       "name": "Libraries"
+    },
+    {
+      "name": "Metadata"
     },
     {
       "name": "Scans"

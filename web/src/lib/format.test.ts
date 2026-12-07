@@ -13,7 +13,7 @@ describe("firstSentence", () => {
   it("cuts before the first colon", () => {
     expect(
       firstSentence(
-        "TMDB rejected the API key: set StroopwafelCast__Tmdb__ApiKey"
+        "TMDB rejected the API key: set another in Administration → Metadata fetching"
       )
     ).toBe("TMDB rejected the API key")
   })

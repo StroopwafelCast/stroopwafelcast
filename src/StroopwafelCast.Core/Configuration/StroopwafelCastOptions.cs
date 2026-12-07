@@ -93,7 +93,8 @@ public sealed class TrickplayOptions
 
 /// <summary>
 /// Music libraries' artist pictures and info from the internet (<c>Music/Online</c>): MusicBrainz, Wikidata, Wikipedia,
-/// Deezer and the Cover Art Archive, no keys. Per library behind <c>Library.FetchFromInternet</c>; tests point the URLs at fakes.
+/// Deezer and the Cover Art Archive, no keys. Per library behind <c>Library.FetchFromInternet</c> (lyrics: <c>Library.FetchLyrics</c>); tests point the URLs at fakes.
+/// LRCLIB's address and the server-wide lyrics switch are <c>Metadata.MetadataSettings</c> (Administration → Metadata fetching).
 /// </summary>
 public sealed class MusicInfoOptions
 {
@@ -115,7 +116,6 @@ public sealed class MusicInfoOptions
     public string CommonsUrl { get; set; } = "https://commons.wikimedia.org/";
     public string DeezerUrl { get; set; } = "https://api.deezer.com/";
     public string CoverArtUrl { get; set; } = "https://coverartarchive.org/";
-    public string LrclibUrl { get; set; } = "https://lrclib.net/";
 
     /// <summary>MusicBrainz asks for at most one request a second.</summary>
     public double MusicBrainzPerSecond { get; set; } = 1;
@@ -278,17 +278,6 @@ public sealed class ScanOptions
 
 public sealed class TmdbOptions
 {
-    /// <summary>
-    /// StroopwafelCast's own TMDB v3 key (the project's TMDB account), built in so metadata works out of the box. It's
-    /// public like every built-in key, and only reads public data. If TMDB
-    /// ever revokes it, set your own with <c>StroopwafelCast__Tmdb__ApiKey</c>; empty turns TMDB off. Never logged: it travels in
-    /// the query string, so the TMDB HttpClients have no loggers and <c>TmdbClient</c> logs paths only.
-    /// </summary>
-    public const string BuiltInApiKey = "0bb46d6244ef651d7b1ef08c6e175f29";
-
-    /// <summary>TMDB v3 API key: <see cref="BuiltInApiKey"/> unless configured (env var, user-secrets).</summary>
-    public string? ApiKey { get; set; } = BuiltInApiKey;
-
     public string BaseUrl { get; set; } = "https://api.themoviedb.org/3/";
 
     public string ImageBaseUrl { get; set; } = "https://image.tmdb.org/t/p/";

@@ -2,17 +2,15 @@
 # version tag adds it to that tag's GitHub release.
 #   A version tag (git tag v0.1.0 && git push origin v0.1.0) adds StroopwafelCast-0.1.0-win-x64-setup.exe to the
 #   release v0.1.0, made as a draft when there's none yet (its notes are yours to write).
-#   A manual run (Actions → Windows → Run workflow), or a pull request that changes windows/ or this file, builds
-#   <version>-dev.<run> and keeps the installer as an artifact, for trying a build.
+#   A manual run (Actions → Windows → Run workflow), or a pull request into main (a release; the user's call,
+#   2026-12-07: not on the way to dev), builds <version>-dev.<run> and keeps the installer as an artifact.
 name: Windows
 
 on:
   push:
     tags: ["v*"]
   pull_request:
-    paths:
-      - "windows/**"
-      - ".github/workflows/windows.yml"
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
