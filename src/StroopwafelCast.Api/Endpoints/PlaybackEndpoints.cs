@@ -387,7 +387,12 @@ public static class PlaybackEndpoints
 
         if (process.Transcode is { } output)
         {
-            http.Response.Headers["X-StroopwafelCast-Transcode"] = output.Encoder == TranscodeEncoder.Nvenc ? "nvenc" : "cpu";
+            http.Response.Headers["X-StroopwafelCast-Transcode"] = output.Encoder switch
+            {
+                TranscodeEncoder.Nvenc => "nvenc",
+                TranscodeEncoder.Vaapi => "vaapi",
+                _ => "cpu",
+            };
             http.Response.Headers["X-StroopwafelCast-Output"] = $"{output.Width}x{output.Height}";
         }
         http.Response.Headers["X-StroopwafelCast-Stream"] = process.Id;

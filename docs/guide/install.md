@@ -77,6 +77,6 @@ Run `docker compose up -d` again after a change.
 ## Next
 
 - [Updating](updating.md): how to get a new version, and how to go back.
-- [Video conversion](video-conversion.md): an NVIDIA graphics card makes converting films fast and light.
+- [Video conversion](video-conversion.md): NVIDIA, Intel or AMD graphics make converting films fast and light.
 - [Away from home](away-from-home.md): StroopwafelCast isn't on the internet by itself.
 - [TV and radio sticks](tv-and-radio-sticks.md): antenna TV, FM and DAB+.

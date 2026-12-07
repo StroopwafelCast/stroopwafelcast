@@ -76,9 +76,13 @@ jobs:
           docker exec smoke /usr/lib/jellyfin-ffmpeg/ffprobe -version | head -1
           docker exec smoke sh -c '/usr/lib/welle/welle-cli -h 2>&1 | head -1'
           # The licenses of what the image ships (docs/docker.md).
-          for f in jellyfin-ffmpeg/README jellyfin-ffmpeg/COPYING.GPLv3 jellyfin-ffmpeg/copyright welle.io/copyright librtlsdr0/copyright; do
+          for f in jellyfin-ffmpeg/README jellyfin-ffmpeg/COPYING.GPLv3 jellyfin-ffmpeg/copyright welle.io/copyright librtlsdr0/copyright \
+            jellyfin-ffmpeg/bundled-media-driver-LICENSE.md jellyfin-ffmpeg/bundled-mesa-license.rst libx264-165/copyright; do
             docker exec smoke test -s "/usr/share/doc/$f" || { echo "missing /usr/share/doc/$f"; exit 1; }
           done
+          # jellyfin-ffmpeg's .deb: vainfo for the Intel/AMD check, its drivers next to it (docs/transcoding.md).
+          docker exec smoke /usr/lib/jellyfin-ffmpeg/vainfo --help > /dev/null
+          docker exec smoke test -s /usr/lib/jellyfin-ffmpeg/lib/dri/iHD_drv_video.so
           # And of what the app itself ships: About → Open-source licenses (docs/third-party-licenses.md).
           docker exec smoke test -s /app/wwwroot/third-party/web.json
           docker exec smoke test -d /app/third-party/Serilog

@@ -27,12 +27,14 @@ RUN dotnet publish src/StroopwafelCast.Api/StroopwafelCast.Api.csproj -c Release
       -p:OpenApiGenerateDocuments=false -p:EnableSourceLink=false -p:EnableSourceControlManagerQueries=false \
       -p:Version="${VERSION}" -p:SourceRevisionId="${GIT_SHA}"
 
-# ---- tools: jellyfin-ffmpeg (portable) and welle-cli (from Ubuntu's welle.io, without the GUI's Qt) -----------------
+# ---- tools: jellyfin-ffmpeg's .deb and welle-cli (from Ubuntu's welle.io, without the GUI's Qt) ----------------------
 FROM ubuntu:26.04 AS tools
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl xz-utils && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
 COPY scripts/get-ffmpeg.sh /tmp/get-ffmpeg.sh
-# With their notices (the tarball has none): /out/doc becomes /usr/share/doc, next to the apt packages' copyright files.
-RUN bash /tmp/get-ffmpeg.sh /out/ffmpeg /out/doc/jellyfin-ffmpeg
+# The .deb, not the portable build: it bundles the Intel and AMD drivers (VAAPI) and vainfo (docs/transcoding.md). With
+# its notices, and every bundled library's license (the package has only FFmpeg's): /out/doc becomes /usr/share/doc,
+# next to the apt packages' copyright files.
+RUN GET_FFMPEG_PLATFORM=deb bash /tmp/get-ffmpeg.sh /out/ffmpeg-deb /out/doc/jellyfin-ffmpeg
 RUN apt-get update && cd /tmp && apt-get download welle.io && dpkg -x welle.io_*.deb /tmp/welle \
     && install -D -m 755 /tmp/welle/usr/bin/welle-cli /out/welle/welle-cli \
     && install -D -m 644 /tmp/welle/usr/share/doc/welle.io/copyright /out/doc/welle.io/copyright \
@@ -42,15 +44,17 @@ RUN apt-get update && cd /tmp && apt-get download welle.io && dpkg -x welle.io_*
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-resolute
 ARG VERSION=0.1.0
 # librtlsdr0: RTL-SDR sticks (P/Invoke). The rest: what welle-cli links against. tini: PID 1. curl: the healthcheck.
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# jellyfin-ffmpeg's .deb (into /usr/lib/jellyfin-ffmpeg, with the Ubuntu libraries it needs), mounted so the package
+# file itself stays out of the image.
+RUN --mount=type=bind,from=tools,source=/out/ffmpeg-deb,target=/tmp/ffmpeg-deb \
+    apt-get update && apt-get install -y --no-install-recommends \
       librtlsdr0 libairspy0 libfaad2 libsoapysdr0.8 libfftw3-single3 libmp3lame0 libmpg123-0t64 libasound2t64 \
-      tini curl tzdata ca-certificates \
+      tini curl tzdata ca-certificates /tmp/ffmpeg-deb/*.deb \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=tools /out/ffmpeg /usr/lib/jellyfin-ffmpeg
 COPY --from=tools /out/welle /usr/lib/welle
 COPY --from=tools /out/doc/ /usr/share/doc/
 RUN if ldd /usr/lib/welle/welle-cli | grep "not found"; then echo "welle-cli misses libraries" >&2; exit 1; fi \
-    && /usr/lib/jellyfin-ffmpeg/ffprobe -version | head -1
+    && /usr/lib/jellyfin-ffmpeg/ffprobe -version | head -1 && /usr/lib/jellyfin-ffmpeg/vainfo --help > /dev/null
 WORKDIR /app
 COPY --from=api /out ./
 COPY --from=web /web/dist ./wwwroot

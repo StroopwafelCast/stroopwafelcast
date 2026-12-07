@@ -4,7 +4,7 @@
   - **TV and radio sticks are off on Windows.** DVB sticks use Linux's DVB API, and Windows tuners (BDA) would be a rewrite. RTL-SDR could follow later: RTL-SDR Blog ships `rtlsdr.dll` and libusb, `LibRtlSdr`'s library name would need a Windows resolver, and people would install WinUSB with Zadig. DAB+ would also need welle-cli built for Windows, since welle.io only ships its desktop app there.
   - **The service runs as LocalSystem.** It reads every local folder without setup.
   - **The installer is unsigned.** SmartScreen asks once, and signing can be added to the workflow later.
-  - Also: x64 only, self-contained .NET, Windows 10 1809 / Server 2019 or later, no portable zip, no tray app. NVENC and the CPU convert as on Linux; Intel QSV and AMD AMF aren't used, the same as VAAPI on Linux.
+  - Also: x64 only, self-contained .NET, Windows 10 1809 / Server 2019 or later, no portable zip, no tray app. NVENC and the CPU convert as on Linux; Intel QSV and AMD AMF aren't used (Linux has VAAPI since M24; Windows needs another interface, QSV/D3D11, the user's call 2026-12-07: later). Detection skips VAAPI on Windows, and the Windows package keeps jellyfin-ffmpeg's portable build.
 - **The package** (`C:\Program Files\StroopwafelCast`):
   - the win-x64 self-contained publish. `StroopwafelCast.Api.exe` keeps its name; its FileDescription is "StroopwafelCast" (`AssemblyTitle`) and its icon is `windows/stroopwafelcast.ico`, drawn by `scripts/render-logo.mjs` (bitmaps up to 64 px, PNG at 256; `ApplicationIcon` only for `win-*` RIDs, because the image doesn't copy `windows/`)
   - `wwwroot` (web/dist)

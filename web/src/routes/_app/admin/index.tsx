@@ -38,6 +38,7 @@ import {
   TasksIcon,
   UsersIcon,
 } from "@/lib/icons"
+import { gpuLabel } from "@/lib/transcoding"
 
 const TABS = [
   "libraries",
@@ -213,11 +214,10 @@ function AdminPage() {
                 title={`${transcoding.running} of ${transcoding.max} transcodes running`}
                 data-testid="transcoding-status"
               >
-                {transcoding.encoder === "Nvenc"
-                  ? `NVENC${transcoding.device ? ` · ${transcoding.device}` : ""}`
-                  : transcoding.encoder === "Cpu"
+                {gpuLabel(transcoding.encoder, transcoding.device) ??
+                  (transcoding.encoder === "Cpu"
                     ? "Transcoding on the CPU"
-                    : "Checking the GPU…"}
+                    : "Checking the GPU…")}
               </span>
             )}
             {ffprobe && (

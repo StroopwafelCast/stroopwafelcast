@@ -162,7 +162,7 @@ public static class ActivityEndpoints
             case ActivityMethod.Transcode:
                 var stream = remuxer.Of(session.UserId, session.Player);
                 if (stream?.Transcode is not { } output) return "Transcoded";
-                var parts = new List<string> { $"Transcoded to {output.Height}p", output.Encoder == TranscodeEncoder.Nvenc ? "GPU" : "CPU" };
+                var parts = new List<string> { $"Transcoded to {output.Height}p", output.Encoder == TranscodeEncoder.Cpu ? "CPU" : "GPU" };
                 if (stream.Speed is { } speed) parts.Add($"{speed:0.#}×");
                 return string.Join(" · ", parts);
             default:

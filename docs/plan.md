@@ -483,6 +483,11 @@ The user asked about lyrics from Later and had it planned. Their choices: LRCLIB
 - **Found first, on the dev share:** 32 of 885 MP3s have plain lyrics in their tags (two empty, one only the title), none synced, no `.lrc` files: LRCLIB is the main source. It had synced lyrics for 8 of 9 songs sampled, each found in under a second.
 - **Also brainstormed that day and skipped** (the user's call: "a big mess"): an Images library with albums and phone backup, and the Home videos library type.
 
+### M24 Intel and AMD transcoding (planned and built 2026-12-07)
+From Later: many NAS boxes and mini PCs have only Intel graphics (or AMD) and converted on the processor, two at a time and 1080p at most. The user's choices: **VAAPI on Linux/Docker** for both (AMD shipped untested: no hardware here), **jellyfin-ffmpeg's `.deb`** in the image (it bundles the drivers; licenses checked: GPL-3 with permissive drivers, and the image carries every bundled library's license), with several GPUs **automatic, NVIDIA first, plus a choice in Administration**, **playback and live TV** (seek previews stay on the CPU), **Windows later** (QSV/D3D11 is another interface). Details in [transcoding.md](transcoding.md) and [docker.md](docker.md).
+- **Tried on the test laptop** (Acer Nitro: UHD 630 / Coffee Lake + GTX 1050, Linux Mint, the image with `--gpus all --device /dev/dri`): every filter works through VAAPI; `tonemap_vaapi` crushed shadows and OpenCL can't run there, so HDR is tone-mapped on the CPU between GPU scaling and encoding (the same colours as NVENC); AV1 can't be asked of a chip without it, so decoding follows vainfo. Through the app: every clip (4K HDR10, interlaced H.264, MPEG-2, AV1 10-bit, H.264 10-bit), the Quality menu's sizes, a burned-in PGS subtitle (the same as NVENC's), two live channels (1080i → 50p, HEVC) with 2 s keyframes, four 4K HDR conversions at once at 1.3× each and the fifth refused, the Status picker, a saved device that's gone, and NVIDIA-only, Intel-only and neither.
+- **Found on the way:** a broken test file (12.5 fps interlaced with no frames after a seek) made `h264_vaapi` crash instead of ending empty, as NVENC does; nothing to play either way. The licenses page failed on a dangling doc link one of the `.deb`'s fonts packages has.
+
 ## Verification
 
 - **`dotnet build` + `dotnet test`:**
