@@ -31,7 +31,7 @@ public sealed record SongLyrics(LyricsSource Source, List<LyricLine>? Lines, str
 /// <summary>
 /// A song's lyrics, looked for when someone asks (playing it, or a music app): an admin's choice, else a <c>.lrc</c>
 /// next to the song, else the file's tags (both read each time, never copied), else LRCLIB for libraries that fetch
-/// from the internet (stored; "nothing" asked again after <c>RefreshDays</c>). Never a pass over the library: LRCLIB
+/// lyrics (stored; "nothing" asked again after <c>RefreshDays</c>). Never a pass over the library: LRCLIB
 /// is one volunteer's service.
 /// </summary>
 public sealed class LyricsService(
@@ -144,7 +144,7 @@ public sealed class LyricsService(
                     f.RelativePath,
                     Root = db.LibraryFolders.Where(l => l.Id == f.LibraryFolderId).Select(l => l.Path).FirstOrDefault(),
                 }).FirstOrDefault(),
-                Fetch = db.Libraries.Where(l => l.Id == t.LibraryId).Select(l => l.FetchFromInternet).FirstOrDefault(),
+                Fetch = db.Libraries.Where(l => l.Id == t.LibraryId).Select(l => l.FetchLyrics).FirstOrDefault(),
             })
             .FirstOrDefaultAsync(ct);
         if (row is null) return null;

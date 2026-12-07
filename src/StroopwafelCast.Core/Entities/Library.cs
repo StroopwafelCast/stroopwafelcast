@@ -43,9 +43,16 @@ public sealed class Library
 
     /// <summary>
     /// Look things up on the internet for this library: TMDB for films and shows (posters, descriptions, cast), MusicBrainz,
-    /// Wikipedia and Deezer for music (artist pictures and info). Off: nothing new is fetched; what was stays.
+    /// Wikipedia, Deezer and the Cover Art Archive for music (artist pictures, info and album covers; lyrics are
+    /// <see cref="FetchLyrics"/>). Off: nothing new is fetched; what was stays.
     /// </summary>
     public bool FetchFromInternet { get; set; } = true;
+
+    /// <summary>
+    /// Music: lyrics are looked up on LRCLIB when a song without a <c>.lrc</c> file or lyrics in its tags is played
+    /// (<see cref="Music.Online.LyricsService"/>). Off: nothing new is looked up; what was found stays, and files and tags still work.
+    /// </summary>
+    public bool FetchLyrics { get; set; } = true;
 
     /// <summary>
     /// Films and shows: thumbnails for the seek bar are made in the background (<see cref="Trickplay.TrickplayService"/>).

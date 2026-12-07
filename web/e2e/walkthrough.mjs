@@ -233,6 +233,7 @@ step("admin: scan now")
 
 await page.getByRole("button", { name: "Edit Films" }).click()
 await page.getByRole("dialog").getByText("Edit library").waitFor()
+await page.getByRole("dialog").getByRole("tab", { name: "Metadata" }).click()
 await page
   .getByRole("switch", { name: /Automatically add to collection/ })
   .waitFor()

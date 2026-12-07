@@ -332,6 +332,11 @@ namespace StroopwafelCast.Core.Data.Migrations
                         .HasColumnType("INTEGER")
                         .HasDefaultValue(true);
 
+                    b.Property<bool>("FetchLyrics")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
                     b.Property<bool>("FindIntros")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER")

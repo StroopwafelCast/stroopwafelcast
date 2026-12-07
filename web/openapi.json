@@ -7101,6 +7101,10 @@
           "findIntros": {
             "type": "boolean",
             "default": true
+          },
+          "fetchLyrics": {
+            "type": "boolean",
+            "default": true
           }
         }
       },
@@ -10317,6 +10321,7 @@
           "watchFolders",
           "autoCollections",
           "fetchFromInternet",
+          "fetchLyrics",
           "seekPreviews",
           "findIntros",
           "paths",
@@ -10351,6 +10356,9 @@
             "type": "boolean"
           },
           "fetchFromInternet": {
+            "type": "boolean"
+          },
+          "fetchLyrics": {
             "type": "boolean"
           },
           "seekPreviews": {
@@ -15401,6 +15409,10 @@
             "default": true
           },
           "findIntros": {
+            "type": "boolean",
+            "default": true
+          },
+          "fetchLyrics": {
             "type": "boolean",
             "default": true
           }

@@ -118,6 +118,7 @@ public static class LibraryEndpoints
             WatchFolders = request.WatchFolders,
             AutoCollections = request.AutoCollections,
             FetchFromInternet = request.FetchFromInternet,
+            FetchLyrics = request.FetchLyrics,
             SeekPreviews = request.SeekPreviews,
             FindIntros = request.FindIntros,
             SortOrder = (await db.Libraries.MaxAsync(l => (int?)l.SortOrder, ct) ?? -1) + 1,
@@ -177,6 +178,7 @@ public static class LibraryEndpoints
         // Off: nothing new is fetched, what was stays. On again: the next scan fetches what's missing.
         var fetchOn = !library.FetchFromInternet && request.FetchFromInternet;
         library.FetchFromInternet = request.FetchFromInternet;
+        library.FetchLyrics = request.FetchLyrics; // looked up when a song plays: nothing to queue
         // Off: none are made any more, what's there stays. On again: a pass makes the rest.
         var previewsOn = !library.SeekPreviews && request.SeekPreviews;
         library.SeekPreviews = request.SeekPreviews;
@@ -297,7 +299,7 @@ public static class LibraryEndpoints
             catch (JsonException) { summary = null; }
         }
         return new LibraryResponse(
-            l.Id, l.Name, l.Type, l.MetadataLanguage, l.PreferLocalArt, l.WatchFolders, l.AutoCollections, l.FetchFromInternet, l.SeekPreviews, l.FindIntros,
+            l.Id, l.Name, l.Type, l.MetadataLanguage, l.PreferLocalArt, l.WatchFolders, l.AutoCollections, l.FetchFromInternet, l.FetchLyrics, l.SeekPreviews, l.FindIntros,
             l.Folders.Select(f => f.Path).ToList(),
             l.Folders.Select(f => new LibraryFolderResponse(f.Id, f.Path, f.IsOffline, watcher.Status(f.Id))).ToList(),
             new LibraryCounts(Count(ItemKind.Movie), Count(ItemKind.Series), Count(ItemKind.Episode),

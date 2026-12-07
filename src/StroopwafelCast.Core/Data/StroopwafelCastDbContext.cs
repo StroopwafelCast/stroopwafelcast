@@ -113,6 +113,7 @@ public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbC
             // On unless switched off. The sentinel is the initializer's true, so an explicit false is written, not taken
             // for "unset" (EF's default sentinel for bool is false, which would turn false into the column's default).
             e.Property(x => x.FetchFromInternet).HasDefaultValue(true).HasSentinel(true);
+            e.Property(x => x.FetchLyrics).HasDefaultValue(true).HasSentinel(true);
             e.Property(x => x.SeekPreviews).HasDefaultValue(true).HasSentinel(true);
             e.Property(x => x.FindIntros).HasDefaultValue(true).HasSentinel(true);
         });

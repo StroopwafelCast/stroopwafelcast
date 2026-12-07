@@ -7409,6 +7409,8 @@ export interface components {
             seekPreviews: boolean;
             /** @default true */
             findIntros: boolean;
+            /** @default true */
+            fetchLyrics: boolean;
         };
         CreatePlaylistRequest: {
             name: string;
@@ -8215,6 +8217,7 @@ export interface components {
             watchFolders: boolean;
             autoCollections: boolean;
             fetchFromInternet: boolean;
+            fetchLyrics: boolean;
             seekPreviews: boolean;
             findIntros: boolean;
             paths: string[];
@@ -9463,6 +9466,8 @@ export interface components {
             seekPreviews: boolean;
             /** @default true */
             findIntros: boolean;
+            /** @default true */
+            fetchLyrics: boolean;
         };
         UpdatePlaylistRequest: {
             name: string;

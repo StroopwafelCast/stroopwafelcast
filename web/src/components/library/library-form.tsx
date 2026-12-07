@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   Tooltip,
@@ -39,10 +40,14 @@ import {
   CheckIcon,
   CloseIcon,
   InfoIcon,
+  LibraryIcon,
+  MetadataIcon,
   MoviesIcon,
   MusicIcon,
+  SettingsIcon,
   ShowsIcon,
 } from "@/lib/icons"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { usePlatform } from "@/lib/use-platform"
 
 const LANGUAGES = [
@@ -68,6 +73,14 @@ const WINDOWS_EXAMPLE: Record<LibraryType, string> = {
   Recordings: "D:\\Recordings",
   Music: "D:\\Music",
 }
+
+type FormTab = "general" | "metadata" | "advanced"
+
+const TABS = [
+  { value: "general", label: "General", icon: LibraryIcon },
+  { value: "metadata", label: "Metadata", icon: MetadataIcon },
+  { value: "advanced", label: "Advanced", icon: SettingsIcon },
+] as const
 
 /** A folder row; existing folders keep their id so repointing them keeps their items. */
 type PathState = { key: number; path: string; folderId?: string }
@@ -106,6 +119,9 @@ export function LibraryForm({
     library?.seekPreviews ?? true
   )
   const [findIntros, setFindIntros] = useState(library?.findIntros ?? true)
+  const [fetchLyrics, setFetchLyrics] = useState(library?.fetchLyrics ?? true)
+  const [tab, setTab] = useState<FormTab>("general")
+  const phone = useIsMobile()
   const [paths, setPaths] = useState<PathState[]>(
     library?.folders.map((f, i) => ({
       key: i,
@@ -148,6 +164,7 @@ export function LibraryForm({
                 watchFolders,
                 autoCollections,
                 fetchFromInternet,
+                fetchLyrics,
                 seekPreviews,
                 findIntros,
                 folders: submitted.map((p) => ({
@@ -167,6 +184,7 @@ export function LibraryForm({
                 watchFolders,
                 autoCollections,
                 fetchFromInternet,
+                fetchLyrics,
                 seekPreviews,
                 findIntros,
               },
@@ -180,8 +198,54 @@ export function LibraryForm({
       void queryClient.invalidateQueries({ queryKey: ["get", "/api/scans"] })
       onSaved(saved)
     },
+    // A name or folder the server turned down is on General: show it there.
+    onError: (e) => {
+      const fields = e instanceof ApiError ? e.problem?.errors : undefined
+      if (
+        fields &&
+        Object.keys(fields).some(
+          (k) =>
+            k === "name" || k.startsWith("paths") || k.startsWith("folders")
+        )
+      )
+        setTab("general")
+    },
   })
   const error = save.error instanceof ApiError ? save.error : null
+
+  const switchRow = (
+    id: string,
+    checked: boolean,
+    onChange: (v: boolean) => void,
+    label: React.ReactNode,
+    { testId, tip }: { testId?: string; tip?: React.ReactNode } = {}
+  ) => (
+    <Field orientation="horizontal">
+      <Switch
+        id={`${formId}-${id}`}
+        checked={checked}
+        onCheckedChange={onChange}
+        data-testid={testId}
+      />
+      {tip ? (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <FieldLabel htmlFor={`${formId}-${id}`} className="font-normal" />
+            }
+          >
+            {label}
+            <Icon icon={InfoIcon} className="size-3.5 text-muted-foreground" />
+          </TooltipTrigger>
+          <TooltipContent className="block">{tip}</TooltipContent>
+        </Tooltip>
+      ) : (
+        <FieldLabel htmlFor={`${formId}-${id}`} className="font-normal">
+          {label}
+        </FieldLabel>
+      )}
+    </Field>
+  )
 
   return (
     <form
@@ -190,249 +254,255 @@ export function LibraryForm({
         e.preventDefault()
         save.mutate()
       }}
+      className="flex flex-col gap-4"
     >
-      <FieldGroup className="gap-4">
-        <Field>
-          <FieldLabel>Content</FieldLabel>
-          <ToggleGroup
-            variant="outline"
-            disabled={editing}
-            value={[type]}
-            onValueChange={(v: string[]) =>
-              v[0] && setType(v[0] as LibraryType)
-            }
+      {/* Like Administration: the tabs a column on the left, or a row on top on a phone. */}
+      <Tabs
+        value={tab}
+        onValueChange={(v) => setTab(v as FormTab)}
+        orientation={phone ? "horizontal" : "vertical"}
+        className="gap-0 md:flex-row"
+      >
+        <div className="-mx-4 border-b px-4 md:mx-0 md:w-36 md:shrink-0 md:border-r md:border-b-0 md:px-0">
+          <TabsList
+            variant="line"
+            className="h-9 w-full justify-start md:h-fit md:px-[3px]"
           >
-            <ToggleGroupItem value="Movies" className="px-3">
-              <Icon icon={MoviesIcon} />
-              Movies
-            </ToggleGroupItem>
-            <ToggleGroupItem value="Shows" className="px-3">
-              <Icon icon={ShowsIcon} />
-              TV shows
-            </ToggleGroupItem>
-            <ToggleGroupItem value="Music" className="px-3">
-              <Icon icon={MusicIcon} />
-              Music
-            </ToggleGroupItem>
-          </ToggleGroup>
-        </Field>
-
-        <Field data-invalid={!!error?.fieldError("name") || undefined}>
-          <FieldLabel htmlFor={`${formId}-name`}>Name</FieldLabel>
-          <Input
-            id={`${formId}-name`}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            aria-invalid={!!error?.fieldError("name") || undefined}
-            required
-          />
-          <FieldError>{error?.fieldError("name")}</FieldError>
-        </Field>
-
-        <Field>
-          <FieldLabel>Folders</FieldLabel>
-          <div className="flex flex-col gap-1.5">
-            {rows.map((p) => (
-              <PathInput
-                key={p.key}
-                value={p.path}
-                placeholder={
-                  (platform?.os === "windows" ? WINDOWS_EXAMPLE : USUAL_FOLDER)[
-                    type
-                  ]
-                }
-                serverError={error?.fieldError(
-                  `${fieldKey}[${submittedPaths.indexOf(p.path.trim())}]`
-                )}
-                onChange={(path) =>
-                  editRows((all) =>
-                    all.map((x) => (x.key === p.key ? { ...x, path } : x))
-                  )
-                }
-                onRemove={
-                  rows.length > 1
-                    ? () =>
-                        editRows((all) => all.filter((x) => x.key !== p.key))
-                    : undefined
-                }
-              />
+            {TABS.map((t) => (
+              <TabsTrigger key={t.value} value={t.value}>
+                <Icon icon={t.icon} />
+                {t.label}
+              </TabsTrigger>
             ))}
-          </div>
-          <FieldError>{error?.fieldError(fieldKey)}</FieldError>
-          <div className="flex items-center justify-between gap-2">
-            <FieldDescription>
-              Absolute paths. StroopwafelCast only reads from these folders.
-            </FieldDescription>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() =>
-                editRows((all) => [
-                  ...all,
-                  { key: Math.max(...all.map((x) => x.key)) + 1, path: "" },
-                ])
-              }
-            >
-              <Icon icon={AddIcon} data-icon="inline-start" />
-              Add folder
-            </Button>
-          </div>
-        </Field>
-
-        <Field>
-          <FieldLabel>Metadata language</FieldLabel>
-          <Select
-            items={LANGUAGES}
-            value={language}
-            onValueChange={(v) => v && setLanguage(v as string)}
-          >
-            <SelectTrigger className="w-48">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {LANGUAGES.map((l) => (
-                <SelectItem key={l.value} value={l.value}>
-                  {l.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <FieldDescription>
-            Missing descriptions fall back to English.
-          </FieldDescription>
-        </Field>
-
-        <Field orientation="horizontal">
-          <Switch
-            id={`${formId}-fetch`}
-            checked={fetchFromInternet}
-            onCheckedChange={setFetchFromInternet}
-            data-testid="library-fetch"
-          />
-          <FieldLabel htmlFor={`${formId}-fetch`} className="font-normal">
-            {type === "Music"
-              ? "Fetch artist pictures, info and lyrics (MusicBrainz, Wikipedia, Deezer, LRCLIB)"
-              : "Fetch posters, descriptions and cast from TMDB"}
-          </FieldLabel>
-        </Field>
-
-        <Field orientation="horizontal">
-          <Switch
-            id={`${formId}-watch`}
-            checked={watchFolders}
-            onCheckedChange={setWatchFolders}
-          />
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <FieldLabel
-                  htmlFor={`${formId}-watch`}
-                  className="font-normal"
-                />
-              }
-            >
-              Watch for library changes on supported filesystems
-              <Icon
-                icon={InfoIcon}
-                className="size-3.5 text-muted-foreground"
-              />
-            </TooltipTrigger>
-            <TooltipContent className="block">
-              Not supported: network shares (SMB, NFS) and network folders
-              mounted with gvfs, sshfs or rclone. Their server doesn&apos;t
-              report files other computers copy onto it, so those libraries pick
-              up new files at the scan every 6 hours, or with Scan now.
-            </TooltipContent>
-          </Tooltip>
-        </Field>
-
-        {type === "Movies" && (
-          <Field orientation="horizontal">
-            <Switch
-              id={`${formId}-collections`}
-              checked={autoCollections}
-              onCheckedChange={setAutoCollections}
-            />
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <FieldLabel
-                    htmlFor={`${formId}-collections`}
-                    className="font-normal"
-                  />
-                }
-              >
-                Automatically add to collection
-                <Icon
-                  icon={InfoIcon}
-                  className="size-3.5 text-muted-foreground"
-                />
-              </TooltipTrigger>
-              <TooltipContent className="block">
-                Puts each film in the collection TMDB says it belongs to (a film
-                and its sequels). A collection shows once two of its films are
-                here. Switched off, new films aren&apos;t added; the collections
-                there are stay, and you can still add films by hand.
-              </TooltipContent>
-            </Tooltip>
-          </Field>
-        )}
-
-        {type !== "Music" && (
-          <Field orientation="horizontal">
-            <Switch
-              id={`${formId}-previews`}
-              checked={seekPreviews}
-              onCheckedChange={setSeekPreviews}
-              data-testid="library-previews"
-            />
-            <FieldLabel htmlFor={`${formId}-previews`} className="font-normal">
-              Make seek bar thumbnails
-            </FieldLabel>
-          </Field>
-        )}
-
-        {type === "Shows" && (
-          <Field orientation="horizontal">
-            <Switch
-              id={`${formId}-intros`}
-              checked={findIntros}
-              onCheckedChange={setFindIntros}
-              data-testid="library-intros"
-            />
-            <FieldLabel htmlFor={`${formId}-intros`} className="font-normal">
-              Find intros and credits
-            </FieldLabel>
-          </Field>
-        )}
-
-        {editing && type !== "Music" && (
-          <Field orientation="horizontal">
-            <Switch
-              id={`${formId}-local-art`}
-              checked={preferLocalArt}
-              onCheckedChange={setPreferLocalArt}
-            />
-            <FieldLabel htmlFor={`${formId}-local-art`} className="font-normal">
-              Prefer artwork stored with the media (folder.jpg, fanart.jpg) over
-              TMDB&apos;s
-            </FieldLabel>
-          </Field>
-        )}
-
-        {error && !error.problem?.errors && (
-          <FieldError>{error.message}</FieldError>
-        )}
-
-        <div className="flex items-center justify-end gap-2">
-          {secondaryAction}
-          <Button type="submit" disabled={save.isPending}>
-            {save.isPending && <Spinner data-icon="inline-start" />}
-            {submitLabel}
-          </Button>
+          </TabsList>
         </div>
-      </FieldGroup>
+        {/* One height for every tab (from md up), so the dialog doesn't jump when switching. */}
+        <div className="-mx-1 min-w-0 flex-1 px-1 pt-4 md:mx-0 md:h-[22rem] md:overflow-y-auto md:py-0.5 md:pr-1 md:pl-5">
+          <TabsContent value="general">
+            <FieldGroup className="gap-4">
+              <Field>
+                <FieldLabel>Content</FieldLabel>
+                <ToggleGroup
+                  variant="outline"
+                  disabled={editing}
+                  value={[type]}
+                  onValueChange={(v: string[]) =>
+                    v[0] && setType(v[0] as LibraryType)
+                  }
+                >
+                  <ToggleGroupItem value="Movies" className="px-3">
+                    <Icon icon={MoviesIcon} />
+                    Movies
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="Shows" className="px-3">
+                    <Icon icon={ShowsIcon} />
+                    TV shows
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="Music" className="px-3">
+                    <Icon icon={MusicIcon} />
+                    Music
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              </Field>
+
+              <Field data-invalid={!!error?.fieldError("name") || undefined}>
+                <FieldLabel htmlFor={`${formId}-name`}>Name</FieldLabel>
+                <Input
+                  id={`${formId}-name`}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  aria-invalid={!!error?.fieldError("name") || undefined}
+                />
+                <FieldError>{error?.fieldError("name")}</FieldError>
+              </Field>
+
+              <Field>
+                <FieldLabel>Folders</FieldLabel>
+                <div className="flex flex-col gap-1.5">
+                  {rows.map((p) => (
+                    <PathInput
+                      key={p.key}
+                      value={p.path}
+                      placeholder={
+                        (platform?.os === "windows"
+                          ? WINDOWS_EXAMPLE
+                          : USUAL_FOLDER)[type]
+                      }
+                      serverError={error?.fieldError(
+                        `${fieldKey}[${submittedPaths.indexOf(p.path.trim())}]`
+                      )}
+                      onChange={(path) =>
+                        editRows((all) =>
+                          all.map((x) => (x.key === p.key ? { ...x, path } : x))
+                        )
+                      }
+                      onRemove={
+                        rows.length > 1
+                          ? () =>
+                              editRows((all) =>
+                                all.filter((x) => x.key !== p.key)
+                              )
+                          : undefined
+                      }
+                    />
+                  ))}
+                </div>
+                <FieldError>{error?.fieldError(fieldKey)}</FieldError>
+                <div className="flex items-center justify-between gap-2">
+                  <FieldDescription>
+                    Absolute paths. StroopwafelCast only reads from these
+                    folders.
+                  </FieldDescription>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      editRows((all) => [
+                        ...all,
+                        {
+                          key: Math.max(...all.map((x) => x.key)) + 1,
+                          path: "",
+                        },
+                      ])
+                    }
+                  >
+                    <Icon icon={AddIcon} data-icon="inline-start" />
+                    Add folder
+                  </Button>
+                </div>
+              </Field>
+            </FieldGroup>
+          </TabsContent>
+
+          <TabsContent value="metadata">
+            <FieldGroup className="gap-4">
+              <Field>
+                <FieldLabel>Metadata language</FieldLabel>
+                <Select
+                  items={LANGUAGES}
+                  value={language}
+                  onValueChange={(v) => v && setLanguage(v as string)}
+                >
+                  <SelectTrigger className="w-48">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {LANGUAGES.map((l) => (
+                      <SelectItem key={l.value} value={l.value}>
+                        {l.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <FieldDescription>
+                  Missing descriptions fall back to English.
+                </FieldDescription>
+              </Field>
+
+              {type === "Music" ? (
+                <>
+                  {switchRow(
+                    "fetch",
+                    fetchFromInternet,
+                    setFetchFromInternet,
+                    "Fetch artist pictures and info (MusicBrainz, Wikipedia, Deezer)",
+                    { testId: "library-fetch" }
+                  )}
+                  {switchRow(
+                    "lyrics",
+                    fetchLyrics,
+                    setFetchLyrics,
+                    "Fetch lyrics (LRCLIB)",
+                    { testId: "library-lyrics" }
+                  )}
+                </>
+              ) : (
+                switchRow(
+                  "fetch",
+                  fetchFromInternet,
+                  setFetchFromInternet,
+                  "Fetch posters, descriptions and cast from TMDB",
+                  { testId: "library-fetch" }
+                )
+              )}
+
+              {type === "Movies" &&
+                switchRow(
+                  "collections",
+                  autoCollections,
+                  setAutoCollections,
+                  "Automatically add to collection",
+                  {
+                    tip: "Puts each film in the collection TMDB says it belongs to (a film and its sequels). A collection shows once two of its films are here. Switched off, new films aren't added; the collections there are stay, and you can still add films by hand.",
+                  }
+                )}
+
+              {editing &&
+                type !== "Music" &&
+                switchRow(
+                  "local-art",
+                  preferLocalArt,
+                  setPreferLocalArt,
+                  <>
+                    Prefer artwork stored with the media (folder.jpg,
+                    fanart.jpg) over TMDB&apos;s
+                  </>
+                )}
+            </FieldGroup>
+          </TabsContent>
+
+          <TabsContent value="advanced">
+            <FieldGroup className="gap-4">
+              {switchRow(
+                "watch",
+                watchFolders,
+                setWatchFolders,
+                "Watch for library changes on supported filesystems",
+                {
+                  tip: "Not supported: network shares (SMB, NFS) and network folders mounted with gvfs, sshfs or rclone. Their server doesn't report files other computers copy onto it, so those libraries pick up new files at the scan every 6 hours, or with Scan now.",
+                }
+              )}
+
+              {type !== "Music" &&
+                switchRow(
+                  "previews",
+                  seekPreviews,
+                  setSeekPreviews,
+                  "Make seek bar thumbnails",
+                  {
+                    testId: "library-previews",
+                    tip: "Small pictures of the video that show above the seek bar while you hover over it or drag it, so you can find a moment. They're made in the background, one video at a time.",
+                  }
+                )}
+
+              {type === "Shows" &&
+                switchRow(
+                  "intros",
+                  findIntros,
+                  setFindIntros,
+                  "Find intros and credits",
+                  {
+                    testId: "library-intros",
+                    tip: "Finds where episodes' intros and end credits are, for Skip intro and for Up next when the credits start. This runs in the background, one season at a time.",
+                  }
+                )}
+            </FieldGroup>
+          </TabsContent>
+        </div>
+      </Tabs>
+
+      {error && !error.problem?.errors && (
+        <FieldError>{error.message}</FieldError>
+      )}
+
+      <div className="flex items-center justify-end gap-2">
+        {secondaryAction}
+        <Button type="submit" disabled={save.isPending}>
+          {save.isPending && <Spinner data-icon="inline-start" />}
+          {submitLabel}
+        </Button>
+      </div>
     </form>
   )
 }

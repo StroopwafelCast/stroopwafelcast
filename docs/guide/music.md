@@ -18,8 +18,8 @@ music folder (`/media/music`).
 
 - An album's cover comes from the songs themselves, or a `cover.jpg`/`folder.jpg` next to them. An artist's picture
   is an `artist.jpg` or `folder.jpg` in their folder.
-- Without those, covers, artist pictures and bios are looked up online, unless the library's **Fetch artist pictures,
-  info and lyrics** switch is off. It needs no keys or accounts.
+- Without those, covers, artist pictures and bios are looked up online, unless the library's **Fetch artist pictures
+  and info** switch (on its Metadata tab) is off. It needs no keys or accounts.
 
 ## Playing
 
@@ -38,7 +38,7 @@ follow the song; click or tap a line to play from there.
 
 - A `.lrc` file next to a song (`Song.mp3` and `Song.lrc`) is used first, then lyrics in the song's tags.
 - Without those, lyrics are looked up on [LRCLIB](https://lrclib.net) when a song is played, unless the library's
-  **Fetch artist pictures, info and lyrics** switch is off.
+  **Fetch lyrics** switch (on its Metadata tab) is off.
 - Wrong lyrics? An administrator can pick others with the search button in the lyrics view, or choose **No lyrics**.
   **Automatic** goes back to finding them by themselves.
 

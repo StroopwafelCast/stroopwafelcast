@@ -93,7 +93,7 @@ public sealed class TrickplayOptions
 
 /// <summary>
 /// Music libraries' artist pictures and info from the internet (<c>Music/Online</c>): MusicBrainz, Wikidata, Wikipedia,
-/// Deezer and the Cover Art Archive, no keys. Per library behind <c>Library.FetchFromInternet</c>; tests point the URLs at fakes.
+/// Deezer and the Cover Art Archive, no keys. Per library behind <c>Library.FetchFromInternet</c> (lyrics: <c>Library.FetchLyrics</c>); tests point the URLs at fakes.
 /// </summary>
 public sealed class MusicInfoOptions
 {
