@@ -276,6 +276,7 @@ function route(url) {
       tv_results: [],
     }
   if (path.startsWith("/3/find/")) return { movie_results: [], tv_results: [] }
+  if (path === "/3/configuration") return { images: {} } // Metadata fetching tries a new key
   if (path === "/3/person/1")
     return {
       id: 1,

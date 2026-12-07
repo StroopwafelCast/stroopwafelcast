@@ -12,7 +12,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { fetchClient, type TrackSummary } from "@/api/client"
-import { MUSIC_PATHS } from "@/api/queries"
+import { lyricsQuery, MUSIC_PATHS } from "@/api/queries"
 import {
   claimMediaSession,
   releaseMediaSession,
@@ -57,6 +57,8 @@ export type MusicApi = {
   next: () => void
   previous: () => void
   seek: (seconds: number) => void
+  /** Where the song is right now, read from the element (for following it every frame: lyrics). */
+  currentTime: () => number
   jump: (key: number) => void
   playNext: (tracks: TrackSummary[]) => void
   addToQueue: (tracks: TrackSummary[]) => void
@@ -590,6 +592,16 @@ export function MusicPlayerProvider({
     }).catch(() => {})
   }, [upcoming, status])
 
+  // Lyrics are looked for when a song plays, and for the next one ahead.
+  const playing = status === "playing"
+  useEffect(() => {
+    if (!playing) return
+    for (const id of [current?.id, upcoming?.id])
+      if (id) void queryClient.prefetchQuery(lyricsQuery(id))
+  }, [playing, current?.id, upcoming?.id, queryClient])
+
+  const currentTime = useCallback(() => audioRef.current?.currentTime ?? 0, [])
+
   // The queue survives a reload (per device), paused where it was.
   useEffect(() => {
     try {
@@ -749,6 +761,7 @@ export function MusicPlayerProvider({
       next,
       previous,
       seek,
+      currentTime,
       jump,
       playNext,
       addToQueue,
@@ -773,6 +786,7 @@ export function MusicPlayerProvider({
       next,
       previous,
       seek,
+      currentTime,
       jump,
       playNext,
       addToQueue,

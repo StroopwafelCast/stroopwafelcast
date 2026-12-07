@@ -19,7 +19,7 @@ music folder (`/media/music`).
 - An album's cover comes from the songs themselves, or a `cover.jpg`/`folder.jpg` next to them. An artist's picture
   is an `artist.jpg` or `folder.jpg` in their folder.
 - Without those, covers, artist pictures and bios are looked up online, unless the library's **Fetch artist pictures
-  and info** switch is off. It needs no keys or accounts.
+  and info** switch (on its Metadata tab) is off. It needs no keys or accounts.
 
 ## Playing
 
@@ -29,5 +29,18 @@ music folder (`/media/music`).
 - **Playlists:** your own, from any song's, album's or artist's menu → **Add to playlist**, or **Save as playlist**
   from the queue. **Shared** lets everyone else play one too.
 - Songs a browser can't play (WMA, or ALAC in Chrome) are converted when they're played.
+
+## Lyrics
+
+The **Lyrics** button in the player bar opens a panel on the right with the playing song and its lyrics; it stays open
+while you browse. On a phone, Lyrics is in Now playing. Synced lyrics
+follow the song; click or tap a line to play from there.
+
+- A `.lrc` file next to a song (`Song.mp3` and `Song.lrc`) is used first, then lyrics in the song's tags.
+- Without those, lyrics are looked up on [LRCLIB](https://lrclib.net) when a song is played, unless the library's
+  **Fetch lyrics** switch (on its Metadata tab) is off. Administration → **Metadata fetching** turns lookups off for
+  every library, or points them at an LRCLIB server of your own.
+- Wrong lyrics? An administrator can pick others with the search button in the lyrics view, or choose **No lyrics**.
+  **Automatic** goes back to finding them by themselves.
 
 For listening on your phone with downloads, CarPlay and Android Auto, use a [music app](music-apps.md).

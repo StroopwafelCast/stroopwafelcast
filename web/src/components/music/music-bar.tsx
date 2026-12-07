@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { Link } from "@tanstack/react-router"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
@@ -8,6 +8,11 @@ import { SleepMenu } from "@/components/audio/sleep-menu"
 import { Icon } from "@/components/icon"
 import { useUserData } from "@/components/media/use-user-data"
 import { ArtistLinks } from "@/components/music/artist-links"
+import {
+  FindLyricsDialog,
+  LyricsBody,
+  LyricsPanel,
+} from "@/components/music/lyrics"
 import { Cover } from "@/components/music/cover"
 import { useMusic, useMusicTime } from "@/components/music/music-player"
 import { usePlaylists } from "@/components/music/playlists"
@@ -27,6 +32,7 @@ import {
   CloseIcon,
   DragIcon,
   FavouriteIcon,
+  LyricsIcon,
   NextIcon,
   PauseIcon,
   PlayIcon,
@@ -35,20 +41,24 @@ import {
   QueueIcon,
   RepeatIcon,
   RepeatOneIcon,
+  SearchIcon,
   ShuffleIcon,
   VolumeHighIcon,
   VolumeMuteIcon,
 } from "@/lib/icons"
+import { useMe } from "@/lib/use-me"
 import { cn } from "@/lib/utils"
 
 /**
  * Music's player bar at the bottom of every page (in the radio bar's place: one plays at a time). Desktop: the song,
- * previous/play/next, the timeline, shuffle, repeat, the heart, the queue, volume, sleep, close. A phone: the song,
- * play/pause and next over a thin progress line; a tap opens Now playing.
+ * previous/play/next, the timeline, shuffle, repeat, the heart, the lyrics, the queue, volume, sleep, close. A phone:
+ * the song, play/pause and next over a thin progress line; a tap opens Now playing.
  */
 export function MusicBar() {
   const music = useMusic()
   const [nowPlaying, setNowPlaying] = useState(false)
+  const [lyrics, setLyrics] = useState(false)
+  const closeLyrics = useCallback(() => setLyrics(false), [])
   const track = music.current
 
   useEffect(() => {
@@ -148,6 +158,18 @@ export function MusicBar() {
             >
               <Icon icon={NextIcon} />
             </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Lyrics"
+              title="Lyrics"
+              aria-pressed={lyrics}
+              onClick={() => setLyrics(!lyrics)}
+              className={cn("hidden md:inline-flex", lyrics && "text-primary")}
+              data-testid="music-lyrics"
+            >
+              <Icon icon={LyricsIcon} />
+            </Button>
             <QueuePopover />
             {!music.volumeLocked && (
               <div className="hidden w-28 items-center gap-1.5 px-1 lg:flex tv:hidden!">
@@ -190,6 +212,11 @@ export function MusicBar() {
         </div>
       </div>
       {nowPlaying && <NowPlaying onClose={() => setNowPlaying(false)} />}
+      {lyrics && (
+        <LyricsPanel onClose={closeLyrics}>
+          <FavouriteTrack track={track} />
+        </LyricsPanel>
+      )}
     </>
   )
 }
@@ -534,15 +561,18 @@ function QueueRow({
   )
 }
 
-/** A phone's full-screen player: big cover (or the queue), the song, the timeline and the buttons. */
+/** A phone's full-screen player: big cover (or the lyrics, or the queue), the song, the timeline and the buttons. */
 function NowPlaying({ onClose }: { onClose: () => void }) {
   const music = useMusic()
-  const [queue, setQueue] = useState(false)
+  const me = useMe()
+  const [view, setView] = useState<"cover" | "lyrics" | "queue">("cover")
+  const [finding, setFinding] = useState(false)
   const track = music.current
   useEffect(() => {
     if (!track) onClose()
   }, [track, onClose])
   if (!track) return null
+  const toggle = (to: "lyrics" | "queue") => setView(view === to ? "cover" : to)
   return (
     <div
       className="fixed inset-0 z-50 flex flex-col bg-background pt-[env(safe-area-inset-top)] pb-[max(1rem,env(safe-area-inset-bottom))]"
@@ -560,21 +590,48 @@ function NowPlaying({ onClose }: { onClose: () => void }) {
           <Icon icon={BackIcon} className="-rotate-90" />
         </Button>
         <p className="min-w-0 flex-1 truncate text-center text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase">
-          {queue ? "Queue" : track.albumTitle}
+          {view === "queue"
+            ? "Queue"
+            : view === "lyrics"
+              ? "Lyrics"
+              : track.albumTitle}
         </p>
+        {view === "lyrics" && me.isAdmin && (
+          <Button
+            variant="ghost"
+            size="icon-lg"
+            aria-label="Find other lyrics"
+            onClick={() => setFinding(true)}
+          >
+            <Icon icon={SearchIcon} />
+          </Button>
+        )}
+        <Button
+          variant="ghost"
+          size="icon-lg"
+          aria-label="Lyrics"
+          aria-pressed={view === "lyrics"}
+          onClick={() => toggle("lyrics")}
+          className={view === "lyrics" ? "text-primary" : undefined}
+          data-testid="now-playing-lyrics"
+        >
+          <Icon icon={LyricsIcon} />
+        </Button>
         <Button
           variant="ghost"
           size="icon-lg"
           aria-label="Queue"
-          aria-pressed={queue}
-          onClick={() => setQueue(!queue)}
-          className={queue ? "text-primary" : undefined}
+          aria-pressed={view === "queue"}
+          onClick={() => toggle("queue")}
+          className={view === "queue" ? "text-primary" : undefined}
         >
           <Icon icon={QueueIcon} />
         </Button>
       </div>
-      {queue ? (
+      {view === "queue" ? (
         <QueueList className="min-h-0 flex-1" />
+      ) : view === "lyrics" ? (
+        <LyricsBody track={track} />
       ) : (
         <div className="flex min-h-0 flex-1 items-center justify-center px-8">
           <Cover
@@ -585,6 +642,9 @@ function NowPlaying({ onClose }: { onClose: () => void }) {
             showTitle
           />
         </div>
+      )}
+      {finding && (
+        <FindLyricsDialog track={track} onDone={() => setFinding(false)} />
       )}
       <div className="mx-auto flex w-full max-w-md shrink-0 flex-col gap-3 px-6 pt-5">
         <div className="flex items-center gap-3">

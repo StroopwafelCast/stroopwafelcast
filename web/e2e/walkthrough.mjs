@@ -92,6 +92,18 @@ await page.fill("#confirm", "correct horse")
 await page.click("button[type=submit]")
 await page.getByText("Media libraries").first().waitFor()
 step("account created, library step")
+// A key of the test's own before any scan (never the built-in one), set as Administration → Metadata fetching does.
+const keySet = await page.request.put(`${BASE}/api/admin/metadata`, {
+  headers: { "X-StroopwafelCast-Request": "1" },
+  data: {
+    defaultLanguage: "en-US",
+    tmdb: true,
+    tmdbApiKey: "e2e",
+    lyrics: true,
+    lrclibUrl: null,
+  },
+})
+if (!keySet.ok()) throw new Error(`setting the TMDB key: ${keySet.status()}`)
 await shot("02-setup-libraries-empty")
 
 // Jellyfin-style: each library is added through its own dialog.
@@ -233,6 +245,7 @@ step("admin: scan now")
 
 await page.getByRole("button", { name: "Edit Films" }).click()
 await page.getByRole("dialog").getByText("Edit library").waitFor()
+await page.getByRole("dialog").getByRole("tab", { name: "Metadata" }).click()
 await page
   .getByRole("switch", { name: /Automatically add to collection/ })
   .waitFor()
@@ -2051,13 +2064,19 @@ await page.waitForFunction(
 )
 
 // A series: Record series on De film in the guide schedules it, the Recordings view lists it, and stopping it takes
-// what it scheduled (an airing on now records on: it's stopped by hand).
+// what it scheduled (an airing on now records on: it's stopped by hand). De film starts 20 minutes after the simulated
+// guide does, so in a run that gets here just before midnight it's on tomorrow's page of the guide.
 await page.goto(BASE + "/live-tv?view=guide")
-await page
+const deFilm = page
   .getByTestId("guide-programme")
   .filter({ hasText: "De film" })
   .first()
-  .click()
+const deFilmToday = await deFilm
+  .waitFor({ timeout: 10_000 })
+  .then(() => true)
+  .catch(() => false)
+if (!deFilmToday) await page.goto(BASE + "/live-tv?view=guide&day=1")
+await deFilm.click()
 await page
   .getByTestId("series-button")
   .filter({ hasText: "Record series" })
@@ -2532,8 +2551,23 @@ await radioBar.waitFor({ state: "detached" })
   await phonePage.getByTestId("now-playing").waitFor()
   await phonePage.waitForTimeout(500)
   await phonePage.screenshot({ path: `${OUT}/74-music-phone-now-playing.png` })
+  // Lyrics: the .lrc next to each song, its lines following the song; a tap plays from that line.
+  await phonePage.getByTestId("now-playing-lyrics").tap()
+  const lyricLines = phonePage.getByTestId("lyrics-lines").getByRole("button")
+  await lyricLines.nth(2).waitFor()
+  if ((await lyricLines.count()) !== 3)
+    throw new Error(`lyrics: ${await lyricLines.allTextContents()}`)
+  await lyricLines.nth(2).tap()
+  await phonePage.waitForFunction(
+    () =>
+      document.querySelector("[aria-current=true]")?.textContent ===
+      "Third line",
+    null,
+    { timeout: 3000 }
+  )
+  await phonePage.screenshot({ path: `${OUT}/75-music-phone-lyrics.png` })
   await phone.close()
-  step("music: a phone's Now playing")
+  step("music: a phone's Now playing, and lyrics from a .lrc")
 
   await musicBar.getByTestId("music-bar-close").click()
   await musicBar.waitFor({ state: "detached" })

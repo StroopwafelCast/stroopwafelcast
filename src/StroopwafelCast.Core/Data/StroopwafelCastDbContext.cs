@@ -38,6 +38,7 @@ public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbC
     public DbSet<Playlist> Playlists => Set<Playlist>();
     public DbSet<PlaylistEntry> PlaylistEntries => Set<PlaylistEntry>();
     public DbSet<PlayQueue> PlayQueues => Set<PlayQueue>();
+    public DbSet<TrackLyrics> Lyrics => Set<TrackLyrics>();
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
@@ -112,6 +113,7 @@ public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbC
             // On unless switched off. The sentinel is the initializer's true, so an explicit false is written, not taken
             // for "unset" (EF's default sentinel for bool is false, which would turn false into the column's default).
             e.Property(x => x.FetchFromInternet).HasDefaultValue(true).HasSentinel(true);
+            e.Property(x => x.FetchLyrics).HasDefaultValue(true).HasSentinel(true);
             e.Property(x => x.SeekPreviews).HasDefaultValue(true).HasSentinel(true);
             e.Property(x => x.FindIntros).HasDefaultValue(true).HasSentinel(true);
         });
@@ -168,6 +170,13 @@ public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbC
         {
             e.HasOne<MediaFile>().WithMany().HasForeignKey(x => x.MediaFileId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => new { x.MediaFileId, x.Kind }).IsUnique();
+        });
+
+        b.Entity<TrackLyrics>(e =>
+        {
+            e.ToTable("Lyrics");
+            e.HasKey(x => x.ItemId);
+            e.HasOne<MediaItem>().WithMany().HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<PlayQueue>(e =>

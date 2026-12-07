@@ -29,9 +29,9 @@ terminal, `icacls "C:\ProgramData\StroopwafelCast" /grant "%USERNAME%:(OI)(CI)F"
 - **Its data** (database, artwork, logs, backups) is in `C:\ProgramData\StroopwafelCast`, which only administrators can
   open. The program is in `C:\Program Files\StroopwafelCast`.
 - **Settings** are in `C:\ProgramData\StroopwafelCast\settings.json`, with the common ones as examples (another port,
-  your own TMDB key, video conversion): remove the `//` in front of a line, save, and restart StroopwafelCast in
+  video conversion): remove the `//` in front of a line, save, and restart StroopwafelCast in
   Services. Other settings have the same names as in the Docker version's [optional settings](install.md#optional-settings),
-  nested: `StroopwafelCast__Tmdb__ApiKey` is `"StroopwafelCast": { "Tmdb": { "ApiKey": "…" } }`.
+  nested: `StroopwafelCast__Transcoding__Hardware` is `"StroopwafelCast": { "Transcoding": { "Hardware": "…" } }`.
 - **Logs:** Administration → System → **Logs**, or `C:\ProgramData\StroopwafelCast\logs`.
 
 ## Video conversion

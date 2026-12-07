@@ -44,6 +44,7 @@ import {
   formatBytes,
   formatRuntime,
   formatWhen,
+  programmeEpisode,
 } from "@/lib/format"
 import {
   CheckIcon,
@@ -56,14 +57,6 @@ import {
 import { imageUrl, recordingImageUrl } from "@/lib/images"
 import { useMe } from "@/lib/use-me"
 import { cn } from "@/lib/utils"
-
-function episodeOf(r: Recording) {
-  const code =
-    r.season != null || r.episode != null
-      ? `${r.season != null ? `S${String(r.season).padStart(2, "0")}` : ""}${r.episode != null ? `E${String(r.episode).padStart(2, "0")}` : ""}`
-      : null
-  return [code, r.subTitle].filter(Boolean).join(" · ")
-}
 
 function useMayChange() {
   const me = useMe()
@@ -149,9 +142,9 @@ function Scheduled({ recordings }: { recordings: Recording[] }) {
                   />
                 )}
                 <span className="truncate font-medium">{r.title}</span>
-                {episodeOf(r) && (
+                {programmeEpisode(r) && (
                   <span className="hidden truncate text-muted-foreground sm:inline">
-                    {episodeOf(r)}
+                    {programmeEpisode(r)}
                   </span>
                 )}
               </span>
@@ -318,7 +311,7 @@ function RecordedRow({
 }) {
   const mayChange = useMayChange()
   const failed = r.status === "Failed"
-  const episode = episodeOf(r)
+  const episode = programmeEpisode(r)
   const art = (
     <ProgrammeArt
       programme={{

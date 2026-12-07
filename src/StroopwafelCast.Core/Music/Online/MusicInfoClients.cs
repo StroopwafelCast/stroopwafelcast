@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using System.Threading.RateLimiting;
 using StroopwafelCast.Core.Configuration;
+using StroopwafelCast.Core.Metadata;
 using StroopwafelCast.Core.Import;
 using Microsoft.Extensions.Options;
 
@@ -28,11 +29,15 @@ public sealed record WikiInfo(string? ImageFile, IReadOnlyDictionary<string, str
 
 public sealed record WikiSummary(string Extract, string Url);
 
+/// <summary>A song's record on LRCLIB: synced lyrics as LRC, plain lyrics, or neither for an instrumental.</summary>
+public sealed record LrclibRecord(long Id, string Title, string Artist, string? Album, double DurationSeconds, bool Instrumental, string? Plain, string? Synced);
+
 /// <summary>
 /// The HTTP side of music lookups: one named client without loggers (nothing logs a URL), the app as User-Agent, no
-/// keys. MusicBrainz is held to its one request a second for the whole app.
+/// keys. MusicBrainz is held to its one request a second for the whole app. LRCLIB's address is
+/// <see cref="MetadataSettings.Lrclib"/> (lrclib.net without <paramref name="settings"/>).
 /// </summary>
-public sealed class MusicInfoClients(IHttpClientFactory http, IOptions<StroopwafelCastOptions> options)
+public sealed class MusicInfoClients(IHttpClientFactory http, IOptions<StroopwafelCastOptions> options, MetadataSettingsStore? settings = null)
 {
     public const string HttpClientName = "music-info";
 
@@ -255,6 +260,92 @@ public sealed class MusicInfoClients(IHttpClientFactory http, IOptions<Stroopwaf
             throw new MusicInfoUnavailableException("Deezer refused the request (quota).");
         }
         return json;
+    }
+
+    // ---- LRCLIB ---------------------------------------------------------------------------------------------------------
+
+    /// <summary>LRCLIB asks for requests one after another with a short pause between them.</summary>
+    private readonly SemaphoreSlim _lrclibGate = new(1, 1);
+
+    private static readonly TimeSpan LrclibPause = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>
+    /// LRCLIB's best record for a song (it only answers when the length is within 2 s of its record); null when it has none.
+    /// </summary>
+    public async Task<LrclibRecord?> LrclibGetAsync(string track, string artist, string? album, int? durationSeconds, CancellationToken ct)
+    {
+        var query = $"api/get?track_name={Uri.EscapeDataString(track)}&artist_name={Uri.EscapeDataString(artist)}";
+        if (!string.IsNullOrWhiteSpace(album)) query += $"&album_name={Uri.EscapeDataString(album)}";
+        if (durationSeconds is >= 1 and <= 3600) query += $"&duration={durationSeconds}";
+        using var doc = await LrclibAsync(query, ct);
+        return doc is null ? null : ParseLrclib(doc.RootElement);
+    }
+
+    /// <summary>A record by its id; null when it's gone.</summary>
+    public async Task<LrclibRecord?> LrclibByIdAsync(long id, CancellationToken ct)
+    {
+        using var doc = await LrclibAsync($"api/get/{id}", ct);
+        return doc is null ? null : ParseLrclib(doc.RootElement);
+    }
+
+    /// <summary>LRCLIB's search (at most 20): by title and artist, or with <paramref name="artist"/> null, words anywhere.</summary>
+    public async Task<List<LrclibRecord>> LrclibSearchAsync(string text, string? artist, CancellationToken ct)
+    {
+        var query = artist is null
+            ? $"api/search?q={Uri.EscapeDataString(text)}"
+            : $"api/search?track_name={Uri.EscapeDataString(text)}&artist_name={Uri.EscapeDataString(artist)}";
+        using var doc = await LrclibAsync(query, ct);
+        return doc is null || doc.RootElement.ValueKind != JsonValueKind.Array
+            ? []
+            : doc.RootElement.EnumerateArray().Select(ParseLrclib).OfType<LrclibRecord>().ToList();
+    }
+
+    private async Task<JsonDocument?> LrclibAsync(string pathAndQuery, CancellationToken ct)
+    {
+        await _lrclibGate.WaitAsync(ct);
+        try
+        {
+            var (status, doc) = await GetJsonAsync(new Uri(new Uri(settings?.Current.Lrclib ?? MetadataSettings.DefaultLrclibUrl), pathAndQuery), ct);
+            return Checked(status, doc, "LRCLIB");
+        }
+        finally
+        {
+            _ = Task.Delay(LrclibPause, CancellationToken.None).ContinueWith(_ => _lrclibGate.Release(), TaskScheduler.Default);
+        }
+    }
+
+    /// <summary>
+    /// Whether an LRCLIB answers at <paramref name="baseUrl"/> (a search, as the lyrics view's): null when it does, else
+    /// what went wrong. For Administration → Metadata fetching, before the address is saved.
+    /// </summary>
+    public async Task<string?> CheckLrclibAsync(string baseUrl, CancellationToken ct)
+    {
+        try
+        {
+            var (status, doc) = await GetJsonAsync(new Uri(new Uri(baseUrl), "api/search?q=hello"), ct);
+            using (doc)
+                return doc?.RootElement.ValueKind == JsonValueKind.Array ? null
+                    : doc is null ? $"It answered HTTP {(int)status}: is this an LRCLIB server?"
+                    : "It didn't answer like LRCLIB.";
+        }
+        catch (MusicInfoUnavailableException ex)
+        {
+            return $"It couldn't be reached ({ex.Message}).";
+        }
+    }
+
+    private static LrclibRecord? ParseLrclib(JsonElement e)
+    {
+        if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty("id", out var id) || !id.TryGetInt64(out var n)) return null;
+        return new LrclibRecord(
+            n,
+            Str(e, "trackName") ?? Str(e, "name") ?? "",
+            Str(e, "artistName") ?? "",
+            Str(e, "albumName"),
+            e.TryGetProperty("duration", out var d) && d.TryGetDouble(out var seconds) ? seconds : 0,
+            e.TryGetProperty("instrumental", out var i) && i.ValueKind == JsonValueKind.True,
+            Str(e, "plainLyrics") is { } plain && !string.IsNullOrWhiteSpace(plain) ? plain.Replace("\r\n", "\n").Trim() : null,
+            Str(e, "syncedLyrics") is { } synced && !string.IsNullOrWhiteSpace(synced) ? synced.Replace("\r\n", "\n").Trim() : null);
     }
 
     // ---- Shared ---------------------------------------------------------------------------------------------------------

@@ -155,6 +155,7 @@ builder.Services.AddHttpClient(TmdbClient.ImageHttpClientName, c =>
     .RemoveAllLoggers();
 builder.Services.AddSingleton<TmdbClient>();
 builder.Services.AddSingleton<TmdbStatus>();
+builder.Services.AddSingleton<MetadataSettingsStore>();
 builder.Services.AddSingleton<MetadataService>();
 builder.Services.AddSingleton<PersonDetailsService>();
 builder.Services.AddSingleton<CollectionDetailsService>();
@@ -187,7 +188,8 @@ builder.Services.AddSingleton<ServerTimeZone>();
 builder.Services.AddSingleton<ThirdPartyNotices>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Music.Online.MusicInfoClients>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Music.Online.MusicInfoService>();
-// MusicBrainz, Wikidata, Wikipedia, Deezer: no keys, and no loggers (nothing logs a URL); redirects followed (Commons).
+builder.Services.AddSingleton<StroopwafelCast.Core.Music.Online.LyricsService>();
+// MusicBrainz, Wikidata, Wikipedia, Deezer, LRCLIB: no keys, and no loggers (nothing logs a URL); redirects followed (Commons).
 builder.Services.AddHttpClient(StroopwafelCast.Core.Music.Online.MusicInfoClients.HttpClientName, c => c.Timeout = Timeout.InfiniteTimeSpan)
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(15) })
     .RemoveAllLoggers();
@@ -383,6 +385,10 @@ if (!isGeneratingOpenApi)
         app.Logger.LogWarning("Settings under the old name are still read, rename them before 1.0: {Keys}", string.Join(", ", legacySettings));
     foreach (var step in legacyFiles)
         app.Logger.LogInformation("Upgrade: {Step}", step);
+    // Read up to 0.9.6; Administration → Metadata fetching holds them now.
+    foreach (var gone in new[] { "Tmdb:ApiKey", "MusicInfo:LrclibUrl" })
+        if (stroopwafelCastSection[gone] is not null)
+            app.Logger.LogWarning("StroopwafelCast:{Setting} is no longer read: set it in Administration → Metadata fetching", gone);
     await DatabaseInitializer.InitializeAsync(app.Services);
     await LegacyData.UpgradeAsync(app.Services);
     _ = app.Services.GetRequiredService<HomeNetwork>(); // a wrong StroopwafelCast:HomeNetworks stops the start, not a sign-in
@@ -439,6 +445,7 @@ api.MapSignInAdminEndpoints();
 api.MapUserEndpoints();
 api.MapImportEndpoints();
 api.MapLibraryEndpoints();
+api.MapMetadataSettingsEndpoints();
 api.MapScanEndpoints();
 api.MapItemEndpoints();
 api.MapBrowseEndpoints();

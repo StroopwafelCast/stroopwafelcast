@@ -68,6 +68,23 @@ export function artistQuery(id: string) {
   })
 }
 
+/**
+ * A song's lyrics: asked when it plays (the server asks LRCLIB then, waiting a few seconds), and every 3 s while that's
+ * still going. They don't change by themselves, so they stay fresh.
+ */
+export function lyricsQuery(trackId: string) {
+  return $api.queryOptions(
+    "get",
+    "/api/music/tracks/{id}/lyrics",
+    { params: { path: { id: trackId } } },
+    {
+      staleTime: 30 * 60_000,
+      retry: false,
+      refetchInterval: (query) => (query.state.data?.pending ? 3_000 : false),
+    }
+  )
+}
+
 /** The user's playlists, others' shared ones and the music folder's. */
 export function playlistsQuery() {
   return $api.queryOptions("get", "/api/playlists")

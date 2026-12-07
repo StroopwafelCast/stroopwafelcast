@@ -127,8 +127,6 @@ begin
     '  // Where it listens. The firewall rule lets StroopwafelCast in on any port.' + NL +
     '  // "Urls": "http://*:8097",' + NL +
     '  "StroopwafelCast": {' + NL +
-    '    // Your own TMDB key (StroopwafelCast has one built in; empty turns TMDB off).' + NL +
-    '    // "Tmdb": { "ApiKey": "your-own-key" },' + NL +
     '    // Video conversion: Auto (an NVIDIA card when it works, else the processor), Nvenc or Cpu, and how many at once.' + NL +
     '    // "Transcoding": { "Hardware": "Auto", "MaxTranscodes": 2 },' + NL +
     '  }' + NL +

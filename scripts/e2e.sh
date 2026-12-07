@@ -105,6 +105,8 @@ ALBUM="$M/Music/Test Band/First Album"
 for n in 1 2 3; do
   title=$(echo "One Two Three" | cut -d' ' -f$n)
   song "$ALBUM/0$n $title.mp3" -metadata title="$title" -metadata artist="Test Band" -metadata album="First Album" -metadata track=$n -metadata date=2020 -metadata genre=Pop
+  # Synced lyrics next to each song (LRCLIB is off here).
+  printf '[ar:Test Band]\n[00:00.00]First line of %s\n[00:01.50]Second line\n[00:03.00]Third line\n' "$title" > "$ALBUM/0$n $title.lrc"
 done
 [ -f "$WORK/tmdb-image.jpg" ] && cp "$WORK/tmdb-image.jpg" "$ALBUM/cover.jpg"
 song "$M/Music/Test Band/Test Band - Single Song.mp3" -metadata title="Single Song" -metadata artist="Test Band" -metadata date=2021
@@ -140,7 +142,7 @@ SETTINGS=(STROOPWAFELCAST_DATA_DIR="$WORK/data" StroopwafelCast__Scan__IntervalH
   StroopwafelCast__Scan__WatchQuietSeconds=1 StroopwafelCast__Scan__WatchSettleSeconds=3
   StroopwafelCast__LiveTv__Tuners__Simulate="$WORK/tuner/tuners.json" StroopwafelCast__Radio__Tuners__Simulate="$WORK/radio/radio.json"
   StroopwafelCast__Import__PlexTvUrl=http://localhost:5195/ StroopwafelCast__Import__PlexAuthUrl=http://localhost:5195/auth
-  StroopwafelCast__Tmdb__ApiKey=e2e StroopwafelCast__Tmdb__BaseUrl=http://localhost:5191/3/ StroopwafelCast__Tmdb__ImageBaseUrl=http://localhost:5191/t/p/
+  StroopwafelCast__Tmdb__BaseUrl=http://localhost:5191/3/ StroopwafelCast__Tmdb__ImageBaseUrl=http://localhost:5191/t/p/
   StroopwafelCast__MusicInfo__Enabled=false StroopwafelCast__Discs__MinExtraSeconds=2.5
   StroopwafelCast__Discovery__Enabled=false)
 # The walkthrough expects NVENC's limits (6 conversions at once); without a GPU (CI) the CPU gets as many.

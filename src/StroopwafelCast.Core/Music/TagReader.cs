@@ -80,6 +80,38 @@ public static class TagReader
         }
     }
 
+    /// <summary>
+    /// The lyrics in a file's tags (ID3's USLT and SYLT, Vorbis and MP4 lyrics fields), read when asked for, never in a
+    /// scan: synced ones when there are any (plain lyrics that are really LRC count), else plain text. Null when there are none.
+    /// </summary>
+    public static FileLyrics? ReadLyrics(string path)
+    {
+        try
+        {
+            using var stream = Open(path);
+            var track = new Track(stream, MimeOf(path));
+            string? plain = null;
+            foreach (var info in track.Lyrics ?? [])
+            {
+                if (info.SynchronizedLyrics is { Count: > 0 } phrases)
+                {
+                    var lines = phrases.Select(p => new LyricLine(Math.Max(0, p.TimestampStart), p.Text?.Trim() ?? ""))
+                        .OrderBy(l => l.StartMs).ToList();
+                    if (lines.Any(l => l.Text.Length > 0)) return new FileLyrics(lines, LrcParser.ToPlain(lines));
+                }
+                var text = info.UnsynchronizedLyrics?.Replace("\r\n", "\n").Trim('\0', ' ', '\n', '\r');
+                if (string.IsNullOrWhiteSpace(text)) continue;
+                if (LrcParser.IsLrc(text) && LrcParser.Parse(text) is { Count: > 0 } parsed) return new FileLyrics(parsed, LrcParser.ToPlain(parsed));
+                plain ??= text;
+            }
+            return plain is null ? null : new FileLyrics(null, plain);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return null;
+        }
+    }
+
     private static FileStream Open(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 4096);
 
     /// <summary>The media type of an audio file by its extension: what the browser is told, and what ATL reads it as.</summary>

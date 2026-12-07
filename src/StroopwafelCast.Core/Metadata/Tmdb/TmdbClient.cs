@@ -48,11 +48,15 @@ public sealed class TmdbClient : IDisposable
     private readonly TokenBucketRateLimiter _limiter;
     private readonly SemaphoreSlim _imageSlots = new(8);
     private readonly TmdbStatus? _status;
+    private readonly MetadataSettingsStore? _settings;
 
     /// <param name="status">Told about every answer and failure, for the admin (the app passes it; tests may not).</param>
-    public TmdbClient(IHttpClientFactory http, IOptions<StroopwafelCastOptions> options, TimeProvider time, ILogger<TmdbClient> logger, TmdbStatus? status = null)
+    /// <param name="settings">The key, or TMDB off (Administration → Metadata fetching); without it, the built-in key.</param>
+    public TmdbClient(IHttpClientFactory http, IOptions<StroopwafelCastOptions> options, TimeProvider time, ILogger<TmdbClient> logger, TmdbStatus? status = null,
+        MetadataSettingsStore? settings = null)
     {
         _status = status;
+        _settings = settings;
         _http = http;
         _options = options;
         _time = time;
@@ -71,7 +75,39 @@ public sealed class TmdbClient : IDisposable
 
     private TmdbOptions Options => _options.Value.Tmdb;
 
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(Options.ApiKey);
+    private string? ApiKey => _settings is null ? MetadataSettings.BuiltInTmdbApiKey : _settings.Current.TmdbKey;
+
+    public bool IsConfigured => ApiKey is not null;
+
+    /// <summary>
+    /// Whether TMDB takes <paramref name="apiKey"/>: null when it does, else what went wrong (for Administration → Metadata
+    /// fetching, before a key is saved; not counted in <see cref="TmdbStatus"/>).
+    /// </summary>
+    public async Task<string?> CheckKeyAsync(string apiKey, CancellationToken ct)
+    {
+        var url = $"{Options.BaseUrl.TrimEnd('/')}/configuration?api_key={Uri.EscapeDataString(apiKey)}";
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(Options.RequestTimeoutSeconds));
+        try
+        {
+            using var lease = await _limiter.AcquireAsync(1, timeout.Token);
+            using var response = await _http.CreateClient(HttpClientName).GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            return response.StatusCode switch
+            {
+                HttpStatusCode.OK => null,
+                HttpStatusCode.Unauthorized => "TMDB doesn't accept this key.",
+                _ => $"TMDB answered HTTP {(int)response.StatusCode}; try again later.",
+            };
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return "TMDB didn't answer in time; try again later.";
+        }
+        catch (HttpRequestException ex)
+        {
+            return $"TMDB couldn't be reached ({ex.Message}).";
+        }
+    }
 
     // ---- Endpoints ---------------------------------------------------------------------------
 
@@ -239,7 +275,7 @@ public sealed class TmdbClient : IDisposable
 
     private async Task<T?> GetAsync<T>(string path, (string Key, string? Value)[] query, JsonTypeInfo<T> type, CancellationToken ct) where T : class
     {
-        if (!IsConfigured) throw new TmdbUnavailableException("No TMDB API key is configured (StroopwafelCast:Tmdb:ApiKey).");
+        if (!IsConfigured) throw new TmdbUnavailableException("TMDB is turned off (Administration → Metadata fetching).");
 
         var url = new StringBuilder(Options.BaseUrl.TrimEnd('/')).Append('/').Append(path).Append('?');
         foreach (var (key, value) in query)
@@ -247,7 +283,7 @@ public sealed class TmdbClient : IDisposable
             if (value is null) continue;
             url.Append(key).Append('=').Append(Uri.EscapeDataString(value)).Append('&');
         }
-        url.Append("api_key=").Append(Uri.EscapeDataString(Options.ApiKey!));
+        url.Append("api_key=").Append(Uri.EscapeDataString(ApiKey ?? throw new TmdbUnavailableException("TMDB is turned off (Administration → Metadata fetching).")));
 
         var rateLimited = 0;
         var transient = 0;

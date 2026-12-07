@@ -55,7 +55,7 @@ function AppLayout() {
             // pages' full-height sizes hold. Xbox has its own overscan border setting, so the edges stay usable.
             <div className="flex min-h-svh flex-col">
               <TvNav />
-              <main className="min-h-0 min-w-0 flex-1">
+              <main className="min-h-0 min-w-0 flex-1 md:pr-(--lyrics-panel-w)">
                 <Outlet />
               </main>
               <PlayerBar />
@@ -65,7 +65,8 @@ function AppLayout() {
               <AppSidebar />
               <SidebarInset className="min-w-0 pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
                 <TopBar />
-                <div className="min-h-0 flex-1">
+                {/* The lyrics panel (music's) sits on the right: the page makes room for it. */}
+                <div className="min-h-0 flex-1 md:pr-(--lyrics-panel-w)">
                   <Outlet />
                 </div>
                 <PlayerBar />

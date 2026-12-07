@@ -1,6 +1,11 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link, createFileRoute } from "@tanstack/react-router"
-import { episodeLabel, formatDay, formatTimeOfDay } from "@/lib/format"
+import {
+  episodeLabel,
+  formatDay,
+  formatTimeOfDay,
+  programmeEpisode,
+} from "@/lib/format"
 import { $api, type LiveChannel, type Schemas } from "@/api/client"
 import { homeQuery, liveChannelsQuery } from "@/api/queries"
 import { Icon } from "@/components/icon"
@@ -204,6 +209,14 @@ function OnNowRow({
                 <p className="truncate text-xs font-medium" title={c.now.title}>
                   {c.now.title}
                 </p>
+                {programmeEpisode(c.now) && (
+                  <p
+                    className="truncate text-[0.6875rem] text-muted-foreground"
+                    title={programmeEpisode(c.now)}
+                  >
+                    {programmeEpisode(c.now)}
+                  </p>
+                )}
                 <p className="truncate text-[0.6875rem] text-muted-foreground tabular-nums">
                   {c.name} · {formatTimeOfDay(c.now.start)} –{" "}
                   {formatTimeOfDay(c.now.end)}

@@ -10,7 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 
-/** "Add library" dialog (type, name, folders, language), or "Edit library" when `library` is given. */
+/** "Add library" dialog (General, Metadata and Advanced tabs), or "Edit library" when `library` is given. */
 export function AddLibraryDialog({
   open,
   onOpenChange,
@@ -24,7 +24,7 @@ export function AddLibraryDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{library ? "Edit library" : "Add library"}</DialogTitle>
           <DialogDescription>

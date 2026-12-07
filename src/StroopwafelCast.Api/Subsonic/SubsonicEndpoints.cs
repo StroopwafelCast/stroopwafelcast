@@ -72,7 +72,7 @@ public static class SubsonicEndpoints
         ["ping"] = _ => Ok(),
         ["getLicense"] = _ => Ok(new SubsonicNode("license").Attr("valid", true)),
         ["getOpenSubsonicExtensions"] = _ => Task.FromResult<IResult>(SubsonicResult.OkList("openSubsonicExtensions",
-            new[] { "formPost", "apiKeyAuthentication" }.Select(e => new SubsonicNode("openSubsonicExtensions").Attr("name", e).Values("versions", [1])))),
+            new[] { "formPost", "apiKeyAuthentication", "songLyrics" }.Select(e => new SubsonicNode("openSubsonicExtensions").Attr("name", e).Values("versions", [1])))),
         ["getScanStatus"] = ScanStatusAsync,
         ["startScan"] = StartScanAsync,
         // Browsing, lists and search
@@ -111,8 +111,8 @@ public static class SubsonicEndpoints
         ["download"] = SubsonicMedia.DownloadAsync,
         ["getCoverArt"] = SubsonicMedia.CoverArtAsync,
         ["getAvatar"] = SubsonicMedia.AvatarAsync,
-        ["getLyrics"] = _ => Ok(new SubsonicNode("lyrics")),
-        ["getLyricsBySongId"] = _ => Ok(new SubsonicNode("lyricsList").List("structuredLyrics", [])),
+        ["getLyrics"] = SubsonicLyrics.ByArtistAndTitleAsync,
+        ["getLyricsBySongId"] = SubsonicLyrics.BySongIdAsync,
         // Annotation
         ["star"] = r => SubsonicAnnotation.StarAsync(r, true),
         ["unstar"] = r => SubsonicAnnotation.StarAsync(r, false),
