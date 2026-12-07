@@ -32,8 +32,11 @@ services:
     #           count: all
     #           capabilities: [gpu, video, compute, utility]
 
-    # A TV tuner stick (DVB-T/T2/C, e.g. Hauppauge WinTV) for antenna TV. Its firmware goes on this computer.
+    # Devices: remove the # in front of `devices:` and in front of the line for each one you have.
     # devices:
+    #   # Intel or AMD graphics (built into the processor, or a card): needed for Intel/AMD transcoding.
+    #   - /dev/dri:/dev/dri
+    #   # A TV tuner stick (DVB-T/T2/C, e.g. Hauppauge WinTV) for antenna TV. Its firmware goes on this computer.
     #   - /dev/dvb:/dev/dvb
 
     # RTL-SDR: a stick for FM and DAB+ radio. Remove the # in front of /dev/bus/usb under volumes above and of these

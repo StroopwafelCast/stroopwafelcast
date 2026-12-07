@@ -10,7 +10,7 @@ For example a Hauppauge WinTV. Free-to-air channels only: encrypted channels nee
 
 1. Install the stick's firmware on the host computer (`/lib/firmware`). Many need one; your distribution's
    `linux-firmware` package usually has it, or the maker's site.
-2. In `compose.yaml`, remove the `#` in front of the `devices:` block (`/dev/dvb`), and `docker compose up -d`.
+2. In `compose.yaml`, remove the `#` in front of `devices:` and in front of the `/dev/dvb` line, and `docker compose up -d`.
 3. Administration → **Live TV** → **Add** → **TV tuner**, pick the stick, and **Scan**.
 
 The scan finds the channels on the air, with their numbers, and the guide comes from the broadcast itself. A stick with

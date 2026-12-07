@@ -15,7 +15,7 @@ public sealed record LiveTranscodeInput(IReadOnlyList<string> InputArgs, string 
 /// an input ffmpeg opens itself (HLS) → H.264 + AAC as HLS (MPEG-TS segments) in a folder, a sliding window of
 /// <paramref name="windowSegments"/>. H.264 every browser plays (8-bit 4:2:0, progressive, up to 1080p) is copied
 /// (<see cref="CanCopy"/>); anything else is transcoded with M6's helpers: NVDEC where Turing decodes the codec, CUDA
-/// filters, NVENC; deinterlaced at field rate only when the probe says interlaced (on progressive video that would
+/// filters, NVENC (or VAAPI on Intel/AMD, the same shape, HDR tone-mapped on the CPU in between); deinterlaced at field rate only when the probe says interlaced (on progressive video that would
 /// double the frame rate and halve the bitrate cap); keyframes by time. The CPU path stops at 720p and never doubles
 /// the frame rate (libx264 manages one 1080p50 stream at 1.7× on this machine, not two). The sound is always AAC:
 /// AC-3, E-AC-3, MP2 and LATM are never trusted in a browser.
@@ -45,9 +45,11 @@ public static class LiveTranscode
         && video.Width is > 0 and <= 1920 && video.Height is > 0 and <= 1080
         && (video.FrameRate ?? 0) <= 61;
 
-    public static List<string> Arguments(LiveTranscodeInput input, ProbeStream video, ProbeStream audio, TranscodeEncoder encoder, int maxrateKbps,
+    public static List<string> Arguments(LiveTranscodeInput input, ProbeStream video, ProbeStream audio, TranscodeCapability hardware, int maxrateKbps,
         string folder, string prefix, int windowSegments, bool append, out TranscodeOutput output)
     {
+        var vaapi = hardware.Encoder == TranscodeEncoder.Vaapi ? hardware.Vaapi : null;
+        var encoder = hardware.Encoder == TranscodeEncoder.Nvenc ? TranscodeEncoder.Nvenc : vaapi is not null ? TranscodeEncoder.Vaapi : TranscodeEncoder.Cpu;
         var args = new List<string> { "-nostdin", "-hide_banner", "-v", "error" };
         if (input.Copy)
         {
@@ -59,8 +61,9 @@ public static class LiveTranscode
         }
         else
         {
-            var gpu = encoder == TranscodeEncoder.Nvenc;
-            var gpuDecode = gpu && TranscodePlan.NvdecDecodes(video);
+            var cuda = encoder == TranscodeEncoder.Nvenc;
+            var gpu = encoder != TranscodeEncoder.Cpu;
+            var gpuDecode = cuda ? TranscodePlan.NvdecDecodes(video) : vaapi is not null && TranscodePlan.VaapiDecodes(video, vaapi.Decodes);
             var hdr = TranscodePlan.IsHdr(video);
             var interlaced = IsInterlaced(video);
             var (displayWidth, displayHeight) = TranscodePlan.DisplaySize(video);
@@ -69,13 +72,23 @@ public static class LiveTranscode
                 : TranscodePlan.Fit(displayWidth, displayHeight, CpuMaxWidth, CpuMaxHeight);
             var maxrate = Math.Min(maxrateKbps, TranscodePlan.MaxrateKbps(width, height, null));
 
-            if (gpu) args.AddRange(["-init_hw_device", "cuda=cu:0", "-filter_hw_device", "cu"]);
-            if (gpuDecode) args.AddRange(["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"]);
+            if (cuda) args.AddRange(["-init_hw_device", "cuda=cu:0", "-filter_hw_device", "cu"]);
+            if (cuda && gpuDecode) args.AddRange(["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"]);
+            if (vaapi is not null) args.AddRange(["-init_hw_device", $"vaapi=va:{vaapi.Path}", "-filter_hw_device", "va"]);
+            if (vaapi is not null && gpuDecode) args.AddRange(["-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi", "-hwaccel_device", "va"]);
             args.AddRange(["-fflags", "+genpts+discardcorrupt"]);
             args.AddRange(input.InputArgs);
 
             var chain = new List<string>();
-            if (gpu)
+            if (vaapi is not null)
+            {
+                chain.Add("format=nv12|p010le|vaapi");
+                chain.Add("hwupload");
+                if (interlaced) chain.Add("deinterlace_vaapi=rate=field"); // 1080i50 → 50p
+                chain.Add(hdr ? TranscodePlan.VaapiHdrChain(width, height) : $"scale_vaapi=w={width}:h={height}:format=nv12");
+                chain.Add("setsar=1");
+            }
+            else if (cuda)
             {
                 chain.Add("format=nv12|p010le|cuda");
                 chain.Add("hwupload");
@@ -100,7 +113,9 @@ public static class LiveTranscode
             var rate = $"{maxrate}k";
             var buffer = $"{maxrate * 2}k";
             var keyframes = $"expr:gte(t,n_forced*{SegmentSeconds})";
-            args.AddRange(gpu
+            if (vaapi is not null)
+                args.AddRange([.. TranscodePlan.VaapiEncoder(vaapi, maxrate), "-g", "600", "-force_key_frames", keyframes]);
+            else args.AddRange(cuda
                 ? ["-c:v", "h264_nvenc", "-preset", "p4", "-tune", "hq", "-rc", "vbr", "-cq", "23", "-b:v", "0", "-maxrate", rate, "-bufsize", buffer,
                     "-bf", "0", "-spatial-aq", "1", "-profile:v", "high", "-g", "600", "-forced-idr", "1", "-force_key_frames", keyframes]
                 : ["-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-maxrate", rate, "-bufsize", buffer,

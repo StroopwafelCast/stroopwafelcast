@@ -2200,7 +2200,7 @@ function statusOf(
       return "Audio converted to AAC; the video as it is."
     case "transcode": {
       const where =
-        transcoded?.encoder === "nvenc"
+        transcoded?.encoder === "nvenc" || transcoded?.encoder === "vaapi"
           ? "on the GPU"
           : transcoded?.encoder === "cpu"
             ? "on the CPU"

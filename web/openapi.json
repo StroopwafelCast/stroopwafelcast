@@ -5293,6 +5293,45 @@
         }
       }
     },
+    "/api/system/transcoding": {
+      "put": {
+        "tags": [
+          "System"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscodingChoiceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscodingChoice"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/system/platform": {
       "get": {
         "tags": [
@@ -14748,7 +14787,8 @@
           "tmdb",
           "dab",
           "welleCliPath",
-          "welleCliProblem"
+          "welleCliProblem",
+          "hardware"
         ],
         "type": "object",
         "properties": {
@@ -14790,6 +14830,9 @@
               "null",
               "string"
             ]
+          },
+          "hardware": {
+            "$ref": "#/components/schemas/TranscodingChoice"
           }
         }
       },
@@ -14950,8 +14993,63 @@
         "enum": [
           "Nvenc",
           "Cpu",
+          "Vaapi",
           null
         ]
+      },
+      "TranscodeOption": {
+        "required": [
+          "id",
+          "encoder",
+          "device"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "encoder": {
+            "$ref": "#/components/schemas/TranscodeEncoder"
+          },
+          "device": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "TranscodingChoice": {
+        "required": [
+          "choice",
+          "options"
+        ],
+        "type": "object",
+        "properties": {
+          "choice": {
+            "type": "string"
+          },
+          "options": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TranscodeOption"
+            }
+          }
+        }
+      },
+      "TranscodingChoiceRequest": {
+        "required": [
+          "hardware"
+        ],
+        "type": "object",
+        "properties": {
+          "hardware": {
+            "type": "string"
+          }
+        }
       },
       "TranscodingStatus": {
         "required": [

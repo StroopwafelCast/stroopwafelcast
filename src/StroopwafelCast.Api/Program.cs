@@ -194,6 +194,7 @@ builder.Services.AddHttpClient(StroopwafelCast.Core.Music.Online.MusicInfoClient
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(15) })
     .RemoveAllLoggers();
 builder.Services.AddSingleton<PlaybackService>();
+builder.Services.AddSingleton<TranscodingSettingsStore>();
 builder.Services.AddSingleton<TranscodeHardware>();
 builder.Services.AddSingleton<TranscodeSlots>();
 builder.Services.AddSingleton<Remuxer>();
@@ -396,7 +397,7 @@ if (!isGeneratingOpenApi)
     // The server's id, made now so health never writes (docs/discovery.md).
     await app.Services.GetRequiredService<ServerIdentity>().EnsureAsync(app.Lifetime.ApplicationStopping);
     await app.Services.GetRequiredService<ServerTimeZone>().ApplyStoredAsync(app.Lifetime.ApplicationStopping);
-    // Test the GPU now, so the first transcode doesn't wait for it (a second or two of CUDA start-up).
+    // Test the GPUs now, so the first transcode doesn't wait for it (a second or two of CUDA start-up, VAAPI's tests).
     if (app.Services.GetRequiredService<IOptions<StroopwafelCastOptions>>().Value.Transcoding.DetectAtStartup)
         _ = Task.Run(() => app.Services.GetRequiredService<TranscodeHardware>().GetAsync(app.Lifetime.ApplicationStopping));
 }

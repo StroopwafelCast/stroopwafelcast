@@ -32,7 +32,9 @@ public sealed record TranscodeOutput(int Width, int Height, int MaxrateKbps, boo
 /// Turns a source and a <see cref="TranscodeRequest"/> into ffmpeg arguments: H.264 in fragmented MP4, starting with
 /// an IDR frame exactly at the requested time. On NVENC everything after decoding stays on the GPU (CUDA filters,
 /// no copies through system memory); NVDEC decodes what Turing can, anything else is decoded in software and uploaded
-/// in the same graph (so ffmpeg's own silent software fallback, e.g. for H.264 High 10, also works).
+/// in the same graph (so ffmpeg's own silent software fallback, e.g. for H.264 High 10, also works). VAAPI (Intel, AMD)
+/// has the same shape with VAAPI filters, except HDR: tonemap_vaapi crushed the shadows, so the scaled 10-bit frames
+/// come down for the CPU's tonemapx and go back up for the encoder (docs/transcoding.md).
 /// </summary>
 public static partial class TranscodePlan
 {
@@ -53,6 +55,59 @@ public static partial class TranscodePlan
             _ => false,
         };
     }
+
+    /// <summary>
+    /// Whether a VAAPI device decodes this video, by what vainfo listed (<see cref="TranscodeHardware.VainfoDecodes"/>);
+    /// 4:2:0 only. Must be right: asking VAAPI for a codec the chip lacks (AV1 on a UHD 630) fails the transcode.
+    /// </summary>
+    public static bool VaapiDecodes(ProbeStream video, IReadOnlySet<string> decodes)
+    {
+        var pix = video.PixelFormat ?? "yuv420p";
+        var eight = pix is "yuv420p" or "yuvj420p" && (video.BitDepth ?? 8) == 8;
+        var ten = pix is "yuv420p10le";
+        return video.Codec switch
+        {
+            "h264" => eight && decodes.Contains("h264"),
+            "hevc" => (eight && decodes.Contains("hevc")) || (ten && decodes.Contains("hevc10")),
+            "vp9" => (eight && decodes.Contains("vp9")) || (ten && decodes.Contains("vp910")),
+            "av1" => (eight || ten) && decodes.Contains("av1"),
+            "mpeg2video" => eight && decodes.Contains("mpeg2video"),
+            "vc1" or "wmv3" => eight && decodes.Contains("vc1"),
+            "vp8" => eight && decodes.Contains("vp8"),
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// The HDR filters on VAAPI: scale in 10-bit on the GPU, then down to the CPU for tonemapx (bt2390, as on NVIDIA:
+    /// tonemap_vaapi came out far too dark), then up again for the encoder. 4K HDR → 1080p ran 3.1× real time on a UHD 630.
+    /// </summary>
+    public static string VaapiHdrChain(int width, int height) =>
+        $"scale_vaapi=w={width}:h={height}:format=p010,hwdownload,format=p010le,tonemapx=tonemap=bt2390:p=bt709:t=bt709:m=bt709:format=nv12,hwupload";
+
+    /// <summary>
+    /// h264_vaapi with what the device took in detection: QVBR (quality 23 under the cap, like NVENC's CQ 23) or plain VBR
+    /// (two thirds of the cap), the low-power entrypoint where that's the one that encodes.
+    /// </summary>
+    public static List<string> VaapiEncoder(VaapiDevice device, int maxrateKbps)
+    {
+        var args = new List<string> { "-c:v", "h264_vaapi" };
+        if (device.LowPower) args.AddRange(["-low_power", "1"]);
+        args.AddRange(device.Qvbr
+            ? ["-rc_mode", "QVBR", "-global_quality", "23", "-b:v", $"{maxrateKbps}k"]
+            : ["-rc_mode", "VBR", "-b:v", $"{maxrateKbps * 2 / 3}k"]);
+        args.AddRange(["-maxrate", $"{maxrateKbps}k", "-bufsize", $"{maxrateKbps * 2}k", "-bf", "0", "-profile:v", "high"]);
+        return args;
+    }
+
+    /// <summary>Rotation on VAAPI, as the file says (<c>-noautorotate</c>).</summary>
+    public static string[] VaapiRotation(int? rotation) => rotation switch
+    {
+        90 => ["transpose_vaapi=dir=clock"],
+        270 => ["transpose_vaapi=dir=cclock"],
+        180 => ["transpose_vaapi=dir=reversal"],
+        _ => [],
+    };
 
     public static bool IsHdr(ProbeStream video) =>
         video.ColorTransfer is "smpte2084" or "arib-std-b67" || video.DvProfile is not null;
@@ -110,12 +165,15 @@ public static partial class TranscodePlan
         return (padded, Even((padded - outHeight) / 2.0));
     }
 
-    public static List<string> Arguments(RemuxRequest request, TranscodeEncoder encoder, out TranscodeOutput output)
+    public static List<string> Arguments(RemuxRequest request, TranscodeCapability hardware, out TranscodeOutput output)
     {
         var t = request.Transcode ?? throw new ArgumentException("Not a transcode.", nameof(request));
         var video = request.Source.Video ?? throw new RemuxException("The file has no video stream.");
-        var gpu = encoder == TranscodeEncoder.Nvenc;
-        var gpuDecode = gpu && NvdecDecodes(video);
+        var vaapi = hardware.Encoder == TranscodeEncoder.Vaapi ? hardware.Vaapi : null;
+        var encoder = hardware.Encoder == TranscodeEncoder.Nvenc ? TranscodeEncoder.Nvenc : vaapi is not null ? TranscodeEncoder.Vaapi : TranscodeEncoder.Cpu;
+        var cuda = encoder == TranscodeEncoder.Nvenc;
+        var gpu = encoder != TranscodeEncoder.Cpu;
+        var gpuDecode = cuda ? NvdecDecodes(video) : vaapi is not null && VaapiDecodes(video, vaapi.Decodes);
         var hdr = IsHdr(video);
 
         var (displayWidth, displayHeight) = DisplaySize(video);
@@ -127,8 +185,10 @@ public static partial class TranscodePlan
         var gop = Math.Max(12, (int)Math.Round((video.FrameRate is > 0 and < 121 ? video.FrameRate.Value : 25) * 2));
 
         var args = new List<string> { "-nostdin", "-hide_banner", "-v", "error" };
-        if (gpu) args.AddRange(["-init_hw_device", "cuda=cu:0", "-filter_hw_device", "cu"]);
-        if (gpuDecode) args.AddRange(["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"]);
+        if (cuda) args.AddRange(["-init_hw_device", "cuda=cu:0", "-filter_hw_device", "cu"]);
+        if (cuda && gpuDecode) args.AddRange(["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"]);
+        if (vaapi is not null) args.AddRange(["-init_hw_device", $"vaapi=va:{vaapi.Path}", "-filter_hw_device", "va"]);
+        if (vaapi is not null && gpuDecode) args.AddRange(["-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi", "-hwaccel_device", "va"]);
         var disc = request.Source.Disc is not null;
         if (disc)
         {
@@ -157,7 +217,18 @@ public static partial class TranscodePlan
         var audioInput = disc ? "0:a:0" : $"0:{request.Audio.Index}";
 
         var chain = new List<string>();
-        if (gpu)
+        if (vaapi is not null)
+        {
+            // The same graph for frames VAAPI decoded and frames decoded in software (uploaded here).
+            chain.Add("format=nv12|p010le|vaapi");
+            chain.Add("hwupload");
+            if (video.FieldOrder != "progressive") chain.Add("deinterlace_vaapi=rate=frame:auto=1"); // only frames flagged interlaced
+            chain.AddRange(VaapiRotation(video.Rotation));
+            chain.Add(hdr ? VaapiHdrChain(width, height) : $"scale_vaapi=w={width}:h={height}:format=nv12");
+            chain.Add("setsar=1");
+            if (frameHeight != height) chain.Add($"pad_vaapi=w={width}:h={frameHeight}:x=0:y={padTop},setsar=1");
+        }
+        else if (cuda)
         {
             chain.Add("format=nv12|p010le|cuda");
             chain.Add("hwupload");
@@ -200,9 +271,12 @@ public static partial class TranscodePlan
         {
             var subtitle = b.DiscSubpicture is not null ? "0:s:0" : b.StreamIndex is { } index ? $"1:{index}" : "1:0";
             var picture = $"[{videoInput}]{string.Join(',', chain)}[base]";
-            graph = gpu
-                ? $"{picture};[{subtitle}]scale={width}:{frameHeight},format=yuva420p,hwupload[sub];[base][sub]overlay_cuda=eof_action=pass[v]"
-                : $"{picture};[{subtitle}]scale={width}:{frameHeight}[sub];[base][sub]overlay=eof_action=pass,format=yuv420p[v]";
+            graph = encoder switch
+            {
+                TranscodeEncoder.Nvenc => $"{picture};[{subtitle}]scale={width}:{frameHeight},format=yuva420p,hwupload[sub];[base][sub]overlay_cuda=eof_action=pass[v]",
+                TranscodeEncoder.Vaapi => $"{picture};[{subtitle}]scale={width}:{frameHeight},format=yuva420p,hwupload[sub];[base][sub]overlay_vaapi=eof_action=pass[v]",
+                _ => $"{picture};[{subtitle}]scale={width}:{frameHeight}[sub];[base][sub]overlay=eof_action=pass,format=yuv420p[v]",
+            };
         }
         else graph = $"[{videoInput}]{string.Join(',', chain)}[v]";
         args.AddRange(["-filter_complex", graph, "-map", "[v]", "-map", audioInput]);
@@ -212,7 +286,8 @@ public static partial class TranscodePlan
         // No B-frames: with them the first picture comes a few frames after the start (the encoder's reordering
         // delay), and a browser asked to show the start of a replaced stream finds no picture there and waits forever.
         // Costs ~10-15 % bitrate at the same quality; also a little faster.
-        args.AddRange(gpu
+        if (vaapi is not null) args.AddRange([.. VaapiEncoder(vaapi, maxrate), "-g", gop.ToString(CultureInfo.InvariantCulture)]);
+        else args.AddRange(cuda
             ? ["-c:v", "h264_nvenc", "-preset", "p4", "-tune", "hq", "-rc", "vbr", "-cq", "23", "-b:v", "0", "-maxrate", rate, "-bufsize", buffer,
                 "-bf", "0", "-spatial-aq", "1", "-profile:v", "high", "-g", gop.ToString(CultureInfo.InvariantCulture)]
             : ["-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-maxrate", rate, "-bufsize", buffer,

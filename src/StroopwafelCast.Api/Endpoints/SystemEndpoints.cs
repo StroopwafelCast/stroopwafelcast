@@ -36,6 +36,15 @@ public static partial class SystemEndpoints
         var system = api.MapGroup("/system").WithTags("System").RequireAuthorization(Policies.Admin);
 
         system.MapGet("/status", Status);
+        system.MapPut("/transcoding", async Task<Results<Ok<TranscodingChoice>, ValidationProblem>> (TranscodingChoiceRequest request,
+            TranscodeHardware hardware, FfmpegLocator ffmpeg, IOptions<StroopwafelCastOptions> options, CancellationToken ct) =>
+        {
+            var choice = request.Hardware.Trim().ToLowerInvariant();
+            if (!TranscodeHardware.IsValidChoice(choice))
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["hardware"] = ["Choose auto, nvenc, vaapi:<device> or cpu."] });
+            await hardware.ChooseAsync(choice, ct);
+            return TypedResults.Ok(HardwareChoice(hardware, options.Value, ffmpeg));
+        });
         system.MapGet("/platform", (IOptions<StroopwafelCastOptions> options) => new PlatformResponse(
             OperatingSystem.IsWindows() ? "windows" : "linux", Path.DirectorySeparatorChar.ToString(),
             options.Value.LiveTv.Tuners.Usable, options.Value.Radio.Tuners.Usable));
@@ -92,6 +101,17 @@ public static partial class SystemEndpoints
 
     // ---- Status ------------------------------------------------------------------------------------
 
+    /// <summary>The saved choice (else the configuration's, a bare "vaapi" as the first such device) and the options; starts detection if no one has yet.</summary>
+    private static TranscodingChoice HardwareChoice(TranscodeHardware hardware, StroopwafelCastOptions options, FfmpegLocator ffmpeg)
+    {
+        if (ffmpeg.FfmpegPath is not null) hardware.EnsureDetecting(CancellationToken.None);
+        var found = hardware.KnownOptions;
+        var choice = (hardware.KnownChoice ?? options.Transcoding.Hardware).Trim().ToLowerInvariant();
+        if (choice == "vaapi") choice = found?.FirstOrDefault(o => o.Encoder == TranscodeEncoder.Vaapi)?.Id ?? TranscodeHardware.Auto;
+        if (!TranscodeHardware.IsValidChoice(choice)) choice = TranscodeHardware.Auto;
+        return new TranscodingChoice(choice, found);
+    }
+
     private static SystemStatus Status(StroopwafelCastPaths paths, FfmpegLocator ffmpeg, TranscodeHardware hardware, Remuxer remuxer, MetadataService metadata,
         TmdbStatus tmdb, IDabDecoders dab, TunerPool tuners, RadioPool radio, IOptions<StroopwafelCastOptions> options, TimeProvider time)
     {
@@ -111,7 +131,8 @@ public static partial class SystemEndpoints
 
         var radioOn = options.Value.Radio.Tuners.Usable;
         var tools = new ToolsStatus(ffmpeg.FfmpegPath, ffmpeg.FfprobePath, ffmpeg.Version, ScanEndpoints.TranscodingOf(ffmpeg, hardware, remuxer),
-            ScanEndpoints.TmdbOf(metadata, tmdb), radioOn, radioOn && dab is WelleDecoders welle ? welle.Locate().Exe : null, radioOn ? dab.Problem : null);
+            ScanEndpoints.TmdbOf(metadata, tmdb), radioOn, radioOn && dab is WelleDecoders welle ? welle.Locate().Exe : null, radioOn ? dab.Problem : null,
+            HardwareChoice(hardware, options.Value, ffmpeg));
 
         var tvTuners = options.Value.LiveTv.Tuners.Usable
             ? tuners.Devices.Select(d => new TunerDeviceStatus(d.Name, d.Error,

@@ -1,3 +1,4 @@
+using StroopwafelCast.Core.Playback;
 using StroopwafelCast.Core.Logs;
 
 namespace StroopwafelCast.Api.Endpoints;
@@ -33,8 +34,16 @@ public sealed record PlatformResponse(string Os, string Separator, bool TvTuners
 public sealed record LogCounts(int Warnings, int Errors);
 
 /// <param name="Dab">Whether radio tuners are on (welle-cli only matters then).</param>
+/// <param name="Hardware">The choice of what converts video, and what there is to choose from.</param>
 public sealed record ToolsStatus(string? FfmpegPath, string? FfprobePath, string? FfmpegVersion, TranscodingStatus Transcoding, TmdbStatusResponse Tmdb,
-    bool Dab, string? WelleCliPath, string? WelleCliProblem);
+    bool Dab, string? WelleCliPath, string? WelleCliProblem, TranscodingChoice Hardware);
+
+/// <param name="Choice"><c>auto</c>, <c>nvenc</c>, <c>vaapi:&lt;PCI address&gt;</c> or <c>cpu</c>: the saved choice, else the configuration's.</param>
+/// <param name="Options">What was found, the CPU last; null while the hardware is still being tested.</param>
+public sealed record TranscodingChoice(string Choice, IReadOnlyList<TranscodeOption>? Options);
+
+/// <param name="Hardware"><c>auto</c>, <c>nvenc</c>, <c>vaapi:&lt;PCI address&gt;</c> or <c>cpu</c>.</param>
+public sealed record TranscodingChoiceRequest(string Hardware);
 
 /// <param name="Tuners">Each tuner's state: "Free", "Watching", "Guide", "Scanning", "Idle"; with the frequency when tuned.</param>
 public sealed record TunerDeviceStatus(string Name, string? Error, IReadOnlyList<string> Tuners);
