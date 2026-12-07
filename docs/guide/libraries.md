@@ -110,8 +110,9 @@ Administration → **Metadata fetching** holds what goes for every library:
 - **Default language for new libraries.**
 - **TMDB:** switch it off and nothing is asked of TMDB. StroopwafelCast has an API key built in; if Administration
   ever says "TMDB rejected the API key", get your own free key at
-  [themoviedb.org](https://www.themoviedb.org/settings/api) and enter it here. A key is tried before it's saved.
-- **Lyrics:** switch lookups off, or enter the address of your own [LRCLIB](https://github.com/tranxuanthang/lrclib)
-  server instead of lrclib.net.
+  [themoviedb.org](https://www.themoviedb.org/settings/api), switch on **Use my own API key** and enter it. A key is
+  tried before it's saved.
+- **Lyrics:** switch lookups off, or switch on **Use my own LRCLIB server** and enter the address of your own
+  [LRCLIB](https://github.com/tranxuanthang/lrclib) instead of lrclib.net.
 
 Administration → System → **Tasks** shows the background work and lets you run it now.

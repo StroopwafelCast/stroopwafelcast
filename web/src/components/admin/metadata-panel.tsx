@@ -26,8 +26,6 @@ import { METADATA_LANGUAGES } from "@/lib/metadata-languages"
 
 type MetadataSettings = Schemas["MetadataSettingsDto"]
 
-const LRCLIB = "https://lrclib.net/"
-
 /** Administration → Metadata fetching: the default language, TMDB's key, and which LRCLIB lyrics come from. */
 export function MetadataPanel() {
   const settings = useQuery($api.queryOptions("get", "/api/admin/metadata"))
@@ -57,9 +55,13 @@ function MetadataForm({ settings }: { settings: MetadataSettings }) {
   const queryClient = useQueryClient()
   const [language, setLanguage] = useState(settings.defaultLanguage)
   const [tmdb, setTmdb] = useState(settings.tmdb)
+  const [ownKey, setOwnKey] = useState(settings.tmdbApiKey != null)
   const [key, setKey] = useState(settings.tmdbApiKey ?? "")
   const [lyrics, setLyrics] = useState(settings.lyrics)
+  const [ownLrclib, setOwnLrclib] = useState(settings.lrclibUrl != null)
   const [lrclib, setLrclib] = useState(settings.lrclibUrl ?? "")
+  // An override switched on with nothing in its field: said here, as the server takes "nothing" for the default.
+  const [missing, setMissing] = useState<{ key?: string; lrclib?: string }>({})
   const save = useMutation({
     mutationFn: () =>
       unwrap(
@@ -67,9 +69,9 @@ function MetadataForm({ settings }: { settings: MetadataSettings }) {
           body: {
             defaultLanguage: language,
             tmdb,
-            tmdbApiKey: key.trim() || null,
+            tmdbApiKey: (ownKey && key.trim()) || null,
             lyrics,
-            lrclibUrl: lrclib.trim() || null,
+            lrclibUrl: (ownLrclib && lrclib.trim()) || null,
           },
         })
       ),
@@ -93,7 +95,15 @@ function MetadataForm({ settings }: { settings: MetadataSettings }) {
       className="flex max-w-xl flex-col gap-6 p-4"
       onSubmit={(e) => {
         e.preventDefault()
-        save.mutate()
+        const empty = {
+          key: tmdb && ownKey && !key.trim() ? "Enter your key." : undefined,
+          lrclib:
+            lyrics && ownLrclib && !lrclib.trim()
+              ? "Enter your server's address."
+              : undefined,
+        }
+        setMissing(empty)
+        if (!empty.key && !empty.lrclib) save.mutate()
       }}
     >
       <FieldSet>
@@ -134,21 +144,25 @@ function MetadataForm({ settings }: { settings: MetadataSettings }) {
               Fetch posters, descriptions and cast from TMDB
             </FieldLabel>
           </Field>
-          <Field data-invalid={!!error?.fieldError("tmdbApiKey") || undefined}>
-            <FieldLabel htmlFor={`${id}-key`}>API key</FieldLabel>
-            <Input
-              id={`${id}-key`}
-              value={key}
-              onChange={(e) => setKey(e.target.value)}
-              placeholder="Built-in key"
+          <Field orientation="horizontal" data-disabled={!tmdb || undefined}>
+            <Switch
+              id={`${id}-own-key`}
+              checked={ownKey}
               disabled={!tmdb}
-              autoComplete="off"
-              spellCheck={false}
-              className="font-mono text-[0.6875rem]"
-              aria-invalid={!!error?.fieldError("tmdbApiKey") || undefined}
+              onCheckedChange={setOwnKey}
             />
-            <FieldError>{error?.fieldError("tmdbApiKey")}</FieldError>
+            <FieldLabel htmlFor={`${id}-own-key`} className="font-normal">
+              Use my own API key (overrides the built-in one)
+            </FieldLabel>
           </Field>
+          <OverrideField
+            id={`${id}-key`}
+            label="API key"
+            value={key}
+            onChange={setKey}
+            disabled={!tmdb || !ownKey}
+            error={missing.key ?? error?.fieldError("tmdbApiKey")}
+          />
         </FieldGroup>
       </FieldSet>
 
@@ -165,21 +179,25 @@ function MetadataForm({ settings }: { settings: MetadataSettings }) {
               Look up lyrics on LRCLIB
             </FieldLabel>
           </Field>
-          <Field data-invalid={!!error?.fieldError("lrclibUrl") || undefined}>
-            <FieldLabel htmlFor={`${id}-lrclib`}>LRCLIB server</FieldLabel>
-            <Input
-              id={`${id}-lrclib`}
-              value={lrclib}
-              onChange={(e) => setLrclib(e.target.value)}
-              placeholder={LRCLIB}
+          <Field orientation="horizontal" data-disabled={!lyrics || undefined}>
+            <Switch
+              id={`${id}-own-lrclib`}
+              checked={ownLrclib}
               disabled={!lyrics}
-              autoComplete="off"
-              spellCheck={false}
-              className="font-mono text-[0.6875rem]"
-              aria-invalid={!!error?.fieldError("lrclibUrl") || undefined}
+              onCheckedChange={setOwnLrclib}
             />
-            <FieldError>{error?.fieldError("lrclibUrl")}</FieldError>
+            <FieldLabel htmlFor={`${id}-own-lrclib`} className="font-normal">
+              Use my own LRCLIB server (overrides lrclib.net)
+            </FieldLabel>
           </Field>
+          <OverrideField
+            id={`${id}-lrclib`}
+            label="LRCLIB server"
+            value={lrclib}
+            onChange={setLrclib}
+            disabled={!lyrics || !ownLrclib}
+            error={missing.lrclib ?? error?.fieldError("lrclibUrl")}
+          />
         </FieldGroup>
       </FieldSet>
 
@@ -191,5 +209,42 @@ function MetadataForm({ settings }: { settings: MetadataSettings }) {
         Save
       </Button>
     </form>
+  )
+}
+
+/** A key or address that replaces the built-in one: greyed out, and not sent, while its switch is off. */
+function OverrideField({
+  id,
+  label,
+  value,
+  onChange,
+  disabled,
+  error,
+}: {
+  id: string
+  label: string
+  value: string
+  onChange: (value: string) => void
+  disabled: boolean
+  error?: string
+}) {
+  return (
+    <Field
+      data-disabled={disabled || undefined}
+      data-invalid={(!disabled && !!error) || undefined}
+    >
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Input
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={disabled}
+        autoComplete="off"
+        spellCheck={false}
+        className="font-mono text-[0.6875rem]"
+        aria-invalid={(!disabled && !!error) || undefined}
+      />
+      {!disabled && <FieldError>{error}</FieldError>}
+    </Field>
   )
 }
