@@ -2,6 +2,8 @@
 #   checks: the API types being up to date with the code, the web app's lint (with the motion check), typecheck,
 #           build and vitest.
 #   e2e:    scripts/e2e.sh, the headless walkthrough with its fakes; screenshots and logs are kept as an artifact.
+#           Only on the way to main: pull requests into main, pushes to main and manual runs (the user's call,
+#           2026-12-07: it takes ~15 minutes). Elsewhere it's skipped, which counts as passed for the required check.
 # There are no .NET tests for now (the user's call, 2026-12-02): new, generic ones are to come in this repo.
 name: CI
 
@@ -68,6 +70,7 @@ jobs:
 
   e2e:
     name: Walkthrough
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.base_ref == 'main'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

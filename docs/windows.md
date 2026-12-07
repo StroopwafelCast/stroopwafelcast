@@ -42,7 +42,7 @@
     - It starts the service and waits up to 90 s for `/api/health`, so **Open in the browser** finds it running. There's also a Start menu shortcut to `http://localhost:8097/`.
   - **Uninstall:** stops and deletes the service and the rule, and asks before deleting the data folder. The default is No, which is also what a silent uninstall does.
 - **CI** (`.github/workflows/windows.yml`, windows-2025):
-  - **Runs on:** `v*` tags, manual runs, and pull requests that touch `windows/` or the workflow. Other changes don't run it, to keep CI quick.
+  - **Runs on:** `v*` tags, manual runs, and pull requests into `main` (releases; the user's call, 2026-12-07). Pull requests into `dev` don't run it, to keep CI quick: run it by hand on a branch that changes `windows/`.
   - **Build:** the web app; `dotnet publish -r win-x64 --self-contained` with the Dockerfile's flags; jellyfin-ffmpeg in Git Bash (cached by the script's hash); then the package and `iscc`, installing Inno Setup with choco if the runner lacks it.
   - **`windows/smoke.ps1`** checks, in order:
     - the service: running, LocalSystem, delayed automatic start
