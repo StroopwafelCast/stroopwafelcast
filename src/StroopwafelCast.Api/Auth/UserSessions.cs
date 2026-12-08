@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Security.Claims;
-using StroopwafelCast.Api.Legacy;
 using StroopwafelCast.Core.Data;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -62,9 +61,8 @@ public sealed class UserSessions(IDbContextFactory<StroopwafelCastDbContext> dbF
             return;
         }
 
-        // A role or name change shows at once; a cookie from before the rename is written again under the new name.
-        var legacy = context.Properties.Items.Remove(LegacyAuth.Marker);
-        if (legacy || principal.IsInRole(Roles.Admin) != session.IsAdmin || principal.Identity?.Name != session.Username)
+        // A role or name change shows at once.
+        if (principal.IsInRole(Roles.Admin) != session.IsAdmin || principal.Identity?.Name != session.Username)
         {
             context.ReplacePrincipal(ClaimsPrincipalExtensions.CreatePrincipal(id, session.Username, session.IsAdmin, session.Stamp));
             context.ShouldRenew = true;

@@ -4,7 +4,7 @@ A self-hosted media server (Jellyfin-like): ASP.NET Core 10 + EF Core (SQLite) b
 
 **Name:** the app is **StroopwafelCast** everywhere (2026-11-28): UI text, projects, namespaces, the `StroopwafelCast:` config section, `STROOPWAFELCAST_*` variables, `stroopwafelcast.*` storage keys, `X-StroopwafelCast-*` headers. Lowercase `stroopwafelcast` for the image, repo, files and keys. Logo: a stroopwafel with a play button and broadcast arcs, and the wordmark (`web/src/assets/stroopwafelcast.png`, `mark.png`, favicon and app icons), all drawn by `scripts/render-logo.mjs`: change the script, not the PNGs.
 
-**Upgrade from before the rename:** until 0.8.1 it was NetNietFlix (Marquee in code). The old names live only in `Core/Configuration/LegacyNames.cs`, `Api/Legacy/`, `web/src/lib/legacy-storage.ts` and their tests, plus the upgrade notes in `docs/guide/updating.md` (the old images, `ljfloor/netnietflix` and `ljfloor/stroopwafelcast`, get no updates since 0.9.3). 0.9.x carries an old install over (database, backups, logs, saved passwords, sign-ins, radio links, settings, browser storage, `.marqueeignore`). **1.0.0, the first public release, removes all of it**; everyone running the app must have started 0.9 first.
+**The old name:** until 0.8.1 it was NetNietFlix (Marquee in code; the dev clone's folder is still `marquee`). 0.9.x carried old installs over; that code was removed on 2026-12-08, once everyone had upgraded (the user's call), so nothing reads the old names any more (`marquee.db`, `Marquee__*`, `MARQUEE_DATA_DIR`, `.marqueeignore`, the old cookie, CSRF header and storage keys). Don't add them back. The old images, `ljfloor/netnietflix` and `ljfloor/stroopwafelcast`, get no updates since 0.9.3.
 
 ## Rules that apply everywhere
 
@@ -37,7 +37,7 @@ The rest of this guidance lives in `docs/`, one file per subject. Read the "Star
 | [api-conventions.md](docs/api-conventions.md) | Generated API types, build-time side effects, JSON, status codes and validation, CSRF, UTC times, read-only media folders. |
 | [ui-rules.md](docs/ui-rules.md) | Density, motion, shadcn components, ScrollRow, the home-screen app, safe areas, text fields on touch screens, icons, data fetching. |
 | [plan.md](docs/plan.md) | The plan: context, the stack and its versions, the data model, and every milestone (M0–M20) with the user's choices. |
-| [guide/](docs/guide/README.md) | The user guide people get (not for Claude), published on stroopwafelcast.org: installing, Windows, updating (and coming from NetNietFlix), TrueNAS, video conversion, away from home, libraries and file names, watching, DVDs, music, music apps, live TV, recording, radio, the sticks, the TV, people, open-source parts. |
+| [guide/](docs/guide/README.md) | The user guide people get (not for Claude), published on stroopwafelcast.org: installing, Windows, updating, TrueNAS, video conversion, away from home, libraries and file names, watching, DVDs, music, music apps, live TV, recording, radio, the sticks, the TV, people, open-source parts. |
 
 ### Libraries
 
