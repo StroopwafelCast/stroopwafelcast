@@ -35,8 +35,7 @@ version on Linux.
 4. Open `http://<that computer>:8097`, create your account and add your libraries.
 
 The [guide](docs/guide/README.md) has the rest: [installing](docs/guide/install.md), [Windows](docs/guide/windows.md), updating, video conversion,
-TrueNAS, naming your files, TV and radio sticks, recording, music apps, the Xbox, and moving over from NetNietFlix
-(StroopwafelCast's old name). It's also on [stroopwafelcast.org](https://stroopwafelcast.org/docs/install/).
+TrueNAS, naming your files, TV and radio sticks, recording, music apps, and the Xbox. It's also on [stroopwafelcast.org](https://stroopwafelcast.org/docs/install/).
 
 ## Hardware encoding
 

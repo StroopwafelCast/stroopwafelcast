@@ -6,7 +6,6 @@ using StroopwafelCast.Api.Auth;
 using StroopwafelCast.Api.Endpoints;
 using StroopwafelCast.Api.Subsonic;
 using StroopwafelCast.Api.Infrastructure;
-using StroopwafelCast.Api.Legacy;
 using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.Entities;
@@ -58,15 +57,12 @@ builder.Services.AddWindowsService(o => o.ServiceName = "StroopwafelCast");
 builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(45));
 
 // ---- Paths & options -------------------------------------------------------------------------
-// Settings from before the rename (Legacy/, removed in 1.0.0) first: everything below reads the new names.
-var legacySettings = LegacyConfiguration.Map(builder.Configuration);
 var stroopwafelCastSection = builder.Configuration.GetSection(StroopwafelCastOptions.Section);
 builder.Services.Configure<StroopwafelCastOptions>(stroopwafelCastSection);
-var dataDir = LegacyConfiguration.DataDir(
-    Environment.GetEnvironmentVariable("STROOPWAFELCAST_DATA_DIR"),
-    Environment.GetEnvironmentVariable(LegacyNames.DataDirVariable),
-    stroopwafelCastSection.GetValue<string>(nameof(StroopwafelCastOptions.DataDir)),
-    StroopwafelCastPaths.DefaultDataDir(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") == "true", AppContext.BaseDirectory));
+// The variable, the setting, else /config in a container and data/ next to the app elsewhere.
+var dataDir = Environment.GetEnvironmentVariable("STROOPWAFELCAST_DATA_DIR")
+    ?? stroopwafelCastSection.GetValue<string>(nameof(StroopwafelCastOptions.DataDir))
+    ?? StroopwafelCastPaths.DefaultDataDir(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") == "true", AppContext.BaseDirectory);
 // Fully qualified, not just rooted: on Windows \data is rooted but on whichever drive the process happens to be.
 if (!Path.IsPathFullyQualified(dataDir))
     dataDir = Path.GetFullPath(dataDir, builder.Environment.ContentRootPath);
@@ -88,10 +84,7 @@ else if (string.IsNullOrEmpty(builder.Configuration["http_ports"]) && string.IsN
 // On Windows the children (ffmpeg) end with the app even when it crashes: Docker does that for the container.
 if (OperatingSystem.IsWindows() && !isGeneratingOpenApi && !EF.IsDesignTime)
     WindowsJob.KillChildrenWithThisProcess();
-// Before anything opens the database or the log files. Never for build tools (dotnet ef runs this Program too).
-var legacyFiles = isGeneratingOpenApi || EF.IsDesignTime ? [] : LegacyFiles.Upgrade(paths);
 builder.Services.AddSingleton(paths);
-builder.Services.AddSingleton<LegacyDataProtection>();
 
 // Relative to the content root, like the data dir (dev: the portable jellyfin-ffmpeg in .tools/ffmpeg). Without a
 // setting: ffmpeg/ next to the app (the Windows package), then PATH.
@@ -339,7 +332,6 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         o.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; };
         o.Events.OnValidatePrincipal = UserSessions.ValidateAsync;
     });
-builder.Services.AddLegacyAuthCookie();
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy(Policies.Admin, p => p.RequireRole(Roles.Admin));
 builder.Services.AddRateLimiter(o =>
@@ -382,16 +374,11 @@ if (!isGeneratingOpenApi)
 {
     app.Logger.LogInformation("StroopwafelCast {Version}{Commit}, data in {DataDir}", AppVersion.Version,
         AppVersion.Commit is { } commit ? $" ({commit})" : "", paths.DataDir);
-    if (legacySettings.Count > 0)
-        app.Logger.LogWarning("Settings under the old name are still read, rename them before 1.0: {Keys}", string.Join(", ", legacySettings));
-    foreach (var step in legacyFiles)
-        app.Logger.LogInformation("Upgrade: {Step}", step);
     // Read up to 0.9.6; Administration → Metadata fetching holds them now.
     foreach (var gone in new[] { "Tmdb:ApiKey", "MusicInfo:LrclibUrl" })
         if (stroopwafelCastSection[gone] is not null)
             app.Logger.LogWarning("StroopwafelCast:{Setting} is no longer read: set it in Administration → Metadata fetching", gone);
     await DatabaseInitializer.InitializeAsync(app.Services);
-    await LegacyData.UpgradeAsync(app.Services);
     _ = app.Services.GetRequiredService<HomeNetwork>(); // a wrong StroopwafelCast:HomeNetworks stops the start, not a sign-in
     await LogSetupCodeAsync(app.Services);
     // The server's id, made now so health never writes (docs/discovery.md).
