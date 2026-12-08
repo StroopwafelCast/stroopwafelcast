@@ -21,13 +21,3 @@ To go back to the version you had:
    `image: ghcr.io/stroopwafelcast/stroopwafelcast:0.9.3`, and `docker compose up -d`.
 
 Change the line back to `:latest` to get updates again.
-
-## Settings that moved
-
-- **Your own TMDB key** is set in Administration → **Metadata fetching** now. `StroopwafelCast__Tmdb__ApiKey` is no
-  longer read: enter the key there and remove the line from `compose.yaml` (the log warns while it's still there).
-
-## The old image name
-
-The image used to be `ghcr.io/ljfloor/stroopwafelcast`. That name gets no more updates: change the `image:` line to
-`ghcr.io/stroopwafelcast/stroopwafelcast:latest`, then update as above.

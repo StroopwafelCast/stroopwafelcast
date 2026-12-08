@@ -374,10 +374,6 @@ if (!isGeneratingOpenApi)
 {
     app.Logger.LogInformation("StroopwafelCast {Version}{Commit}, data in {DataDir}", AppVersion.Version,
         AppVersion.Commit is { } commit ? $" ({commit})" : "", paths.DataDir);
-    // Read up to 0.9.6; Administration → Metadata fetching holds them now.
-    foreach (var gone in new[] { "Tmdb:ApiKey", "MusicInfo:LrclibUrl" })
-        if (stroopwafelCastSection[gone] is not null)
-            app.Logger.LogWarning("StroopwafelCast:{Setting} is no longer read: set it in Administration → Metadata fetching", gone);
     await DatabaseInitializer.InitializeAsync(app.Services);
     _ = app.Services.GetRequiredService<HomeNetwork>(); // a wrong StroopwafelCast:HomeNetworks stops the start, not a sign-in
     await LogSetupCodeAsync(app.Services);
