@@ -1284,9 +1284,6 @@ function ChannelsTable() {
                     data-testid="channel-source"
                   >
                     <span className="flex items-center gap-1.5">
-                      {c.source === "Tuner" && (
-                        <Icon icon={TunerIcon} className="size-3.5 shrink-0" />
-                      )}
                       <span className="truncate">{c.sourceName}</span>
                       {c.signal && <SignalBars level={c.signal} size="sm" />}
                     </span>
