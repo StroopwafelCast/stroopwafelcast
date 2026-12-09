@@ -122,9 +122,18 @@ public sealed class TunerStore(
             .OrderBy(e => e.Service.Lcn ?? int.MaxValue).ThenBy(e => e.Service.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
         var existing = await db.TvChannels.Where(c => c.TunerSourceId == sourceId).ToListAsync(ct);
-        var identities = entries.Select(e => new ChannelIdentity(
-            DvbIds.Triplet(e.Mux.OriginalNetworkId, e.Mux.TransportStreamId, e.Service.ServiceId),
-            DvbIds.StreamKey(e.Mux.OriginalNetworkId, e.Service.ServiceId), e.Service.Name)).ToList();
+        // The same triplet on two frequencies (the scan already merged the same channel from two masts): other channels
+        // (regional slots), so their ids, and their guide channels, carry the frequency.
+        var repeated = entries.GroupBy(e => DvbIds.Triplet(e.Mux.OriginalNetworkId, e.Mux.TransportStreamId, e.Service.ServiceId))
+            .Where(g => g.Select(e => e.Mux.FrequencyHz).Distinct().Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
+        var identities = entries.Select(e =>
+        {
+            var triplet = DvbIds.Triplet(e.Mux.OriginalNetworkId, e.Mux.TransportStreamId, e.Service.ServiceId);
+            var streamKey = DvbIds.StreamKey(e.Mux.OriginalNetworkId, e.Service.ServiceId);
+            return repeated.Contains(triplet)
+                ? new ChannelIdentity(DvbIds.OnFrequency(triplet, e.Mux.FrequencyHz), DvbIds.OnFrequency(streamKey, e.Mux.FrequencyHz), e.Service.Name)
+                : new ChannelIdentity(triplet, streamKey, e.Service.Name);
+        }).ToList();
         var matches = ChannelMatcher.Match(existing.Select(c => (c.Id, new ChannelIdentity(c.TvgId, c.StreamUrl, c.Name))).ToList(), identities);
         var byId = existing.ToDictionary(c => c.Id);
         var kept = new HashSet<Guid>();
@@ -185,11 +194,22 @@ public sealed class TunerStore(
         var from = now - PastWindow;
         var to = now + FutureWindow;
         var known = (await db.EpgChannels.AsNoTracking().Where(c => c.EpgSourceId == guide.Id).Select(c => c.XmltvId).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
+        // A service's events go to its guide channel: the one on the frequency they came from when its ids repeat on
+        // other frequencies (then other multiplexes' events about it are left out: they can't say which one they mean).
+        string? Target(ServiceEvents s) =>
+            s.FrequencyHz is { } f && known.Contains(DvbIds.OnFrequency(s.XmltvId, f)) ? DvbIds.OnFrequency(s.XmltvId, f)
+            : known.Contains(s.XmltvId) ? s.XmltvId
+            : null;
+        var targets = services.Select(s => (XmltvId: Target(s), Service: s)).Where(t => t.XmltvId is not null)
+            .GroupBy(t => t.XmltvId!)
+            .Select(g => new ServiceEvents(g.Key, g.OrderBy(t => t.Service.FrequencyHz is null ? 1 : 0) // the multiplex's own first
+                .SelectMany(t => t.Service.Events).DistinctBy(e => e.EventId).OrderBy(e => e.StartUtc).ToList()))
+            .ToList();
         var written = 0;
         db.ChangeTracker.AutoDetectChangesEnabled = false;
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
-            foreach (var service in services.Where(s => known.Contains(s.XmltvId)))
+            foreach (var service in targets)
             {
                 var events = service.Events.Where(e => e.EndUtc > from && e.StartUtc < to && e.Title is not null).ToList();
                 if (events.Count == 0) continue;

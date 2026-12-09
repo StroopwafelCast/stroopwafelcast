@@ -243,7 +243,7 @@ public sealed class TunerWorker(
             }
             using (lease)
             {
-                var collector = new EitCollector();
+                var collector = new EitCollector(mux.Tuning.FrequencyHz);
                 using var subscription = lease.Session.Subscribe([SiIds.EitPid], collector.Push);
                 var started = DateTime.UtcNow;
                 using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct, lease.Ended);
@@ -286,7 +286,7 @@ public sealed class TunerGuideFeed(TunerInbox inbox, LiveTvQueue liveQueue)
         {
             if (session.IsEnded || session.WatchLeases == 0 || _feeds.ContainsKey(session)) continue;
             if (!sourcesByDevice.TryGetValue(session.Device.Key, out var sourceId)) continue;
-            var collector = new EitCollector();
+            var collector = new EitCollector(session.Tuning.FrequencyHz);
             _feeds[session] = (sourceId, collector, session.Subscribe([SiIds.EitPid], collector.Push));
         }
         var flushed = new HashSet<Guid>();

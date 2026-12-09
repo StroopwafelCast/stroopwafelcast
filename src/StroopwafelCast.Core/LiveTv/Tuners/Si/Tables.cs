@@ -275,6 +275,9 @@ public sealed record Eit(byte TableId, int ServiceId, int TransportStreamId, int
 {
     public bool IsPresentFollowing => TableId is SiIds.EitPfActual or SiIds.EitPfOther;
 
+    /// <summary>About this multiplex's own services (present/following 0x4E, schedule 0x50–0x5F), not another's.</summary>
+    public bool IsActual => TableId is SiIds.EitPfActual or >= 0x50 and <= 0x5F;
+
     public static bool IsEit(byte tableId) => tableId is >= 0x4E and <= 0x6F;
 
     public static Eit Parse(ReadOnlySpan<byte> s)
