@@ -48,6 +48,7 @@ public sealed record LibraryResponse(
     bool FetchLyrics,
     bool SeekPreviews,
     bool FindIntros,
+    bool MeasureLoudness,
     IReadOnlyList<string> Paths,
     IReadOnlyList<LibraryFolderResponse> Folders,
     LibraryCounts Counts,
@@ -61,16 +62,17 @@ public sealed record LibraryResponse(
 /// <param name="FetchLyrics">Music: lyrics from LRCLIB for songs without their own.</param>
 /// <param name="SeekPreviews">Films and shows: thumbnails for the seek bar, made in the background.</param>
 /// <param name="FindIntros">Shows: episodes' intros and end credits, found in the background.</param>
+/// <param name="MeasureLoudness">Music: songs' loudness measured in the background, so they play about as loud.</param>
 public sealed record CreateLibraryRequest(string Name, LibraryType Type, IReadOnlyList<string> Paths, string? MetadataLanguage, bool WatchFolders = true,
     bool AutoCollections = true, bool FetchFromInternet = true, bool SeekPreviews = true, bool FindIntros = true,
-    bool FetchLyrics = true);
+    bool FetchLyrics = true, bool MeasureLoudness = true);
 
 /// <summary>A folder in an update. An existing folder keeps its id, so repointing it keeps its items.</summary>
 public sealed record LibraryFolderInput(Guid? Id, string Path);
 
 public sealed record UpdateLibraryRequest(string Name, IReadOnlyList<LibraryFolderInput> Folders, string? MetadataLanguage, bool PreferLocalArt,
     bool WatchFolders = true, bool AutoCollections = true, bool FetchFromInternet = true, bool SeekPreviews = true, bool FindIntros = true,
-    bool FetchLyrics = true);
+    bool FetchLyrics = true, bool MeasureLoudness = true);
 
 public sealed record ValidatePathRequest(string Path);
 

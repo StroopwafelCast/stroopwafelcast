@@ -21,7 +21,8 @@ public static class SubsonicMapping
 
     public static int? Seconds(long? ticks) => ticks is { } t ? (int)Math.Round(t / (double)TimeSpan.TicksPerSecond) : null;
 
-    private sealed record FileRow(Guid ItemId, long Size, long? Bitrate, string? Container, string? Codec, string RelativePath);
+    private sealed record FileRow(Guid ItemId, long Size, long? Bitrate, string? Container, string? Codec, string RelativePath,
+        double? TrackGain, double? TrackPeak, double? AlbumGain, double? AlbumPeak);
 
     private static async Task<Dictionary<Guid, DateTime>> StarredAsync(SubsonicRequest r, IReadOnlyCollection<Guid> ids) =>
         ids.Count == 0
@@ -54,7 +55,8 @@ public static class SubsonicMapping
     {
         var ids = tracks.Select(t => t.Id).Distinct().ToList();
         var files = (await r.Db.MediaFiles.AsNoTracking().Where(f => ids.Contains(f.ItemId))
-                .Select(f => new FileRow(f.ItemId, f.Size, f.Bitrate, f.Container, f.DefaultAudioCodec, f.RelativePath)).ToListAsync(r.Ct))
+                .Select(f => new FileRow(f.ItemId, f.Size, f.Bitrate, f.Container, f.DefaultAudioCodec, f.RelativePath,
+                    f.TrackGain, f.TrackPeak, f.AlbumGain, f.AlbumPeak)).ToListAsync(r.Ct))
             .GroupBy(f => f.ItemId).ToDictionary(g => g.Key, g => g.First());
         var starred = await StarredAsync(r, ids);
         return tracks.Select(t => Song(t, files.GetValueOrDefault(t.Id), starred.TryGetValue(t.Id, out var s) ? s : null, element)).ToList();
@@ -79,10 +81,21 @@ public static class SubsonicMapping
             .Attr("discNumber", t.DiscNumber).Attr("created", t.DateAdded).Attr("starred", starred)
             .Attr("albumId", t.AlbumId).Attr("artistId", artists[0].Id).Attr("type", "music").Attr("mediaType", "song")
             .Attr("displayArtist", display).Attr("displayAlbumArtist", t.AlbumArtist.Name)
-            .List("artists", artists.Select(a => Ref("artists", a))).List("albumArtists", [Ref("albumArtists", t.AlbumArtist)]);
+            .List("artists", artists.Select(a => Ref("artists", a))).List("albumArtists", [Ref("albumArtists", t.AlbumArtist)])
+            .Add(ReplayGain(f));
         node.Id = t.Id;
         return Genres(node, t.Genres);
     }
+
+    /// <summary>
+    /// OpenSubsonic's replayGain (apps like Amperfy apply it): from the song's tags or measured. Left out until something
+    /// is known (never zeros: that would say the song is exactly at the reference).
+    /// </summary>
+    private static SubsonicNode? ReplayGain(FileRow? f) =>
+        f is { TrackGain: not null } or { AlbumGain: not null }
+            ? new SubsonicNode("replayGain").Attr("trackGain", f.TrackGain).Attr("albumGain", f.AlbumGain)
+                .Attr("trackPeak", f.TrackGain is null ? null : f.TrackPeak).Attr("albumPeak", f.AlbumGain is null ? null : f.AlbumPeak)
+            : null;
 
     // ---- Albums and artists --------------------------------------------------------------------
 

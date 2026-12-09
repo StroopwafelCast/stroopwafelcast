@@ -8,6 +8,7 @@ using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.Images;
 using StroopwafelCast.Core.LiveTv;
 using StroopwafelCast.Core.LiveTv.Tuners;
+using StroopwafelCast.Core.Music;
 using StroopwafelCast.Core.Music.Online;
 using StroopwafelCast.Core.Scanning;
 using StroopwafelCast.Core.Tasks;
@@ -48,7 +49,7 @@ public static class TaskEndpoints
     }
 
     private static async Task<List<SystemTask>> ListAsync(StroopwafelCastDbContext db, TaskBoard board, ScanProgress scans, ArtworkPrefetcher artwork,
-        MusicInfoService music, DvdMenuPreparer discs, TrickplayService trickplay, SegmentService segments, LiveTvQueue liveTv,
+        MusicInfoService music, DvdMenuPreparer discs, TrickplayService trickplay, SegmentService segments, LoudnessService loudness, LiveTvQueue liveTv,
         TunerQueue tunerQueue, IOptions<StroopwafelCastOptions> options, CancellationToken ct)
     {
         var o = options.Value;
@@ -56,7 +57,7 @@ public static class TaskEndpoints
 
         // Library scans: the database keeps how the last went.
         var libraries = await db.Libraries.AsNoTracking().Where(l => l.Type != LibraryType.Recordings).OrderBy(l => l.SortOrder)
-            .Select(l => new { l.Id, l.Name, l.Type, l.FetchFromInternet, l.SeekPreviews, l.FindIntros, l.LastScanAt, l.LastScanStatus, l.LastScanSummary })
+            .Select(l => new { l.Id, l.Name, l.Type, l.FetchFromInternet, l.SeekPreviews, l.FindIntros, l.MeasureLoudness, l.LastScanAt, l.LastScanStatus, l.LastScanSummary })
             .ToListAsync(ct);
         var snapshots = scans.Snapshot().ToDictionary(s => s.LibraryId);
         foreach (var l in libraries)
@@ -82,6 +83,9 @@ public static class TaskEndpoints
         if (libraries.Any(l => l.Type == LibraryType.Shows && l.FindIntros))
             list.Add(Pass(SegmentService.TaskKey, Media, "Find intros and credits", segments.Enabled, segments.Busy, segments.RetryAt, board,
                 "After the next scan of shows"));
+        if (libraries.Any(l => l.Type == LibraryType.Music && l.MeasureLoudness) && loudness.Measures)
+            list.Add(Pass(LoudnessService.TaskKey, Media, "Measure loudness for auto-gain", true, loudness.Busy, loudness.RetryAt, board,
+                "After the next music scan"));
 
         // Live TV and radio: playlists and guides keep their last refresh themselves.
         var auto = o.LiveTv.AutoRefresh;
@@ -174,7 +178,7 @@ public static class TaskEndpoints
 
     private static async Task<Results<Accepted, NotFound, Conflict<string>>> RunAsync(string key, StroopwafelCastDbContext db, ScanQueue scans,
         ArtworkPrefetcher artwork, MusicInfoService music, DvdMenuPreparer discs, TrickplayService trickplay, SegmentService segments,
-        LiveTvQueue liveTv, TunerQueue tunerQueue, CancellationToken ct)
+        LoudnessService loudness, LiveTvQueue liveTv, TunerQueue tunerQueue, CancellationToken ct)
     {
         var colon = key.IndexOf(':');
         var (kind, idText) = colon < 0 ? (key, null) : (key[..colon], key[(colon + 1)..]);
@@ -203,6 +207,9 @@ public static class TaskEndpoints
             case SegmentService.TaskKey:
                 if (!segments.Enabled) return TypedResults.Conflict("Finding intros and credits is off.");
                 segments.Request();
+                break;
+            case LoudnessService.TaskKey:
+                loudness.Request();
                 break;
             case "playlist" when id is { } source && await db.M3uSources.AnyAsync(s => s.Id == source, ct):
                 liveTv.Enqueue(new LiveTvJob(LiveTvJobKind.RefreshPlaylist, source));

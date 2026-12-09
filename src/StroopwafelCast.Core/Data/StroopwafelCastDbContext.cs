@@ -116,6 +116,7 @@ public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbC
             e.Property(x => x.FetchLyrics).HasDefaultValue(true).HasSentinel(true);
             e.Property(x => x.SeekPreviews).HasDefaultValue(true).HasSentinel(true);
             e.Property(x => x.FindIntros).HasDefaultValue(true).HasSentinel(true);
+            e.Property(x => x.MeasureLoudness).HasDefaultValue(true).HasSentinel(true);
         });
 
         b.Entity<LibraryFolder>(e => e.Property(x => x.Path).HasMaxLength(1024));
@@ -163,6 +164,7 @@ public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbC
             e.Property(x => x.RelativePath).HasMaxLength(1024);
             e.Property(x => x.TagsJson).HasMaxLength(8192);
             e.Property(x => x.SegmentsKey).HasMaxLength(64);
+            e.Property(x => x.LoudnessKey).HasMaxLength(64);
             e.HasIndex(x => new { x.LibraryFolderId, x.RelativePath }).IsUnique();
         });
 

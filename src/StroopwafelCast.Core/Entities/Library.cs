@@ -66,6 +66,13 @@ public sealed class Library
     /// </summary>
     public bool FindIntros { get; set; } = true;
 
+    /// <summary>
+    /// Music: songs without ReplayGain tags have their loudness measured in the background
+    /// (<see cref="Music.LoudnessService"/>), so they play about as loud. Off: nothing new is measured; what was stays,
+    /// and the files' own tags still count.
+    /// </summary>
+    public bool MeasureLoudness { get; set; } = true;
+
     public int SortOrder { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     /// <summary>When the last scan finished.</summary>

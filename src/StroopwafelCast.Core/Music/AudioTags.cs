@@ -42,6 +42,12 @@ public sealed record AudioTags
     /// <summary>mp3, aac, alac, flac, vorbis, opus, wmav2, pcm, ape, wavpack, or null when unknown.</summary>
     public string? Codec { get; init; }
 
+    /// <summary>The song's ReplayGain from its tags (dB to −18 LUFS; Opus's R128 gain converted), or null.</summary>
+    public double? TrackGain { get; init; }
+
+    /// <summary>The song's peak from its ReplayGain tags (1 = full scale), or null.</summary>
+    public double? TrackPeak { get; init; }
+
     /// <summary>The tags hold a picture (a cover).</summary>
     public bool HasPicture { get; init; }
 

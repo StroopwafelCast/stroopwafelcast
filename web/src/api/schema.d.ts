@@ -7564,6 +7564,8 @@ export interface components {
             findIntros: boolean;
             /** @default true */
             fetchLyrics: boolean;
+            /** @default true */
+            measureLoudness: boolean;
         };
         CreatePlaylistRequest: {
             name: string;
@@ -8373,6 +8375,7 @@ export interface components {
             fetchLyrics: boolean;
             seekPreviews: boolean;
             findIntros: boolean;
+            measureLoudness: boolean;
             paths: string[];
             folders: components["schemas"]["LibraryFolderResponse"][];
             counts: components["schemas"]["LibraryCounts"];
@@ -9492,6 +9495,14 @@ export interface components {
             playCount: number;
             /** Format: date-time */
             lastPlayedAt: null | string;
+            /** Format: double */
+            trackGain?: null | number;
+            /** Format: double */
+            trackPeak?: null | number;
+            /** Format: double */
+            albumGain?: null | number;
+            /** Format: double */
+            albumPeak?: null | number;
         };
         /** @enum {unknown} */
         TranscodeEncoder: "Nvenc" | "Cpu" | "Vaapi" | null;
@@ -9641,6 +9652,8 @@ export interface components {
             findIntros: boolean;
             /** @default true */
             fetchLyrics: boolean;
+            /** @default true */
+            measureLoudness: boolean;
         };
         UpdatePlaylistRequest: {
             name: string;

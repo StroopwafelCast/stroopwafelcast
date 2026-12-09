@@ -21,6 +21,13 @@ import type { Sleep } from "@/components/audio/sleep-menu"
 import { useTab } from "@/components/audio/tab"
 import { saveVolume, storedVolume } from "@/components/audio/volume"
 import { prefersNativeHls } from "@/components/live/hls-engine"
+import {
+  gainFactor,
+  gainFor,
+  type GainMode,
+  saveGainMode,
+  storedGainMode,
+} from "@/components/music/gain"
 import { counts, listenedMore } from "@/components/music/play-count"
 import * as Q from "@/components/music/queue"
 import { artworkUrl, imageUrl } from "@/lib/images"
@@ -30,7 +37,8 @@ import { artworkUrl, imageUrl } from "@/lib/images"
  * full-screen routes in the layout, like the radio's), fed the files themselves with range requests, the next one
  * when a song ends: Platenkast's way, which keeps playing on a locked iPhone. Songs the browser can't play are asked
  * for converted (AAC, made once on the server). The radio and music never play at once: starting one stops the other,
- * and the film and TV players pause music.
+ * and the film and TV players pause music. Where the page may set the volume (not iOS), the element plays through a
+ * Web Audio gain that evens out songs' loudness (`gain.ts`).
  */
 
 export type MusicStatus = "idle" | "loading" | "playing" | "paused" | "error"
@@ -42,8 +50,10 @@ export type MusicApi = {
   shuffle: boolean
   repeat: Q.Repeat
   volume: number
-  /** iOS doesn't let a page set the volume. */
+  /** iOS doesn't let a page set the volume (nor even out loudness). */
   volumeLocked: boolean
+  gainMode: GainMode
+  setGainMode: (mode: GainMode) => void
   /** Seconds left on the sleep timer (null: not set) and whether it stops at the end of this song. */
   sleepLeft: number | null
   sleepEndOfSong: boolean
@@ -182,6 +192,10 @@ export function MusicPlayerProvider({
     () => prefersNativeHls() && navigator.maxTouchPoints > 0,
     []
   )
+  const [gainMode, setGainModeState] = useState(storedGainMode)
+  const gainModeRef = useRef(gainMode)
+  /** The element routed through a gain node: made once, inside a tap (an AudioContext made without one stays silent). */
+  const graphRef = useRef<{ ctx: AudioContext; gain: GainNode } | null>(null)
   const sleepAtRef = useRef<number | null>(null)
   const [sleepLeft, setSleepLeft] = useState<number | null>(null)
   const [sleepEndOfSong, setSleepEndOfSong] = useState(false)
@@ -211,6 +225,50 @@ export function MusicPlayerProvider({
       : null
   )
 
+  /** The gain node, made the first time it's needed inside a tap or key press; null on iOS, while off, or outside one. */
+  const ensureGraph = useCallback(() => {
+    const audio = audioRef.current
+    const graph = graphRef.current
+    if (graph) {
+      if (graph.ctx.state !== "running") void graph.ctx.resume().catch(() => {})
+      return graph
+    }
+    if (
+      !audio ||
+      volumeLocked ||
+      gainModeRef.current === "off" ||
+      typeof AudioContext === "undefined" ||
+      navigator.userActivation?.isActive === false
+    )
+      return null
+    try {
+      const ctx = new AudioContext()
+      const gain = ctx.createGain()
+      ctx.createMediaElementSource(audio).connect(gain).connect(ctx.destination)
+      graphRef.current = { ctx, gain }
+      void ctx.resume().catch(() => {})
+      return graphRef.current
+    } catch {
+      return null
+    }
+  }, [volumeLocked])
+
+  /** Sets the gain for the queue's current song (when a song loads, and when the mode changes). */
+  const applyGain = useCallback(() => {
+    const graph = ensureGraph()
+    if (!graph) return
+    const q = queueRef.current
+    const value = gainFactor(
+      gainFor(
+        q.entries.map((e) => e.track),
+        q.index,
+        gainModeRef.current,
+        q.original != null
+      )
+    )
+    graph.gain.gain.setValueAtTime(value, graph.ctx.currentTime)
+  }, [ensureGraph])
+
   /** Loads a song into the element; plays it when asked (inside a tap for the first one: iOS). */
   const loadTrack = useCallback(
     (
@@ -225,6 +283,7 @@ export function MusicPlayerProvider({
       loadedRef.current = { id: track.id, converted: convert }
       startAtRef.current = startAt
       listenedRef.current = { seconds: 0, at: startAt, counted: false }
+      applyGain()
       audio.src = streamUrl(track, convert)
       setTime({
         position: startAt,
@@ -240,7 +299,7 @@ export function MusicPlayerProvider({
         })
       } else setStatus("paused")
     },
-    []
+    [applyGain]
   )
 
   const go = useCallback(
@@ -276,9 +335,10 @@ export function MusicPlayerProvider({
     }
     if (audio.paused) {
       setStatus("loading")
+      applyGain()
       audio.play().catch(() => setStatus("paused"))
     } else audio.pause()
-  }, [loadTrack, status, time.position])
+  }, [loadTrack, applyGain, status, time.position])
 
   const next = useCallback(() => {
     const following = Q.next(queueRef.current)
@@ -401,6 +461,16 @@ export function MusicPlayerProvider({
     saveVolume(v)
   }, [])
 
+  const setGainMode = useCallback(
+    (mode: GainMode) => {
+      gainModeRef.current = mode
+      setGainModeState(mode)
+      saveGainMode(mode)
+      if (graphRef.current || Q.current(queueRef.current)) applyGain()
+    },
+    [applyGain]
+  )
+
   const setSleep = useCallback((sleep: Sleep) => {
     const audio = audioRef.current
     if (audio) audio.volume = storedVolume()
@@ -472,7 +542,12 @@ export function MusicPlayerProvider({
         startAtRef.current = 0
       }
     }
-    const onPlaying = () => setStatus("playing")
+    const onPlaying = () => {
+      setStatus("playing")
+      // A context the browser suspended (another tab, a call) would keep the routed element silent.
+      const ctx = graphRef.current?.ctx
+      if (ctx && ctx.state !== "running") void ctx.resume().catch(() => {})
+    }
     const onPause = () => setStatus((s) => (s === "error" ? s : "paused"))
     const onWaiting = () => setStatus("loading")
     const onTime = () => {
@@ -754,6 +829,8 @@ export function MusicPlayerProvider({
       repeat: queue.repeat,
       volume,
       volumeLocked,
+      gainMode,
+      setGainMode,
       sleepLeft,
       sleepEndOfSong,
       play,
@@ -779,6 +856,8 @@ export function MusicPlayerProvider({
       status,
       volume,
       volumeLocked,
+      gainMode,
+      setGainMode,
       sleepLeft,
       sleepEndOfSong,
       play,

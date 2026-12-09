@@ -30,6 +30,22 @@ music folder (`/media/music`).
   from the queue. **Shared** lets everyone else play one too.
 - Songs a browser can't play (WMA, or ALAC in Chrome) are converted when they're played.
 
+## Even loudness
+
+Songs from different albums play about as loud. **Even out loudness** (the wave button in the player bar, or in Now
+playing on a phone) chooses how:
+
+- **Automatic:** an album played in order keeps its own quieter and louder songs; anything else is evened out song by
+  song.
+- **Per song**, **Per album** or **Off**.
+
+Each device remembers its choice. Songs with ReplayGain tags use those; the others are measured by the server, unless
+the library's **Measure loudness for auto-gain** switch (on its Advanced tab) is off.
+
+> [!NOTE]
+> On an iPhone or iPad a web page can't change the volume, so songs play as they are there. A
+> [music app](music-apps.md) evens them out instead.
+
 ## Lyrics
 
 The **Lyrics** button in the player bar opens a panel on the right with the playing song and its lyrics; it stays open
