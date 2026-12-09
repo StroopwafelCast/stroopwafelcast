@@ -36,6 +36,7 @@ public sealed partial class LibraryScanner(
     Music.Online.MusicInfoService musicInfo,
     Trickplay.TrickplayService trickplay,
     Segments.SegmentService segments,
+    Music.LoudnessService loudness,
     IOptions<StroopwafelCastOptions> options,
     ILogger<LibraryScanner> logger)
 {
@@ -88,6 +89,7 @@ public sealed partial class LibraryScanner(
         if (library.Type != LibraryType.Music) trickplay.Request(); // and seek previews
         if (library.Type == LibraryType.Shows && library.FindIntros) segments.Request(); // and episodes' intros and credits
         if (library.Type == LibraryType.Music && library.FetchFromInternet) musicInfo.Request(); // and artists' pictures and info
+        if (library.Type == LibraryType.Music) loudness.Request(); // and songs' loudness (tags count even with measuring off)
     }
 
     private async Task<ScanStatus> ScanVideoAsync(Library library, ScanProgress.State state, ScanStats stats, CancellationToken ct)

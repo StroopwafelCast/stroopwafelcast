@@ -10,6 +10,7 @@ export {
   ArrowDown01Icon as ArrowDownIcon,
   ArrowUp01Icon as ArrowUpIcon,
   ArrowUpDownIcon as SortIcon,
+  AudioWave01Icon as LoudnessIcon,
   Cancel01Icon as CloseIcon,
   Calendar03Icon as CalendarIcon,
   Album02Icon as CollectionIcon,

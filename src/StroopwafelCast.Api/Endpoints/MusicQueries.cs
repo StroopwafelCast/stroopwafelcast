@@ -57,7 +57,8 @@ internal static class MusicQueries
         var rows = await tracks.Select(t => new
         {
             t.Id, t.Title, t.ParentId, t.DiscNumber, t.TrackNumber, t.RuntimeTicks, t.Year, t.Genres, t.DateAdded,
-            File = t.Files.Select(f => new { f.Container, f.DefaultAudioCodec, f.MissingSince }).FirstOrDefault(),
+            File = t.Files.Select(f => new { f.Container, f.DefaultAudioCodec, f.MissingSince, f.TrackGain, f.TrackPeak, f.AlbumGain, f.AlbumPeak })
+                .FirstOrDefault(),
             User = db.UserItemData.Where(u => u.UserId == userId && u.ItemId == t.Id).Select(u => new { u.IsFavorite, u.PlayCount, u.LastPlayedAt }).FirstOrDefault(),
         }).ToListAsync(ct);
         if (rows.Count == 0) return [];
@@ -83,7 +84,7 @@ internal static class MusicQueries
                 new ArtistRef(album?.ParentId ?? Guid.Empty, album?.ArtistName ?? MusicNaming.UnknownArtist),
                 ItemQueries.Ref(album?.PrimaryImageId, album?.PrimaryImageHash), r.DiscNumber, r.TrackNumber, r.RuntimeTicks, r.Year, r.Genres,
                 r.File?.Container, r.File?.DefaultAudioCodec, r.DateAdded, r.File?.MissingSince is not null, r.User?.IsFavorite == true,
-                r.User?.PlayCount ?? 0, r.User?.LastPlayedAt);
+                r.User?.PlayCount ?? 0, r.User?.LastPlayedAt, r.File?.TrackGain, r.File?.TrackPeak, r.File?.AlbumGain, r.File?.AlbumPeak);
         }).ToList();
     }
 

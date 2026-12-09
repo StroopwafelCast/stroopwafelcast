@@ -353,6 +353,11 @@ namespace StroopwafelCast.Core.Data.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("MeasureLoudness")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
                     b.Property<string>("MetadataLanguage")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -509,6 +514,12 @@ namespace StroopwafelCast.Core.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<double?>("AlbumGain")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("AlbumPeak")
+                        .HasColumnType("REAL");
+
                     b.Property<int?>("AudioChannels")
                         .HasColumnType("INTEGER");
 
@@ -547,6 +558,10 @@ namespace StroopwafelCast.Core.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<Guid>("LibraryFolderId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LoudnessKey")
+                        .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
                     b.Property<int>("MissingScans")
@@ -593,6 +608,12 @@ namespace StroopwafelCast.Core.Data.Migrations
 
                     b.Property<int>("TagsVersion")
                         .HasColumnType("INTEGER");
+
+                    b.Property<double?>("TrackGain")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("TrackPeak")
+                        .HasColumnType("REAL");
 
                     b.Property<string>("VideoCodec")
                         .HasColumnType("TEXT");

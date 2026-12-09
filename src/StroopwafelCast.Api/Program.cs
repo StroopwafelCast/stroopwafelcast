@@ -171,6 +171,7 @@ builder.Services.AddSingleton<StroopwafelCast.Core.Trickplay.TrickplayStore>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Trickplay.TrickplayService>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Segments.SegmentStore>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Segments.SegmentService>();
+builder.Services.AddSingleton<StroopwafelCast.Core.Music.LoudnessService>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Discs.DvdSubtitles>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Music.AudioConversions>();
 builder.Services.AddSingleton<StroopwafelCast.Api.Subsonic.SubsonicThrottle>();
@@ -298,6 +299,7 @@ if (!isGeneratingOpenApi)
     builder.Services.AddHostedService<DvdMenuPrepareService>();
     builder.Services.AddHostedService<TrickplayBackgroundService>();
     builder.Services.AddHostedService<SegmentBackgroundService>();
+    builder.Services.AddHostedService<LoudnessBackgroundService>();
     builder.Services.AddHostedService<DiscoveryService>();
     // Last, so it stops first: recordings let go of their channels before the hubs shut down.
     builder.Services.AddHostedService<RecorderService>();

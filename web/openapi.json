@@ -7241,6 +7241,10 @@
           "fetchLyrics": {
             "type": "boolean",
             "default": true
+          },
+          "measureLoudness": {
+            "type": "boolean",
+            "default": true
           }
         }
       },
@@ -10460,6 +10464,7 @@
           "fetchLyrics",
           "seekPreviews",
           "findIntros",
+          "measureLoudness",
           "paths",
           "folders",
           "counts",
@@ -10501,6 +10506,9 @@
             "type": "boolean"
           },
           "findIntros": {
+            "type": "boolean"
+          },
+          "measureLoudness": {
             "type": "boolean"
           },
           "paths": {
@@ -15081,6 +15089,34 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "trackGain": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "trackPeak": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "albumGain": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "albumPeak": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
@@ -15662,6 +15698,10 @@
             "default": true
           },
           "fetchLyrics": {
+            "type": "boolean",
+            "default": true
+          },
+          "measureLoudness": {
             "type": "boolean",
             "default": true
           }

@@ -5,6 +5,7 @@ import { CSS } from "@dnd-kit/utilities"
 import type { TrackSummary } from "@/api/client"
 import { SortableRows } from "@/components/admin/sortable-rows"
 import { SleepMenu } from "@/components/audio/sleep-menu"
+import { LoudnessMenu } from "@/components/music/loudness-menu"
 import { Icon } from "@/components/icon"
 import { useUserData } from "@/components/media/use-user-data"
 import { ArtistLinks } from "@/components/music/artist-links"
@@ -187,6 +188,11 @@ export function MusicBar() {
                   }
                 />
               </div>
+            )}
+            {!music.volumeLocked && (
+              <span className="hidden md:inline-flex">
+                <LoudnessMenu mode={music.gainMode} onSet={music.setGainMode} />
+              </span>
             )}
             <span className="hidden md:inline-flex">
               <SleepMenu
@@ -666,12 +672,17 @@ function NowPlaying({ onClose }: { onClose: () => void }) {
         <Timeline className="max-w-none" />
         <Controls big />
         <div className="flex justify-between">
-          <SleepMenu
-            left={music.sleepLeft}
-            endOfSong={music.sleepEndOfSong}
-            label="Stop playing after"
-            onSet={music.setSleep}
-          />
+          <div className="flex">
+            <SleepMenu
+              left={music.sleepLeft}
+              endOfSong={music.sleepEndOfSong}
+              label="Stop playing after"
+              onSet={music.setSleep}
+            />
+            {!music.volumeLocked && (
+              <LoudnessMenu mode={music.gainMode} onSet={music.setGainMode} />
+            )}
+          </div>
           <Button
             variant="ghost"
             size="icon"

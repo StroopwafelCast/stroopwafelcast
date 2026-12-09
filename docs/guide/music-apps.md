@@ -16,6 +16,8 @@ Each person makes their own.
 - An app's streaming quality setting (for 4G) gets songs converted to that bitrate. Formats phones don't play (WMA,
   APE, WavPack) are converted too.
 - **Radio:** the app lists your radio stations under Internet radio, favourites first.
+- **Even loudness:** apps that support ReplayGain (Amperfy, …) get each song's and album's loudness, the same as the
+  player's [even loudness](music.md#even-loudness). Switch ReplayGain on in the app's settings.
 - **Lyrics:** apps that show lyrics (Symfonium, Amperfy, …) get the same [lyrics](music.md#lyrics) as the player, synced
   where known.
 
