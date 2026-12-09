@@ -3655,6 +3655,36 @@
         }
       }
     },
+    "/api/livetv/channels/{id}/signal": {
+      "get": {
+        "tags": [
+          "Live TV"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveSignalResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/livetv/channels/{id}/leave": {
       "post": {
         "tags": [
@@ -6053,7 +6083,8 @@
           "guideSourceName",
           "xmltvId",
           "guideChannelName",
-          "programmeCount"
+          "programmeCount",
+          "signal"
         ],
         "type": "object",
         "properties": {
@@ -6145,6 +6176,16 @@
           "programmeCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "signal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SignalLevel"
+              }
+            ]
           }
         }
       },
@@ -10634,6 +10675,24 @@
           }
         }
       },
+      "LiveSignalResponse": {
+        "required": [
+          "signal"
+        ],
+        "type": "object",
+        "properties": {
+          "signal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SignalLevel"
+              }
+            ]
+          }
+        }
+      },
       "LiveSourceKind": {
         "enum": [
           "Playlist",
@@ -12650,7 +12709,8 @@
       "RadioNowResponse": {
         "required": [
           "entries",
-          "slide"
+          "slide",
+          "signal"
         ],
         "type": "object",
         "properties": {
@@ -12664,6 +12724,16 @@
             "type": [
               "null",
               "string"
+            ]
+          },
+          "signal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SignalLevel"
+              }
             ]
           }
         }
@@ -12689,7 +12759,7 @@
           "label",
           "frequencyHz",
           "ensembleLabel",
-          "signalDb",
+          "signal",
           "quality"
         ],
         "type": "object",
@@ -12710,12 +12780,15 @@
               "string"
             ]
           },
-          "signalDb": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
+          "signal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SignalLevel"
+              }
+            ]
           },
           "quality": {
             "$ref": "#/components/schemas/ReceptionQuality"
@@ -12748,6 +12821,9 @@
           "stations": {
             "type": "integer",
             "format": "int32"
+          },
+          "signal": {
+            "$ref": "#/components/schemas/SignalLevel"
           }
         }
       },
@@ -13919,6 +13995,9 @@
               "null",
               "string"
             ]
+          },
+          "signal": {
+            "$ref": "#/components/schemas/SignalLevel"
           }
         }
       },
@@ -14239,6 +14318,22 @@
           },
           "choice": {
             "$ref": "#/components/schemas/SubtitleChoice"
+          }
+        }
+      },
+      "SignalLevel": {
+        "required": [
+          "bars",
+          "label"
+        ],
+        "type": "object",
+        "properties": {
+          "bars": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "label": {
+            "type": "string"
           }
         }
       },
@@ -15207,9 +15302,7 @@
         "required": [
           "name",
           "frequency",
-          "signalDbm",
-          "signalPercent",
-          "cnrDb"
+          "signal"
         ],
         "type": "object",
         "properties": {
@@ -15219,26 +15312,8 @@
           "frequency": {
             "type": "string"
           },
-          "signalDbm": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "signalPercent": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "cnrDb": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
+          "signal": {
+            "$ref": "#/components/schemas/SignalLevel"
           }
         }
       },
@@ -15450,9 +15525,7 @@
           "index",
           "state",
           "multiplex",
-          "signalDbm",
-          "signalPercent",
-          "cnrDb"
+          "signal"
         ],
         "type": "object",
         "properties": {
@@ -15469,26 +15542,15 @@
               "string"
             ]
           },
-          "signalDbm": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "signalPercent": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "cnrDb": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
+          "signal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SignalLevel"
+              }
+            ]
           }
         }
       },

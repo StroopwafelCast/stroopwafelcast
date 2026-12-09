@@ -4452,6 +4452,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/livetv/channels/{id}/signal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LiveSignalResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/livetv/channels/{id}/leave": {
         parameters: {
             query?: never;
@@ -7270,6 +7307,7 @@ export interface components {
             guideChannelName: null | string;
             /** Format: int32 */
             programmeCount: number;
+            signal: null | components["schemas"]["SignalLevel"];
         };
         AdminRadioStation: {
             /** Format: uuid */
@@ -8369,6 +8407,9 @@ export interface components {
             url: null | string;
             converted: boolean;
         };
+        LiveSignalResponse: {
+            signal: null | components["schemas"]["SignalLevel"];
+        };
         /** @enum {unknown} */
         LiveSourceKind: "Playlist" | "Guide" | "Xtream";
         LiveTvSourcesResponse: {
@@ -8848,6 +8889,7 @@ export interface components {
         RadioNowResponse: {
             entries: components["schemas"]["NowPlayingItem"][];
             slide: null | string;
+            signal: null | components["schemas"]["SignalLevel"];
         };
         RadioPlayInfo: {
             station: components["schemas"]["RadioStationSummary"];
@@ -8859,8 +8901,7 @@ export interface components {
             /** Format: int64 */
             frequencyHz: number;
             ensembleLabel: null | string;
-            /** Format: double */
-            signalDb: null | number;
+            signal: null | components["schemas"]["SignalLevel"];
             quality: components["schemas"]["ReceptionQuality"];
         };
         RadioScanEnsemble: {
@@ -8871,6 +8912,7 @@ export interface components {
             quality: components["schemas"]["ReceptionQuality"];
             /** Format: int32 */
             stations: number;
+            signal?: components["schemas"]["SignalLevel"];
         };
         RadioScanProgress: {
             /** Format: int32 */
@@ -9198,6 +9240,7 @@ export interface components {
             /** Format: int32 */
             channels: number;
             network: null | string;
+            signal?: components["schemas"]["SignalLevel"];
         };
         ScheduleRecordingRequest: {
             /** Format: int64 */
@@ -9274,6 +9317,11 @@ export interface components {
             /** Format: uuid */
             itemId: string;
             choice: components["schemas"]["SubtitleChoice"];
+        };
+        SignalLevel: {
+            /** Format: int32 */
+            bars: number;
+            label: string;
         };
         SignInAdminResponse: {
             settings: components["schemas"]["SignInSettings"];
@@ -9503,12 +9551,7 @@ export interface components {
         TunerScanFound: {
             name: string;
             frequency: string;
-            /** Format: double */
-            signalDbm: null | number;
-            /** Format: double */
-            signalPercent: null | number;
-            /** Format: double */
-            cnrDb: null | number;
+            signal: components["schemas"]["SignalLevel"];
         };
         TunerScanProgress: {
             /** Format: int32 */
@@ -9567,12 +9610,7 @@ export interface components {
             index: number;
             state: string;
             multiplex: null | string;
-            /** Format: double */
-            signalDbm: null | number;
-            /** Format: double */
-            signalPercent: null | number;
-            /** Format: double */
-            cnrDb: null | number;
+            signal: null | components["schemas"]["SignalLevel"];
         };
         UnpauseRequest: {
             key: string;

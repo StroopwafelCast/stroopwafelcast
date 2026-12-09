@@ -25,6 +25,15 @@ public static class Fir
         return h;
     }
 
+    /// <summary>A band-pass from <paramref name="lowHz"/> to <paramref name="highHz"/>: the difference of two low-passes.</summary>
+    public static float[] BandPass(int taps, double lowHz, double highHz, double sampleRate)
+    {
+        var high = LowPass(taps, highHz, sampleRate);
+        var low = LowPass(taps, lowHz, sampleRate);
+        for (var i = 0; i < taps; i++) high[i] -= low[i];
+        return high;
+    }
+
     /// <summary>Σ a[i]·b[i] over b's length, with SIMD.</summary>
     public static float Dot(ReadOnlySpan<float> a, ReadOnlySpan<float> b)
     {

@@ -150,9 +150,12 @@ public sealed record LiveTvSourcesResponse(
 public sealed record TunerDeviceResponse(string Key, string Name, int Tuners, IReadOnlyList<DeliverySystem> Systems, string? Error, Guid? SourceId);
 
 /// <summary>One tuner of a device: Free, Watching, Guide (collecting the guide), Idle (just watched), Scanning.</summary>
-public sealed record TunerStateResponse(int Index, string State, string? Multiplex, double? SignalDbm, double? SignalPercent, double? CnrDb);
+public sealed record TunerStateResponse(int Index, string State, string? Multiplex, SignalLevel? Signal);
 
-public sealed record TunerScanFound(string Name, string Frequency, double? SignalDbm, double? SignalPercent, double? CnrDb);
+/// <summary>A TV-stick channel's signal while it plays; null when it isn't playing from a tuner.</summary>
+public sealed record LiveSignalResponse(SignalLevel? Signal);
+
+public sealed record TunerScanFound(string Name, string Frequency, SignalLevel Signal);
 
 public sealed record TunerScanProgress(int Done, int Total, string? Current, IReadOnlyList<TunerScanFound> Found);
 
@@ -228,7 +231,8 @@ public sealed record AdminChannel(
     string? GuideSourceName,
     string? XmltvId,
     string? GuideChannelName,
-    int ProgrammeCount);
+    int ProgrammeCount,
+    SignalLevel? Signal);
 
 /// <summary>
 /// A channel streaming now: one upstream stream (or one conversion) shared by its viewers (devices seen in the last

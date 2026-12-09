@@ -20,6 +20,11 @@ public sealed class FmReceiver
     private readonly Decimator _sum = new(Fir.LowPass(97, 15_500, MpxRate), MpxRate / AudioRate);
     private readonly Decimator _diff = new(Fir.LowPass(97, 15_500, MpxRate), MpxRate / AudioRate);
     private readonly RdsDemodulator _rds;
+    // Reception quality: the multiplex is empty from 65 to 95 kHz (above RDS, below the channel filter), so what's
+    // there is noise, which grows fast as the signal weakens. Every 8th output is enough to measure its power.
+    private readonly Decimator _quiet = new(Fir.BandPass(97, 65_000, 95_000, MpxRate), 8);
+    private float[] _quietOut = [];
+    private double _noise = -1;
 
     private float[] _i = [], _q = [], _mi = [], _mq = [], _ai = [], _aq = [], _bi = [], _bq = [], _mpx = [], _pilot = [], _diffIn = [];
     private float[] _sumOut = [], _diffOut = [];
@@ -49,6 +54,13 @@ public sealed class FmReceiver
 
     /// <summary>The stereo pilot was found (and the sound is stereo).</summary>
     public bool Stereo => _pilotAmp > 0.25 * PilotExpected;
+
+    /// <summary>
+    /// Reception quality in dB: a full pilot's power over the noise in the multiplex's empty band (about half a second
+    /// of averaging). It follows the C/N: about C/N (in 240 kHz) − 10 dB, from noise only (−11) up to 60+ for a perfect
+    /// signal; clean stereo needs about 16.
+    /// </summary>
+    public double QualityDb => _noise < 0 ? double.NegativeInfinity : 10 * Math.Log10(PilotExpected * PilotExpected / Math.Max(_noise, 1e-12));
 
     private static double PilotExpected => MaxDeviation * 0.09; // the pilot is 8–10 % of the deviation
 
@@ -114,6 +126,13 @@ public sealed class FmReceiver
         var a = _sum.Process(_mpx.AsSpan(0, count), _sumOut);
         _diff.Process(_diffIn.AsSpan(0, count), _diffOut);
         _rds.Process(_mpx.AsSpan(0, count), _pilot.AsSpan(0, count));
+        Ensure(ref _quietOut, count / 8 + 8);
+        var quiet = _quiet.Process(_mpx.AsSpan(0, count), _quietOut);
+        for (var k = 0; k < quiet; k++)
+        {
+            var p = (double)_quietOut[k] * _quietOut[k];
+            _noise = _noise < 0 ? p : _noise + 7e-5 * (p - _noise); // 30 000 outputs a second: about 0.5 s
+        }
 
         // L = sum + diff, R = sum − diff; de-emphasis; full deviation at −3 dB (stations use all of it, filters overshoot).
         var scale = 0.7 * 32767 / MaxDeviation;

@@ -31,7 +31,7 @@ import {
   SortableRow,
   SortableRows,
 } from "@/components/admin/sortable-rows"
-import { signalText, TunerDialog } from "@/components/admin/tuner-dialog"
+import { TunerDialog } from "@/components/admin/tuner-dialog"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -43,6 +43,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
+import { SignalBars } from "@/components/live/signal-bars"
 import { Button } from "@/components/ui/button"
 import {
   Command,
@@ -155,6 +156,24 @@ export function LiveTvPanel() {
     if (wasRefreshing.current && !refreshing) invalidateLiveTv(queryClient)
     wasRefreshing.current = refreshing
   }, [refreshing, queryClient])
+  // A scan or refresh that finished while something else still runs (a tuner receives the guide right after its scan):
+  // its channels are there already.
+  const finished = sources.data
+    ? [
+        ...sources.data.tuners.map((t) => t.lastScanAt),
+        ...sources.data.playlists.map((p) => p.lastRefreshAt),
+      ].join()
+    : null
+  const lastFinished = useRef(finished)
+  useEffect(() => {
+    if (
+      lastFinished.current !== null &&
+      finished !== null &&
+      finished !== lastFinished.current
+    )
+      invalidateLiveTv(queryClient)
+    lastFinished.current = finished
+  }, [finished, queryClient])
 
   const [dialog, setDialog] = useState<{
     kind: SourceKind
@@ -720,7 +739,7 @@ const showsTunerStates = (tuner: LiveTuner) =>
   tuner.connected &&
   (tuner.tuners.some((t) => t.state !== "Free") || tuner.pauseBufferBytes > 0)
 
-/** "Tuner 1: watching · 578 MHz · −48 dBm · 27 dB   Pause buffer 1.2 GB". */
+/** "Tuner 1: watching · 578 MHz ▂▄▆█   Pause buffer 1.2 GB" (the numbers in the bars' tooltip). */
 function TunerStates({ tuner }: { tuner: LiveTuner }) {
   const busy = tuner.tuners.filter((t) => t.state !== "Free")
   return (
@@ -729,11 +748,10 @@ function TunerStates({ tuner }: { tuner: LiveTuner }) {
       data-testid="tuner-states"
     >
       {busy.map((t) => (
-        <span key={t.index}>
+        <span key={t.index} className="inline-flex items-center gap-1.5">
           Tuner {t.index + 1}: {TUNER_STATES[t.state] ?? t.state.toLowerCase()}
           {t.multiplex && ` · ${t.multiplex}`}
-          {signalText(t.signalDbm, t.signalPercent, t.cnrDb) &&
-            ` · ${signalText(t.signalDbm, t.signalPercent, t.cnrDb)}`}
+          {t.signal && <SignalBars level={t.signal} size="sm" />}
         </span>
       ))}
       {tuner.pauseBufferBytes > 0 && (
@@ -1266,10 +1284,8 @@ function ChannelsTable() {
                     data-testid="channel-source"
                   >
                     <span className="flex items-center gap-1.5">
-                      {c.source === "Tuner" && (
-                        <Icon icon={TunerIcon} className="size-3.5 shrink-0" />
-                      )}
                       <span className="truncate">{c.sourceName}</span>
+                      {c.signal && <SignalBars level={c.signal} size="sm" />}
                     </span>
                   </TableCell>
                   <TableCell className="py-1 text-muted-foreground">
