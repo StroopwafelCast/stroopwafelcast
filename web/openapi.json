@@ -6083,7 +6083,8 @@
           "guideSourceName",
           "xmltvId",
           "guideChannelName",
-          "programmeCount"
+          "programmeCount",
+          "signal"
         ],
         "type": "object",
         "properties": {
@@ -6175,6 +6176,16 @@
           "programmeCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "signal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SignalLevel"
+              }
+            ]
           }
         }
       },

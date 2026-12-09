@@ -156,6 +156,24 @@ export function LiveTvPanel() {
     if (wasRefreshing.current && !refreshing) invalidateLiveTv(queryClient)
     wasRefreshing.current = refreshing
   }, [refreshing, queryClient])
+  // A scan or refresh that finished while something else still runs (a tuner receives the guide right after its scan):
+  // its channels are there already.
+  const finished = sources.data
+    ? [
+        ...sources.data.tuners.map((t) => t.lastScanAt),
+        ...sources.data.playlists.map((p) => p.lastRefreshAt),
+      ].join()
+    : null
+  const lastFinished = useRef(finished)
+  useEffect(() => {
+    if (
+      lastFinished.current !== null &&
+      finished !== null &&
+      finished !== lastFinished.current
+    )
+      invalidateLiveTv(queryClient)
+    lastFinished.current = finished
+  }, [finished, queryClient])
 
   const [dialog, setDialog] = useState<{
     kind: SourceKind
@@ -1270,6 +1288,7 @@ function ChannelsTable() {
                         <Icon icon={TunerIcon} className="size-3.5 shrink-0" />
                       )}
                       <span className="truncate">{c.sourceName}</span>
+                      {c.signal && <SignalBars level={c.signal} size="sm" />}
                     </span>
                   </TableCell>
                   <TableCell className="py-1 text-muted-foreground">

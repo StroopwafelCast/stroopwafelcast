@@ -7307,6 +7307,7 @@ export interface components {
             guideChannelName: null | string;
             /** Format: int32 */
             programmeCount: number;
+            signal: null | components["schemas"]["SignalLevel"];
         };
         AdminRadioStation: {
             /** Format: uuid */

@@ -558,9 +558,12 @@ public static class LiveTvEndpoints
 
     // ---- Channels (admin) ---------------------------------------------------------------------------------------------
 
-    private static async Task<List<AdminChannel>> AdminChannels(StroopwafelCastDbContext db, CancellationToken ct)
+    private static async Task<List<AdminChannel>> AdminChannels(StroopwafelCastDbContext db, TunerHub tuners, CancellationToken ct)
     {
         var channelRows = await InOrder(db.TvChannels.AsNoTracking()).ToListAsync(ct);
+        // A tuner channel's signal: live while it plays, else its multiplex's at the last scan.
+        var muxSignals = await db.TunerMuxes.AsNoTracking()
+            .ToDictionaryAsync(m => m.Id, m => new SignalReading(m.SignalDbm, null, m.CnrDb, null), ct);
         var playlists = await db.M3uSources.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
         var tunerNames = await db.TunerSources.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
         var rows = channelRows.Select(c => new
@@ -576,6 +579,11 @@ public static class LiveTvEndpoints
         var counts = await db.Programmes.AsNoTracking().Where(p => mapped.Contains(p.XmltvId))
             .GroupBy(p => new { p.EpgSourceId, p.XmltvId }).Select(g => new { g.Key.EpgSourceId, g.Key.XmltvId, Count = g.Count() })
             .ToListAsync(ct);
+        SignalLevel? Signal(TvChannel c) =>
+            c.TunerSourceId is null ? null
+            : tuners.SignalOf(c.Id) ?? (c.TunerMuxId is { } mux && muxSignals.TryGetValue(mux, out var reading) && (reading.StrengthDbm ?? reading.CnrDb) is not null
+                ? SignalBars.Tuner(reading, lost: false)
+                : null);
         return rows.Select(r =>
         {
             var c = r.Channel;
@@ -584,7 +592,8 @@ public static class LiveTvEndpoints
                 c.SniffedKind ?? c.Kind, c.Convert, c.Hidden,
                 c.GuideOverride, c.GuideMatch, c.EpgSourceId, c.EpgSourceId is { } g ? guides.GetValueOrDefault(g) : null, c.XmltvId,
                 names.FirstOrDefault(n => n.EpgSourceId == c.EpgSourceId && n.XmltvId == c.XmltvId)?.DisplayName,
-                counts.FirstOrDefault(n => n.EpgSourceId == c.EpgSourceId && n.XmltvId == c.XmltvId)?.Count ?? 0);
+                counts.FirstOrDefault(n => n.EpgSourceId == c.EpgSourceId && n.XmltvId == c.XmltvId)?.Count ?? 0,
+                Signal(c));
         }).ToList();
     }
 

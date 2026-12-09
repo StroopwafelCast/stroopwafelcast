@@ -231,7 +231,8 @@ public sealed record AdminChannel(
     string? GuideSourceName,
     string? XmltvId,
     string? GuideChannelName,
-    int ProgrammeCount);
+    int ProgrammeCount,
+    SignalLevel? Signal);
 
 /// <summary>
 /// A channel streaming now: one upstream stream (or one conversion) shared by its viewers (devices seen in the last
