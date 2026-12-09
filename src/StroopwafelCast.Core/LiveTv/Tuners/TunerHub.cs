@@ -208,6 +208,10 @@ public sealed class TunerHub(
 
     public bool IsStreaming(Guid channelId) => _streams.IsStreaming(channelId);
 
+    /// <summary>The signal of the multiplex a playing channel comes from (the players' bars), or null when it isn't playing.</summary>
+    public SignalLevel? SignalOf(Guid channelId) =>
+        _streams.Get(channelId)?.Session is { } session ? SignalBars.Tuner(session.Signal, session.SignalLost) : null;
+
     /// <summary>A file of the channel's stream (only the playlist and its segments), counting the viewer.</summary>
     public string? FileFor(Guid channelId, string name, string viewer) => _streams.FileFor(channelId, name, viewer);
 
@@ -244,6 +248,9 @@ public sealed class TunerHub(
         private long _scrambled, _clear;
 
         public TunerChannel Info => channel;
+
+        /// <summary>The multiplex session once the stream has its tuner.</summary>
+        public MuxSession? Session => _lease?.Session;
 
         protected override string Origin => "from " + (_lease?.Session.Device.Name ?? "a tuner");
 

@@ -122,7 +122,7 @@ public sealed class RadioReception
     public int? EnsembleId { get; set; }
     public string? EnsembleLabel { get; set; }
 
-    /// <summary>FM: the stereo pilot's level over the noise; DAB: the demodulator's SNR. Both in dB.</summary>
+    /// <summary>FM: the carrier's power over the scan window's median (FFT bins); DAB: the demodulator's SNR. Both in dB.</summary>
     public double? SignalDb { get; set; }
 
     public ReceptionQuality Quality { get; set; }

@@ -3655,6 +3655,39 @@
         }
       }
     },
+    "/api/livetv/channels/{id}/signal": {
+      "get": {
+        "tags": [
+          "Live TV"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalLevel"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/livetv/channels/{id}/leave": {
       "post": {
         "tags": [
@@ -12650,7 +12683,8 @@
       "RadioNowResponse": {
         "required": [
           "entries",
-          "slide"
+          "slide",
+          "signal"
         ],
         "type": "object",
         "properties": {
@@ -12664,6 +12698,16 @@
             "type": [
               "null",
               "string"
+            ]
+          },
+          "signal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SignalLevel"
+              }
             ]
           }
         }
@@ -14239,6 +14283,22 @@
           },
           "choice": {
             "$ref": "#/components/schemas/SubtitleChoice"
+          }
+        }
+      },
+      "SignalLevel": {
+        "required": [
+          "bars",
+          "label"
+        ],
+        "type": "object",
+        "properties": {
+          "bars": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "label": {
+            "type": "string"
           }
         }
       },

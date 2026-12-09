@@ -4452,6 +4452,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/livetv/channels/{id}/signal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SignalLevel"];
+                    };
+                };
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/livetv/channels/{id}/leave": {
         parameters: {
             query?: never;
@@ -8848,6 +8892,7 @@ export interface components {
         RadioNowResponse: {
             entries: components["schemas"]["NowPlayingItem"][];
             slide: null | string;
+            signal: null | components["schemas"]["SignalLevel"];
         };
         RadioPlayInfo: {
             station: components["schemas"]["RadioStationSummary"];
@@ -9274,6 +9319,11 @@ export interface components {
             /** Format: uuid */
             itemId: string;
             choice: components["schemas"]["SubtitleChoice"];
+        };
+        SignalLevel: {
+            /** Format: int32 */
+            bars: number;
+            label: string;
         };
         SignInAdminResponse: {
             settings: components["schemas"]["SignInSettings"];

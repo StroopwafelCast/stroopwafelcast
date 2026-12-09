@@ -1,4 +1,5 @@
 using StroopwafelCast.Core.Entities;
+using StroopwafelCast.Core.LiveTv;
 
 namespace StroopwafelCast.Api.Endpoints;
 
@@ -27,7 +28,8 @@ public sealed record RadioPlayInfo(RadioStationSummary Station, string Url);
 public sealed record NowPlayingItem(DateTime At, string Text);
 
 /// <summary>What the station said it plays (dated, oldest first) and its last slide's hash (DAB+ slideshow).</summary>
-public sealed record RadioNowResponse(IReadOnlyList<NowPlayingItem> Entries, string? Slide);
+/// <summary><c>Signal</c>: the radio stick's reception while it plays the station (bars), else null.</summary>
+public sealed record RadioNowResponse(IReadOnlyList<NowPlayingItem> Entries, string? Slide, SignalLevel? Signal);
 
 public sealed record RadioReceptionResponse(RadioBand Band, string Label, long FrequencyHz, string? EnsembleLabel, double? SignalDb, ReceptionQuality Quality);
 

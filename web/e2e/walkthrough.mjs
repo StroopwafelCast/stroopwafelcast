@@ -1965,6 +1965,8 @@ await page.goto(BASE + `/live/${ch.Een.id}`)
 await playingChannel("Een")
 await page.mouse.move(600, 400)
 await page.getByTestId("live-now").filter({ hasText: "Journaal" }).waitFor()
+// The simulated 578 MHz gives 27 dB C/N: four bars after the channel's name.
+await page.locator("[data-testid=signal-bars][data-bars='4']").waitFor()
 await page.getByRole("button", { name: "Back 10 seconds" }).waitFor()
 // Let the window grow past 10 s (2 s segments), then go back 10 s.
 await page.waitForFunction(
@@ -1998,7 +2000,9 @@ await live.evaluate((v) => v.pause())
 await page.waitForTimeout(4000)
 await live.evaluate((v) => v.play())
 await playingChannel("Een")
-step("tuner: Een plays converted; back 10 s, live again, pause and play")
+step(
+  "tuner: Een plays converted with four signal bars; back 10 s, live again, pause and play"
+)
 
 // Recording (M13): Record in the live player holds Een's conversion; the Recordings view shows it; Stop keeps what's
 // there, and the recording plays like a film. Nothing kept free: CI runners have under the default 10 GB.
@@ -2412,6 +2416,10 @@ await radioBar
 await radioBar.locator("img").waitFor()
 radioTime = await radioPlaying(0)
 await qmusicTile.getByTestId("radio-tuning").waitFor({ state: "detached" })
+// The simulated ensemble's SNR (12 dB): four bars in the bar.
+await radioBar
+  .locator("[data-testid=signal-bars][data-bars='4']")
+  .waitFor({ timeout: 15000 })
 await shot("30-radio-dab")
 step("radio tuner: Qmusic plays from DAB+ with its text and slide")
 await page.getByTestId("radio-station").filter({ hasText: "REGIO FM" }).click()
@@ -2424,6 +2432,10 @@ await radioBar
   .filter({ hasText: "Regio nieuws" })
   .waitFor({ timeout: 60000 })
 radioTime = await radioPlaying(0)
+// FM from our own modulator, without noise: a clean signal.
+await radioBar
+  .locator("[data-testid=signal-bars][data-bars='4']")
+  .waitFor({ timeout: 15000 })
 step(
   "radio tuner: Regio FM plays from FM (the DAB+ window gave the stick up), with its RadioText"
 )

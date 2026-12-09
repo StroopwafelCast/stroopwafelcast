@@ -268,6 +268,16 @@ export function liveBreaksQuery(id: string, enabled: boolean) {
   )
 }
 
+/** The signal of a TV-stick channel being watched (the player's bars), every 2 s; empty when it isn't playing. */
+export function liveSignalQuery(id: string, enabled: boolean) {
+  return $api.queryOptions(
+    "get",
+    "/api/livetv/channels/{id}/signal",
+    { params: { path: { id } } },
+    { refetchInterval: 2000, enabled, staleTime: 0 }
+  )
+}
+
 export function liveSourcesQuery() {
   return $api.queryOptions("get", "/api/livetv/sources")
 }
