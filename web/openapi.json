@@ -3677,13 +3677,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SignalLevel"
+                  "$ref": "#/components/schemas/LiveSignalResponse"
                 }
               }
             }
-          },
-          "204": {
-            "description": "No Content"
           }
         }
       }
@@ -10667,6 +10664,24 @@
           }
         }
       },
+      "LiveSignalResponse": {
+        "required": [
+          "signal"
+        ],
+        "type": "object",
+        "properties": {
+          "signal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SignalLevel"
+              }
+            ]
+          }
+        }
+      },
       "LiveSourceKind": {
         "enum": [
           "Playlist",
@@ -12733,7 +12748,7 @@
           "label",
           "frequencyHz",
           "ensembleLabel",
-          "signalDb",
+          "signal",
           "quality"
         ],
         "type": "object",
@@ -12754,12 +12769,15 @@
               "string"
             ]
           },
-          "signalDb": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
+          "signal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SignalLevel"
+              }
+            ]
           },
           "quality": {
             "$ref": "#/components/schemas/ReceptionQuality"
@@ -12792,6 +12810,9 @@
           "stations": {
             "type": "integer",
             "format": "int32"
+          },
+          "signal": {
+            "$ref": "#/components/schemas/SignalLevel"
           }
         }
       },
@@ -13963,6 +13984,9 @@
               "null",
               "string"
             ]
+          },
+          "signal": {
+            "$ref": "#/components/schemas/SignalLevel"
           }
         }
       },
@@ -15267,9 +15291,7 @@
         "required": [
           "name",
           "frequency",
-          "signalDbm",
-          "signalPercent",
-          "cnrDb"
+          "signal"
         ],
         "type": "object",
         "properties": {
@@ -15279,26 +15301,8 @@
           "frequency": {
             "type": "string"
           },
-          "signalDbm": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "signalPercent": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "cnrDb": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
+          "signal": {
+            "$ref": "#/components/schemas/SignalLevel"
           }
         }
       },
@@ -15510,9 +15514,7 @@
           "index",
           "state",
           "multiplex",
-          "signalDbm",
-          "signalPercent",
-          "cnrDb"
+          "signal"
         ],
         "type": "object",
         "properties": {
@@ -15529,26 +15531,15 @@
               "string"
             ]
           },
-          "signalDbm": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "signalPercent": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "cnrDb": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
+          "signal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SignalLevel"
+              }
+            ]
           }
         }
       },

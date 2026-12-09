@@ -242,7 +242,7 @@ export function LivePlayer({
       channelId,
       info?.channel.id === channelId && info.channel.source === "Tuner"
     )
-  ).data
+  ).data?.signal
   useEffect(() => {
     const ranges = (breaks ?? []).map((b) => [
       Date.parse(b.start),

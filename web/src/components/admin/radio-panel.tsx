@@ -47,6 +47,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
+import { SignalBars } from "@/components/live/signal-bars"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -223,7 +224,9 @@ export function RadioPanel() {
               ),
               locationTitle: [
                 t.deviceName,
-                ...(t.summary?.ensembles.map(ensembleText) ?? []),
+                ...(t.summary?.ensembles.map((e) =>
+                  [ensembleText(e), e.signal?.label].filter(Boolean).join(" · ")
+                ) ?? []),
               ].join("\n"),
               count: plural(t.stationCount, "station"),
               extra: t.summary
@@ -445,14 +448,11 @@ function StationsTable() {
                           className={cn(
                             r.quality === "Weak" && "text-muted-foreground"
                           )}
-                          title={
-                            r.signalDb != null
-                              ? `${r.signalDb.toFixed(0)} dB`
-                              : undefined
-                          }
                         >
                           {r.band === "Dab" ? `DAB+ ${r.label}` : r.label}
-                          {r.quality === "Weak" && " · weak"}
+                          {r.signal && (
+                            <SignalBars level={r.signal} size="sm" />
+                          )}
                         </Badge>
                       ))}
                       {s.receptions.some((r) => r.band === "Dab") &&

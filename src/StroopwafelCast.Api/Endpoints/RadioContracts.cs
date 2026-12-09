@@ -31,7 +31,7 @@ public sealed record NowPlayingItem(DateTime At, string Text);
 /// <summary><c>Signal</c>: the radio stick's reception while it plays the station (bars), else null.</summary>
 public sealed record RadioNowResponse(IReadOnlyList<NowPlayingItem> Entries, string? Slide, SignalLevel? Signal);
 
-public sealed record RadioReceptionResponse(RadioBand Band, string Label, long FrequencyHz, string? EnsembleLabel, double? SignalDb, ReceptionQuality Quality);
+public sealed record RadioReceptionResponse(RadioBand Band, string Label, long FrequencyHz, string? EnsembleLabel, SignalLevel? Signal, ReceptionQuality Quality);
 
 public sealed record AdminRadioStation(
     Guid Id,

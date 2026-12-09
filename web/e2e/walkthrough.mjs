@@ -2375,7 +2375,11 @@ await shot("28-radio-tuner-done")
 await tunerAdd.getByRole("button", { name: "Done" }).click()
 const stationRow = (name) =>
   page.getByTestId("admin-stations").getByRole("row").filter({ hasText: name })
-await stationRow("NPO Radio 1").filter({ hasText: "DAB+ 12C · weak" }).waitFor()
+// 12C comes in weak (SNR 6 dB): two bars on its badge.
+await stationRow("NPO Radio 1")
+  .filter({ hasText: "DAB+ 12C" })
+  .locator("[data-testid=signal-bars][data-bars='2']")
+  .waitFor()
 await stationRow("NPO Radio 1").filter({ hasText: "98.9 MHz" }).waitFor()
 step(
   "radio tuner: scanned, FM and DAB+ merged into one station each (5 stations, 3 on both)"

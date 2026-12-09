@@ -31,7 +31,7 @@ import {
   SortableRow,
   SortableRows,
 } from "@/components/admin/sortable-rows"
-import { signalText, TunerDialog } from "@/components/admin/tuner-dialog"
+import { TunerDialog } from "@/components/admin/tuner-dialog"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -43,6 +43,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
+import { SignalBars } from "@/components/live/signal-bars"
 import { Button } from "@/components/ui/button"
 import {
   Command,
@@ -720,7 +721,7 @@ const showsTunerStates = (tuner: LiveTuner) =>
   tuner.connected &&
   (tuner.tuners.some((t) => t.state !== "Free") || tuner.pauseBufferBytes > 0)
 
-/** "Tuner 1: watching · 578 MHz · −48 dBm · 27 dB   Pause buffer 1.2 GB". */
+/** "Tuner 1: watching · 578 MHz ▂▄▆█   Pause buffer 1.2 GB" (the numbers in the bars' tooltip). */
 function TunerStates({ tuner }: { tuner: LiveTuner }) {
   const busy = tuner.tuners.filter((t) => t.state !== "Free")
   return (
@@ -729,11 +730,10 @@ function TunerStates({ tuner }: { tuner: LiveTuner }) {
       data-testid="tuner-states"
     >
       {busy.map((t) => (
-        <span key={t.index}>
+        <span key={t.index} className="inline-flex items-center gap-1.5">
           Tuner {t.index + 1}: {TUNER_STATES[t.state] ?? t.state.toLowerCase()}
           {t.multiplex && ` · ${t.multiplex}`}
-          {signalText(t.signalDbm, t.signalPercent, t.cnrDb) &&
-            ` · ${signalText(t.signalDbm, t.signalPercent, t.cnrDb)}`}
+          {t.signal && <SignalBars level={t.signal} size="sm" />}
         </span>
       ))}
       {tuner.pauseBufferBytes > 0 && (

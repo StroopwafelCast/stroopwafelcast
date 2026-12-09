@@ -287,7 +287,8 @@ public static class RadioEndpoints
             s.M3uSourceId ?? s.RadioTunerSourceId!.Value,
             s.M3uSourceId is { } p ? playlists.GetValueOrDefault(p, "") : tuners.GetValueOrDefault(s.RadioTunerSourceId!.Value, ""),
             s.RadioTunerSourceId is null ? s.StreamUrl : null, s.ServiceId,
-            receptions[s.Id].OrderBy(r => r.Band).Select(r => new RadioReceptionResponse(r.Band, r.Label, r.FrequencyHz, r.EnsembleLabel, r.SignalDb, r.Quality)).ToList(),
+            receptions[s.Id].OrderBy(r => r.Band).Select(r => new RadioReceptionResponse(r.Band, r.Label, r.FrequencyHz, r.EnsembleLabel,
+                r.SignalDb is not { } db ? null : r.Band == RadioBand.Dab ? SignalBars.Dab(db) : SignalBars.Fm(db), r.Quality)).ToList(),
             s.PreferFm, s.Hidden, hub.IsStreaming(s.Id))).ToList();
     }
 

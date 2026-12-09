@@ -53,9 +53,8 @@ public static class LiveTvEndpoints
         group.MapGet("/channels/{id:guid}/play", Play);
         // Ad breaks of a playlist channel being watched (wall clock), so the player can say "Ad break" over the filler.
         group.MapGet("/channels/{id:guid}/breaks", (Guid id, LiveStreamHub hub) => hub.AdBreaks(id).ToList());
-        // The signal of a TV-stick channel being watched (the player's bars); 204 when it isn't playing from a tuner.
-        group.MapGet("/channels/{id:guid}/signal", Results<Ok<SignalLevel>, NoContent> (Guid id, TunerHub tuners) =>
-            tuners.SignalOf(id) is { } level ? TypedResults.Ok(level) : TypedResults.NoContent());
+        // The signal of a TV-stick channel being watched (the player's bars); null when it isn't playing from a tuner.
+        group.MapGet("/channels/{id:guid}/signal", (Guid id, TunerHub tuners) => new LiveSignalResponse(tuners.SignalOf(id)));
         // The player left (changed channel, closed it): a conversion, a tuner or a playlist connection is free at once.
         group.MapPost("/channels/{id:guid}/leave", (Guid id, string? viewer, HttpContext http, TunerHub tuners, PlaylistHub playlists) =>
         {

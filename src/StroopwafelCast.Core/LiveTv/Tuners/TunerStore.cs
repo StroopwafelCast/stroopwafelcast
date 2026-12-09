@@ -13,7 +13,10 @@ namespace StroopwafelCast.Core.LiveTv.Tuners;
 public sealed record TunerScanSummary(DateTime At, int Tried, int Channels, int Encrypted, int Radio, bool Cancelled, IReadOnlyList<ScanSummaryMux> Muxes);
 
 public sealed record ScanSummaryMux(string Label, DeliverySystem System, long FrequencyHz, double? SignalDbm, double? SignalPercent, double? CnrDb,
-    int Channels, string? Network);
+    int Channels, string? Network)
+{
+    public SignalLevel Signal => SignalBars.Tuner(new SignalReading(SignalDbm, SignalPercent, CnrDb, null), lost: false);
+}
 
 /// <summary>
 /// The database side of tuners, run as <see cref="LiveTvQueue"/> jobs: applying a scan (multiplexes, channels that keep

@@ -3,7 +3,7 @@ using StroopwafelCast.Core.LiveTv.Tuners;
 
 namespace StroopwafelCast.Core.LiveTv;
 
-/// <summary>A reading as the players show it: 0–4 bars (0 = no signal) and the numbers behind them.</summary>
+/// <summary>A reading as bars (0–4, 0 = no signal) and the numbers behind them ("Strength −53 dBm · Quality 25 dB", for the tooltip).</summary>
 public sealed record SignalLevel(int Bars, string Label);
 
 /// <summary>Turns tuner and radio readings into bars, so every player draws the same thing.</summary>
@@ -32,11 +32,11 @@ public static class SignalBars
         return new SignalLevel(0, "No signal");
     }
 
-    public static SignalLevel Dab(double snrDb) => new(Bars(snrDb, DabSnrDb), "SNR " + Db(snrDb));
+    public static SignalLevel Dab(double snrDb) => new(Bars(snrDb, DabSnrDb), "Quality " + Db(snrDb));
 
     public static SignalLevel Fm(double qualityDb) =>
         double.IsFinite(qualityDb) && qualityDb >= FmNothingDb
-            ? new(Bars(qualityDb, FmQualityDb), "FM quality " + Db(qualityDb))
+            ? new(Bars(qualityDb, FmQualityDb), "Quality " + Db(qualityDb))
             : new(0, "No signal");
 
     /// <summary>1 bar below the first step, one more for each step reached.</summary>
@@ -45,9 +45,9 @@ public static class SignalBars
     private static string Label(SignalReading r)
     {
         var parts = new List<string>();
-        if (r.StrengthDbm is { } dbm) parts.Add(Number(dbm) + " dBm");
-        else if (r.StrengthPercent is { } percent) parts.Add(Number(percent) + " %");
-        if (r.CnrDb is { } cnr) parts.Add(Db(cnr));
+        if (r.StrengthDbm is { } dbm) parts.Add("Strength " + Number(dbm) + " dBm");
+        else if (r.StrengthPercent is { } percent) parts.Add("Strength " + Number(percent) + " %");
+        if (r.CnrDb is { } cnr) parts.Add("Quality " + Db(cnr));
         return string.Join(" · ", parts);
     }
 

@@ -211,7 +211,7 @@ public sealed class RadioScanner(ILogger<RadioScanner> logger)
         // A station: it has RDS or a stereo pilot (a peak without either is noise or a neighbour's edge).
         return receivers.Where(r => r.Receiver.Rds.Pi is not null || r.Receiver.Stereo)
             .Select(r => new ScannedFmStation(r.Frequency, r.Receiver.Rds.Pi, r.Receiver.Rds.Name, r.Receiver.Rds.DynamicName, r.Receiver.Rds.Pty,
-                Math.Round(r.Db, 1), r.Receiver.Stereo))
+                Math.Round(r.Receiver.QualityDb, 1), r.Receiver.Stereo))
             .ToList();
     }
 

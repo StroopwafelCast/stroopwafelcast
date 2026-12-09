@@ -127,10 +127,10 @@ public static class TunerEndpoints
         var streams = hub.Streams().Where(st => channels.Contains(st.ChannelId)).ToList();
         var progress = queue.Progress(s.Id) is { } p
             ? new TunerScanProgress(p.Done, p.Total, p.Current,
-                p.Found.Select(f => new TunerScanFound(f.Name, f.Frequency, f.Signal.StrengthDbm, f.Signal.StrengthPercent, f.Signal.CnrDb)).ToList())
+                p.Found.Select(f => new TunerScanFound(f.Name, f.Frequency, SignalBars.Tuner(f.Signal, lost: false))).ToList())
             : null;
         var states = pool.Status(s.DeviceKey).Select(t => new TunerStateResponse(t.Index, t.State, t.Multiplex,
-            t.Signal?.StrengthDbm, t.Signal?.StrengthPercent, t.Signal?.CnrDb)).ToList();
+            t.Signal is { } signal ? SignalBars.Tuner(signal, lost: false) : null)).ToList();
         return new TunerSourceResponse(s.Id, s.Name, s.DeviceKey, device?.Name ?? s.DeviceName, device is not null, device?.Tuners.Count ?? 0,
             s.ChannelCount, s.CreatedAt, s.LastScanAt, s.LastError, queue.IsScanning(s.Id), queue.IsGrabbing(s.Id), progress,
             TunerStore.Summary(s.ScanSummaryJson), states, guide, streams.Sum(st => st.DiskBytes));
