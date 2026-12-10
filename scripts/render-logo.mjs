@@ -1,6 +1,7 @@
 // Draws the logo (a stroopwafel with a play button, broadcasting) and writes every PNG made from it, and the Windows icon.
 // Run from the repo root: node scripts/render-logo.mjs  (headless Chromium from web/node_modules; font: Ubuntu).
-// It also writes the website's (stroopwafelcast.org) when its repo is cloned next to this one, or at --site <dir>.
+// It also writes the website's (stroopwafelcast.org) and the Xbox app's (stroopwafelcast-xbox) when their repos are cloned
+// next to this one, or at --site <dir> and --xbox <dir>.
 import { existsSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 
@@ -50,7 +51,7 @@ await png("web/public/icon-192.png", markSvg(192, { background: dark, scale: 0.8
 await png("web/public/icon-512.png", markSvg(512, { background: dark, scale: 0.82 }), "svg")
 await png("web/public/icon-512-maskable.png", markSvg(512, { background: dark, scale: 0.66 }), "svg")
 
-// The Xbox app (its own repo, cloned into xbox/; docs/xbox-app.md): tiles and splash at 100 % and 200 %, and the
+// The Xbox app (its own repo, cloned next to this one; docs/xbox-app.md): tiles and splash at 100 % and 200 %, and the
 // address page's logo. Skipped when it isn't cloned there.
 // The mark beside the wordmark, `height` high.
 const lockup = (height) =>
@@ -60,7 +61,9 @@ const lockup = (height) =>
 const box = (width, height, inner, background = "transparent") =>
   `<div id="b" style="width:${width}px;height:${height}px;display:flex;align-items:center;justify-content:center;` +
   `background:${background}">${inner}</div>`
-const xbox = "xbox/StroopwafelCast.Xbox/Assets"
+const xboxArg = process.argv.indexOf("--xbox")
+const xboxRepo = xboxArg > 0 ? process.argv[xboxArg + 1] : "../stroopwafelcast-xbox"
+const xbox = `${xboxRepo}/StroopwafelCast.Xbox/Assets`
 for (const [scale, s] of existsSync(xbox) ? [["scale-100", 1], ["scale-200", 2]] : []) {
   await png(`${xbox}/Square44x44Logo.${scale}.png`, markSvg(44 * s, { scale: 0.96 }), "svg")
   await png(`${xbox}/StoreLogo.${scale}.png`, markSvg(50 * s, { background: dark, scale: 0.82 }), "svg")
@@ -70,7 +73,7 @@ for (const [scale, s] of existsSync(xbox) ? [["scale-100", 1], ["scale-200", 2]]
 }
 if (existsSync(xbox)) await png(`${xbox}/Lockup.png`, `<div id="b" style="display:inline-block;padding:0 4px">${lockup(192)}</div>`, "#b")
 
-// The Xbox app's Store listing (xbox/Store/, uploaded by hand in Partner Center; the sizes it asks for an app on Xbox).
+// The Xbox app's Store listing (Store/ in its repo, uploaded by hand in Partner Center; the sizes it asks for an app on Xbox).
 // The mark on a dark glow with the waffle's lattice and its broadcast arcs spreading out. Titled images keep the title in
 // the top two-thirds (the Store lays text over the bottom third); the super hero art and the promotional square have no
 // text, as asked.
@@ -111,7 +114,7 @@ async function art(file, width, height, html) {
   await page.setViewportSize({ width, height })
   await png(file, html, "#b")
 }
-const store = "xbox/Store"
+const store = `${xboxRepo}/Store`
 if (existsSync(store)) {
   // Store logos: 2:3 poster art and 1:1 box art (both required on Xbox, with the title), the 1:1 app tile.
   await art(`${store}/PosterArt-1440x2160.png`, 1440, 2160,

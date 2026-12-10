@@ -22,6 +22,3 @@ web/dist/
 .DS_Store
 playwright-report/
 test-results/
-
-# The Xbox app's own repo (StroopwafelCast/stroopwafelcast-xbox), cloned here to work on it next to the server
-/xbox/
