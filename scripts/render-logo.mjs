@@ -1,7 +1,7 @@
 // Draws the logo (a stroopwafel with a play button, broadcasting) and writes every PNG made from it, and the Windows icon.
 // Run from the repo root: node scripts/render-logo.mjs  (headless Chromium from web/node_modules; font: Ubuntu).
-// It also writes the website's (stroopwafelcast.org) and the Xbox app's (stroopwafelcast-xbox) when their repos are cloned
-// next to this one, or at --site <dir> and --xbox <dir>.
+// It also writes the website's (stroopwafelcast.org) when its repo is cloned next to this one, or at --site <dir>.
+// The Xbox app draws its own pictures from a copy of web/src/assets/stroopwafelcast-mark.svg (its repo's Art/).
 import { existsSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 
@@ -51,8 +51,6 @@ await png("web/public/icon-192.png", markSvg(192, { background: dark, scale: 0.8
 await png("web/public/icon-512.png", markSvg(512, { background: dark, scale: 0.82 }), "svg")
 await png("web/public/icon-512-maskable.png", markSvg(512, { background: dark, scale: 0.66 }), "svg")
 
-// The Xbox app (its own repo, cloned next to this one; docs/xbox-app.md): tiles and splash at 100 % and 200 %, and the
-// address page's logo. Skipped when it isn't cloned there.
 // The mark beside the wordmark, `height` high.
 const lockup = (height) =>
   `<div style="display:flex;align-items:center;gap:${height * 0.12}px">${markSvg(height)}` +
@@ -61,77 +59,6 @@ const lockup = (height) =>
 const box = (width, height, inner, background = "transparent") =>
   `<div id="b" style="width:${width}px;height:${height}px;display:flex;align-items:center;justify-content:center;` +
   `background:${background}">${inner}</div>`
-const xboxArg = process.argv.indexOf("--xbox")
-const xboxRepo = xboxArg > 0 ? process.argv[xboxArg + 1] : "../stroopwafelcast-xbox"
-const xbox = `${xboxRepo}/StroopwafelCast.Xbox/Assets`
-for (const [scale, s] of existsSync(xbox) ? [["scale-100", 1], ["scale-200", 2]] : []) {
-  await png(`${xbox}/Square44x44Logo.${scale}.png`, markSvg(44 * s, { scale: 0.96 }), "svg")
-  await png(`${xbox}/StoreLogo.${scale}.png`, markSvg(50 * s, { background: dark, scale: 0.82 }), "svg")
-  await png(`${xbox}/Square150x150Logo.${scale}.png`, markSvg(150 * s, { background: dark, scale: 0.6 }), "svg")
-  await png(`${xbox}/Wide310x150Logo.${scale}.png`, box(310 * s, 150 * s, lockup(44 * s), dark), "#b")
-  await png(`${xbox}/SplashScreen.${scale}.png`, box(620 * s, 300 * s, lockup(96 * s)), "#b")
-}
-if (existsSync(xbox)) await png(`${xbox}/Lockup.png`, `<div id="b" style="display:inline-block;padding:0 4px">${lockup(192)}</div>`, "#b")
-
-// The Xbox app's Store listing (Store/ in its repo, uploaded by hand in Partner Center; the sizes it asks for an app on Xbox).
-// The mark on a dark glow with the waffle's lattice and its broadcast arcs spreading out. Titled images keep the title in
-// the top two-thirds (the Store lays text over the bottom third); the super hero art and the promotional square have no
-// text, as asked.
-const tagline = "Films, series, music, live TV and radio, from your own server"
-const title = (top, px) =>
-  `<div style="position:absolute;left:0;right:0;top:${top}px;text-align:center;white-space:nowrap;` +
-  `font:700 ${px}px/1.2 Ubuntu,sans-serif;letter-spacing:${-px * 0.019}px;color:#dc9230">` +
-  `Stroopwafel<span style="color:#bd6c17">Cast</span></div>`
-const line = (top, px, width, text) =>
-  `<div style="position:absolute;left:50%;top:${top}px;width:${width}px;margin-left:${-width / 2}px;text-align:center;` +
-  `font:500 ${px}px/1.3 Ubuntu,sans-serif;color:#f0d9b5">${text}</div>`
-// The mark `size` wide, centred at x, y, with what goes on top of the scene.
-function scene(width, height, { x, y, size }, over = "") {
-  const k = size / 100
-  const [cx, cy] = [x - 6 * k, y + 6 * k] // the disc's centre
-  const arc = (r, opacity) => {
-    const [from, to] = [(-74 * Math.PI) / 180, (-16 * Math.PI) / 180]
-    const R = r * k
-    return `<path stroke-opacity="${opacity}" d="M${cx + R * Math.cos(from)} ${cy + R * Math.sin(from)} ` +
-      `A${R} ${R} 0 0 1 ${cx + R * Math.cos(to)} ${cy + R * Math.sin(to)}"/>`
-  }
-  const step = 12 * k
-  const far = Math.hypot(width, height)
-  return `<div id="b" style="position:relative;overflow:hidden;width:${width}px;height:${height}px;` +
-    `background:radial-gradient(circle at ${cx}px ${cy}px,#45270e 0,#25170b ${size * 0.95}px,#130b05 ${far * 0.7}px)">` +
-    `<svg width="${width}" height="${height}" style="position:absolute;inset:0;` +
-    `mask-image:radial-gradient(circle at ${cx}px ${cy}px,#000 ${size * 0.45}px,transparent ${size * 1.7}px)">` +
-    `<defs><pattern id="l" width="${step}" height="${step}" patternUnits="userSpaceOnUse" ` +
-    `patternTransform="rotate(45 ${cx} ${cy}) translate(${cx} ${cy})">` +
-    `<path d="M0 0V${step}M0 0H${step}" stroke="#d98c2b" stroke-opacity="0.08" stroke-width="${1.6 * k}"/></pattern></defs>` +
-    `<rect width="100%" height="100%" fill="url(#l)"/></svg>` +
-    `<svg width="${width}" height="${height}" style="position:absolute;inset:0">` +
-    `<g fill="none" stroke="#d98c2b" stroke-width="${4.5 * k}" stroke-linecap="round">` +
-    `${arc(66, 0.5)}${arc(78, 0.32)}${arc(91, 0.2)}${arc(105, 0.11)}</g></svg>` +
-    `<div style="position:absolute;left:${x - size / 2}px;top:${y - size / 2}px">${markSvg(size)}</div>${over}</div>`
-}
-async function art(file, width, height, html) {
-  await page.setViewportSize({ width, height })
-  await png(file, html, "#b")
-}
-const store = `${xboxRepo}/Store`
-if (existsSync(store)) {
-  // Store logos: 2:3 poster art and 1:1 box art (both required on Xbox, with the title), the 1:1 app tile.
-  await art(`${store}/PosterArt-1440x2160.png`, 1440, 2160,
-    scene(1440, 2160, { x: 720, y: 600, size: 720 }, title(1010, 150) + line(1240, 58, 1100, tagline)))
-  await art(`${store}/BoxArt-2160x2160.png`, 2160, 2160,
-    scene(2160, 2160, { x: 1080, y: 690, size: 820 }, title(1150, 210)))
-  await art(`${store}/AppTile-300x300.png`, 300, 300,
-    `<div id="b">${markSvg(300, { background: dark, scale: 0.82 })}</div>`)
-  // Display art: 16:9 super hero art (no text), and Xbox's titled hero art, branded key art and promotional square.
-  await art(`${store}/SuperHeroArt-3840x2160.png`, 3840, 2160, scene(3840, 2160, { x: 2620, y: 840, size: 1240 }))
-  await art(`${store}/TitledHeroArt-1920x1080.png`, 1920, 1080,
-    scene(1920, 1080, { x: 960, y: 290, size: 400 }, title(530, 120)))
-  await art(`${store}/BrandedKeyArt-584x800.png`, 584, 800,
-    scene(584, 800, { x: 292, y: 225, size: 290 }, title(395, 58)))
-  await art(`${store}/PromotionalSquareArt-1080x1080.png`, 1080, 1080, scene(1080, 1080, { x: 540, y: 540, size: 600 }))
-  await page.setViewportSize({ width: 1280, height: 720 })
-}
 
 // The Windows icon (docs/windows.md): the exe's, the installer's and the Start menu's. 256 px as PNG, the smaller
 // sizes as plain bitmaps (32-bit BGRA, bottom-up, with an empty AND mask), which every part of Windows reads.
