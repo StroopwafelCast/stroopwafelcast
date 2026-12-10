@@ -605,6 +605,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TokenRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TokenResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/logout": {
         parameters: {
             query?: never;
@@ -9447,6 +9486,15 @@ export interface components {
             /** Format: date-time */
             lastErrorAt: null | string;
             keyRejected: boolean;
+        };
+        TokenRequest: {
+            username: string;
+            password: string;
+            deviceName?: null | string;
+        };
+        TokenResponse: {
+            token: string;
+            me: components["schemas"]["MeResponse"];
         };
         ToolsStatus: {
             ffmpegPath: null | string;

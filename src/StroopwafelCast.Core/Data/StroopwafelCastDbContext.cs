@@ -7,6 +7,7 @@ namespace StroopwafelCast.Core.Data;
 public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbContext> options) : DbContext(options)
 {
     public DbSet<User> Users => Set<User>();
+    public DbSet<AppSession> AppSessions => Set<AppSession>();
     public DbSet<ServerSetting> ServerSettings => Set<ServerSetting>();
     public DbSet<Library> Libraries => Set<Library>();
     public DbSet<LibraryFolder> LibraryFolders => Set<LibraryFolder>();
@@ -100,6 +101,16 @@ public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbC
             e.Property(x => x.SecurityStamp).HasMaxLength(64);
             e.Property(x => x.ImageHash).HasMaxLength(16);
             e.Property(x => x.ProtectedAppPassword).HasMaxLength(1024);
+        });
+
+        b.Entity<AppSession>(e =>
+        {
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.TokenHash).IsUnique();
+            e.HasIndex(x => x.UserId);
+            e.Property(x => x.TokenHash).HasMaxLength(32);
+            e.Property(x => x.DeviceName).HasMaxLength(64);
+            e.Property(x => x.Stamp).HasMaxLength(64);
         });
 
         b.Entity<ServerSetting>(e => e.HasKey(x => x.Key));

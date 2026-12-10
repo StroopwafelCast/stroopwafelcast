@@ -15,6 +15,12 @@ public sealed record SetupRequest(string Username, string Password, string? Time
 
 public sealed record LoginRequest(string Username, string Password, bool RememberMe);
 
+/// <param name="DeviceName">What the app calls the device ("Pixel 8"), for the log; at most 64 characters are kept.</param>
+public sealed record TokenRequest(string Username, string Password, string? DeviceName = null);
+
+/// <param name="Token">Sent as <c>Authorization: Bearer</c> with every request; it ends after 30 days unused.</param>
+public sealed record TokenResponse(string Token, MeResponse Me);
+
 public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 
 /// <param name="DisplayName">The name people see; empty gives the username.</param>

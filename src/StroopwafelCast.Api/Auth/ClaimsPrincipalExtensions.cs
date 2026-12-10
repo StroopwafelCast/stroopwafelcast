@@ -17,7 +17,9 @@ public static class ClaimsPrincipalExtensions
     public static ClaimsPrincipal CreatePrincipal(User user) =>
         CreatePrincipal(user.Id, user.Username, user.IsAdmin, user.SecurityStamp);
 
-    public static ClaimsPrincipal CreatePrincipal(Guid id, string username, bool isAdmin, string stamp)
+    /// <param name="scheme">The cookie's, or <see cref="AppTokens.Scheme"/> for the phone app's token.</param>
+    public static ClaimsPrincipal CreatePrincipal(Guid id, string username, bool isAdmin, string stamp,
+        string scheme = CookieAuthenticationDefaults.AuthenticationScheme)
     {
         var claims = new List<Claim>
         {
@@ -28,6 +30,6 @@ public static class ClaimsPrincipalExtensions
         if (isAdmin)
             claims.Add(new Claim(ClaimTypes.Role, Roles.Admin));
 
-        return new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme));
+        return new ClaimsPrincipal(new ClaimsIdentity(claims, scheme));
     }
 }

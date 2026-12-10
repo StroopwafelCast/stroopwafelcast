@@ -2,7 +2,8 @@ namespace StroopwafelCast.Core.Activity;
 
 /// <summary>
 /// A user agent as people say it: "Chrome on Windows", "Safari on iPhone", "StroopwafelCast app on iPhone" or on Xbox
-/// (pure). Edge on an Xbox says Windows like a PC; only the Xbox app's WebView2 adds "Xbox StroopwafelCastXbox/…".
+/// (pure). Edge on an Xbox says Windows like a PC; only the Xbox app's WebView2 adds "Xbox StroopwafelCastXbox/…". The
+/// phone app says "StroopwafelCastApp/…" with Android or iPhone (docs/phone-app.md).
 /// </summary>
 public static class DeviceName
 {
@@ -20,7 +21,7 @@ public static class DeviceName
             : Has(ua, "Linux") ? "Linux"
             : null;
         var apple = device is "iPhone" or "iPad";
-        var browser = Has(ua, "StroopwafelCastXbox/") ? "StroopwafelCast app"
+        var browser = Has(ua, "StroopwafelCastXbox/") || Has(ua, "StroopwafelCastApp/") ? "StroopwafelCast app"
             : Has(ua, "Edg/") || Has(ua, "EdgiOS/") || Has(ua, "EdgA/") ? "Edge"
             : Has(ua, "OPR/") ? "Opera"
             : Has(ua, "Firefox/") || Has(ua, "FxiOS/") ? "Firefox"

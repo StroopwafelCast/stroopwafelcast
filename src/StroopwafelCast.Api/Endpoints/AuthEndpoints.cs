@@ -27,8 +27,14 @@ public static class AuthEndpoints
 
         group.MapPost("/login", Login).AllowAnonymous().RequireRateLimiting(LoginRateLimitPolicy);
 
-        group.MapPost("/logout", async (HttpContext http) =>
+        // The phone app's sign-in: a token instead of a cookie (docs/phone-app.md).
+        group.MapPost("/token", IssueTokenAsync).AllowAnonymous().RequireRateLimiting(LoginRateLimitPolicy);
+
+        // Signs the browser out, and the app when the request carries its token.
+        group.MapPost("/logout", async (HttpContext http, AppTokens tokens, CancellationToken ct) =>
         {
+            if (AppTokenHandler.TokenOf(http.Request) is { Length: > 0 } token)
+                await tokens.RevokeAsync(token, ct);
             await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return TypedResults.NoContent();
         }).AllowAnonymous();
@@ -147,23 +153,64 @@ public static class AuthEndpoints
     }
 
     /// <summary>
-    /// Password sign-in (docs/sign-in-security.md). Away from home: only over HTTPS, not while the account is paused
-    /// (<see cref="SignInGuard"/>, unless this device signed in as it before), and administrators only when
-    /// Administration → Sign-in allows it from anywhere. A refused administrator hears exactly what a wrong password
-    /// hears, so a right guess isn't given away; the log says why.
+    /// Password sign-in (docs/sign-in-security.md) for the web app: a cookie. The checks are <see cref="CheckPasswordAsync"/>'s.
     /// </summary>
     private static async Task<Results<Ok<MeResponse>, ProblemHttpResult>> Login(
         LoginRequest request, StroopwafelCastDbContext db, IPasswordHasher<User> hasher, HttpContext http, HomeNetwork homeNetwork,
         SignInGuard guard, KnownDevices knownDevices, SignInSettingsStore settingsStore, ILoggerFactory loggers, CancellationToken ct)
     {
-        var atHome = homeNetwork.IsHome(http);
-        if (!atHome && !http.Request.IsHttps)
-            return TypedResults.Problem(statusCode: StatusCodes.Status403Forbidden, title: HttpsNeeded);
-
         var log = SignInLog.Of(loggers);
+        var check = await CheckPasswordAsync(request.Username, request.Password, db, hasher, http, homeNetwork, guard, knownDevices,
+            settingsStore, log, ct);
+        if (check.User is not { } user) return check.Problem!;
+
+        await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, ClaimsPrincipalExtensions.CreatePrincipal(user),
+            new AuthenticationProperties { IsPersistent = request.RememberMe });
+        log.LogInformation("Signed {Username} in from {Address} ({Where})", user.Username, check.Address, SignInLog.Where(check.AtHome));
+        return TypedResults.Ok(MeResponse.From(user));
+    }
+
+    /// <summary>
+    /// Password sign-in for the phone app (docs/phone-app.md): a token it sends as <c>Authorization: Bearer</c>, under
+    /// the same rules and answers as <see cref="Login"/>.
+    /// </summary>
+    private static async Task<Results<Ok<TokenResponse>, ProblemHttpResult>> IssueTokenAsync(
+        TokenRequest request, StroopwafelCastDbContext db, IPasswordHasher<User> hasher, HttpContext http, HomeNetwork homeNetwork,
+        SignInGuard guard, KnownDevices knownDevices, SignInSettingsStore settingsStore, AppTokens tokens, ILoggerFactory loggers,
+        CancellationToken ct)
+    {
+        var log = SignInLog.Of(loggers);
+        var check = await CheckPasswordAsync(request.Username, request.Password, db, hasher, http, homeNetwork, guard, knownDevices,
+            settingsStore, log, ct);
+        if (check.User is not { } user) return check.Problem!;
+
+        var token = await tokens.IssueAsync(user, request.DeviceName, ct);
+        log.LogInformation("Signed {Username} in on {Device} from {Address} ({Where}) in the app", user.Username,
+            AppTokens.CleanDeviceName(request.DeviceName) is { Length: > 0 } device ? device : "a phone", check.Address,
+            SignInLog.Where(check.AtHome));
+        return TypedResults.Ok(new TokenResponse(token, MeResponse.From(user)));
+    }
+
+    private sealed record PasswordCheck(User? User, ProblemHttpResult? Problem, bool AtHome, string Address);
+
+    /// <summary>
+    /// A password sign-in's checks, the web's and the app's alike. Away from home: only over HTTPS, not while the account
+    /// is paused (<see cref="SignInGuard"/>, unless this device signed in as it before), and administrators only when
+    /// Administration → Sign-in allows it from anywhere. A refused administrator hears exactly what a wrong password
+    /// hears, so a right guess isn't given away; the log says why. On success the user's sign-in is recorded and the
+    /// device remembered (<see cref="KnownDevices"/>); the caller signs them in.
+    /// </summary>
+    private static async Task<PasswordCheck> CheckPasswordAsync(string? username, string? password, StroopwafelCastDbContext db,
+        IPasswordHasher<User> hasher, HttpContext http, HomeNetwork homeNetwork, SignInGuard guard, KnownDevices knownDevices,
+        SignInSettingsStore settingsStore, ILogger log, CancellationToken ct)
+    {
+        var atHome = homeNetwork.IsHome(http);
         var address = HomeNetwork.AddressOf(http);
-        var name = SignInLog.Name(request.Username);
-        var normalized = User.Normalize(request.Username ?? "");
+        if (!atHome && !http.Request.IsHttps)
+            return new(null, TypedResults.Problem(statusCode: StatusCodes.Status403Forbidden, title: HttpsNeeded), atHome, address);
+
+        var name = SignInLog.Name(username);
+        var normalized = User.Normalize(username ?? "");
         var user = await db.Users.SingleOrDefaultAsync(u => u.NormalizedUsername == normalized, ct);
         var exempt = atHome || (user is not null && knownDevices.Knows(http, user.Id));
 
@@ -171,18 +218,18 @@ public static class AuthEndpoints
         {
             guard.Fail(normalized, name, address, atHome, SignInVia.Password, counted: false, paused: true);
             log.LogWarning("Sign-in failed for {Username} from {Address} ({Where})", name, address, SignInLog.Where(atHome, paused: true));
-            return TypedResults.Problem(statusCode: StatusCodes.Status429TooManyRequests, title: Paused);
+            return new(null, TypedResults.Problem(statusCode: StatusCodes.Status429TooManyRequests, title: Paused), atHome, address);
         }
 
         PasswordVerificationResult result;
         if (user is null)
         {
-            hasher.VerifyHashedPassword(DummyUser, DummyHash.Value, request.Password ?? "");
+            hasher.VerifyHashedPassword(DummyUser, DummyHash.Value, password ?? "");
             result = PasswordVerificationResult.Failed;
         }
         else
         {
-            result = hasher.VerifyHashedPassword(user, user.PasswordHash, request.Password ?? "");
+            result = hasher.VerifyHashedPassword(user, user.PasswordHash, password ?? "");
         }
 
         var settings = await settingsStore.GetAsync(ct);
@@ -196,20 +243,17 @@ public static class AuthEndpoints
             log.LogWarning("Sign-in failed for {Username} from {Address} ({Where})", name, address, SignInLog.Where(atHome));
             if (pausedUntil is { } until)
                 log.LogWarning("Paused password sign-in for {Username} from outside until {Until:u}: too many wrong passwords", name, until);
-            return TypedResults.Problem(statusCode: StatusCodes.Status401Unauthorized,
-                title: adminsAtHomeOnly ? "Invalid username or password. Administrators can only sign in at home." : "Invalid username or password.");
+            return new(null, TypedResults.Problem(statusCode: StatusCodes.Status401Unauthorized,
+                title: adminsAtHomeOnly ? "Invalid username or password. Administrators can only sign in at home." : "Invalid username or password."),
+                atHome, address);
         }
 
         if (result == PasswordVerificationResult.SuccessRehashNeeded)
-            user.PasswordHash = hasher.HashPassword(user, request.Password!);
+            user.PasswordHash = hasher.HashPassword(user, password!);
         user.LastLoginAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
-
-        await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, ClaimsPrincipalExtensions.CreatePrincipal(user),
-            new AuthenticationProperties { IsPersistent = request.RememberMe });
         knownDevices.Remember(http, user.Id);
-        log.LogInformation("Signed {Username} in from {Address} ({Where})", user.Username, address, SignInLog.Where(atHome));
-        return TypedResults.Ok(MeResponse.From(user));
+        return new(user, null, atHome, address);
     }
 
     public const string HttpsNeeded = "Away from home, sign in over HTTPS.";
