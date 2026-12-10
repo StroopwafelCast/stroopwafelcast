@@ -13,6 +13,8 @@ public sealed class DeviceNameTests
     [InlineData("Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/141.0 Mobile/15E148 Safari/604.1", "Chrome on iPhone")]
     [InlineData("Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0 Mobile Safari/537.36", "Chrome on Android")]
     [InlineData("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15", "Safari on Mac")]
+    [InlineData("StroopwafelCastApp/0.1.0 (Android 16; Pixel 8) okhttp/4.12.0", "StroopwafelCast app on Android")]
+    [InlineData("StroopwafelCastApp/0.1.0 (iPhone; iOS 26.1)", "StroopwafelCast app on iPhone")]
     [InlineData("curl/8.5.0", null)]
     [InlineData(null, null)]
     public void Names_the_browser_and_device(string? userAgent, string? expected) => Assert.Equal(expected, DeviceName.Of(userAgent));
