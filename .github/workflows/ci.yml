@@ -1,10 +1,9 @@
 # Every check on every push to main and every pull request (the user's call, 2026-11-14: they don't run locally).
-#   checks: the API types being up to date with the code, the web app's lint (with the motion check), typecheck,
-#           build and vitest.
+#   checks: the API types being up to date with the code, the quick .NET tests (all but Category=Media), the web
+#           app's lint (with the motion check), typecheck, build and vitest.
 #   e2e:    scripts/e2e.sh, the headless walkthrough with its fakes; screenshots and logs are kept as an artifact.
 #           Only on the way to main: pull requests into main, pushes to main and manual runs (the user's call,
 #           2026-12-07: it takes ~15 minutes). Elsewhere it's skipped, which counts as passed for the required check.
-# There are no .NET tests for now (the user's call, 2026-12-02): new, generic ones are to come in this repo.
 name: CI
 
 on:
@@ -56,6 +55,10 @@ jobs:
             echo "::error::web/openapi.json or schema.d.ts is stale: run dotnet build and npm --prefix web run gen:api, and commit both."
             exit 1
           }
+
+      # The quick tier: everything but Category=Media (docs/development.md).
+      - name: .NET tests
+        run: dotnet test --project tests/StroopwafelCast.Tests --no-build --filter-not-trait "Category=Media"
 
       - name: Lint
         run: npm --prefix web run lint

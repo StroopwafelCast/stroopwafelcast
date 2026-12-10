@@ -3,4 +3,7 @@
     <Project Path="src/StroopwafelCast.Api/StroopwafelCast.Api.csproj" />
     <Project Path="src/StroopwafelCast.Core/StroopwafelCast.Core.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/StroopwafelCast.Tests/StroopwafelCast.Tests.csproj" />
+  </Folder>
 </Solution>
