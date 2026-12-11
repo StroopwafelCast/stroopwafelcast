@@ -1,7 +1,7 @@
 # The Xbox app (M21)
 
 - **What** (the user's choice, 2026-11-30): an Xbox app that shows the web app in WebView2. It went to the Store with a private audience (2026-12-05), and to everyone on 2026-12-06 (Store ID `9PP75K0WPTL7`).
-- **Where** (2026-12-01): its own repo, `StroopwafelCast/stroopwafelcast-xbox`, with its history; until then it was `xbox/` here. Its README has the app itself: the project, the address page, the WebView2 and the controller's focus, holding View, the manifest, the Windows build in CI, installing in Dev Mode, what was seen on the Xbox and what's left for the Store. To work on it next to the server, it's cloned into `xbox/` here, which this repo ignores: commit its changes in `xbox/`, to its own repo.
+- **Where** (2026-12-01): its own repo, `StroopwafelCast/stroopwafelcast-xbox`, with its history; until then it was `xbox/` here. Its README has the app itself: the project, the address page, the WebView2 and the controller's focus, holding View, the manifest, the Windows build in CI, installing in Dev Mode, what was seen on the Xbox and what's left for the Store. To work on it next to the server, it's cloned next to this repo (`../stroopwafelcast-xbox`), not inside it.
 - **The web app in it** (`inXboxApp` in `lib/tv/tv-mode.ts`, from the token ` Xbox StroopwafelCastXbox/<version>` the app adds to the user agent):
   - TV mode is on by itself (the agent says Xbox).
   - No game-controls hint and no full-screen requests: it fills the screen already.
@@ -9,4 +9,4 @@
   - The sign-in page starts on a code to approve from a phone ([Sign in with a code](sign-in-with-a-code.md)).
   - TV mode's memory history stays; it does no harm there.
   - The app's address page finds servers on the network: see [Discovery](discovery.md).
-- **Its pictures:** `scripts/render-logo.mjs` also draws the app's tiles, splash and the address page's logo, into `xbox/StroopwafelCast.Xbox/Assets`, and the Store listing's art into `xbox/Store`, when the app's repo is cloned there (it skips them otherwise). Commit them in `xbox/`.
+- **Its pictures:** the app's repo draws its own (its `Art/render.mjs`: the tiles, the splash, the address page's logo and the Store listing's art) from a copy of `web/src/assets/stroopwafelcast-mark.svg`, which `scripts/render-logo.mjs` writes here. When the logo changes, copy that file to the app's `Art/mark.svg` and run its script.
