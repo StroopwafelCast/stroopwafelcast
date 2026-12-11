@@ -28,6 +28,25 @@ export function linkUrl(origin: string, code: string) {
   return `${origin}/link?code=${code}`
 }
 
+/** The phone app's package on Android (StroopwafelCast/stroopwafelcast-app). */
+const APP_PACKAGE = "org.stroopwafelcast.app"
+
+/**
+ * The code opened in the phone app on Android (its `stroopwafelcast://link?code=…`), as an intent link: the browser
+ * opens the app when it's installed and otherwise stays on `fallback`, this page.
+ */
+export function appLink(code: string, fallback: string) {
+  return `intent://link?code=${code}#Intent;scheme=stroopwafelcast;package=${APP_PACKAGE};S.browser_fallback_url=${encodeURIComponent(fallback)};end`
+}
+
+/** The code in the page asked for before signing in, when that's `/link?code=…` from a TV's QR. */
+export function codeOfRedirect(path: string | undefined): string | null {
+  if (!path?.startsWith("/link?")) return null
+  return normalizeCode(
+    new URLSearchParams(path.slice("/link?".length)).get("code") ?? ""
+  )
+}
+
 /**
  * A QR code as one SVG path in a `size`×`size` box: a 1×1 square per dark module, the quiet zone (2 modules) included.
  */

@@ -26,6 +26,7 @@ using StroopwafelCast.Core.Metadata.Tmdb;
 using StroopwafelCast.Core.Playback;
 using StroopwafelCast.Core.Probing;
 using StroopwafelCast.Core.Scanning;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -320,7 +321,13 @@ builder.Services.AddSingleton<SignInGuard>();
 builder.Services.AddSingleton<KnownDevices>();
 builder.Services.AddSingleton<SetupCode>();
 builder.Services.AddSingleton<SignInSettingsStore>();
-builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+builder.Services.AddSingleton<AppTokens>();
+// The cookie for browsers; the phone app's Bearer token for requests that carry one (docs/phone-app.md).
+const string cookieOrToken = "CookieOrToken";
+builder.Services.AddAuthentication(cookieOrToken)
+    .AddPolicyScheme(cookieOrToken, null, o => o.ForwardDefaultSelector = ctx =>
+        AppTokenHandler.TokenOf(ctx.Request) is not null ? AppTokens.Scheme : CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddScheme<AuthenticationSchemeOptions, AppTokenHandler>(AppTokens.Scheme, null)
     .AddCookie(o =>
     {
         o.Cookie.Name = "stroopwafelcast.auth";

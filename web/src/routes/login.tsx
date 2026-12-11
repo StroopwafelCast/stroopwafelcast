@@ -3,7 +3,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router"
 import { ApiError, fetchClient, unwrap, type Me } from "@/api/client"
 import { meQuery, setSession, setupStatusQuery } from "@/api/session"
-import { SignInCodeView, useSignInCode } from "@/components/auth/code-sign-in"
+import {
+  OpenInApp,
+  SignInCodeView,
+  useSignInCode,
+} from "@/components/auth/code-sign-in"
 import { AuthLayout } from "@/components/layout/auth-layout"
 import { Button } from "@/components/ui/button"
 import {
@@ -22,6 +26,7 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
+import { codeOfRedirect } from "@/lib/sign-in-code"
 import { changeServer, inXboxApp, useTv } from "@/lib/tv/tv-mode"
 import { useTvAutoFocus } from "@/lib/tv/use-tv-autofocus"
 
@@ -48,6 +53,8 @@ function LoginPage() {
   const tv = useTv()
   // Codes are for home unless Administration → Sign-in allows them from anywhere (docs/sign-in-security.md).
   const codes = useQuery(setupStatusQuery).data?.codeSignIn ?? false
+  // A phone that scanned a TV's QR, signed out here: the app can approve the code instead.
+  const appCode = codeOfRedirect(redirectTo)
   // The TV layout starts on a code (typing a password with a controller is the worst part); elsewhere it's a button.
   // Once asked for, the code keeps waiting while the password form shows, so going back finds it as it was.
   const [view, setView] = useState<"code" | "password">(
@@ -137,6 +144,7 @@ function LoginPage() {
             }}
           >
             <FieldGroup className="gap-3">
+              {appCode && <OpenInApp code={appCode} />}
               <Field>
                 <FieldLabel htmlFor="username">Username</FieldLabel>
                 <Input

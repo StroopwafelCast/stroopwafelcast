@@ -7,13 +7,21 @@ namespace StroopwafelCast.Api.Endpoints;
 
 /// <param name="AtHome">This device is on the home network (docs/sign-in-security.md): setup needs no code.</param>
 /// <param name="CodeSignIn">This device may sign in with a code.</param>
-public sealed record SetupStatusResponse(bool IsSetupComplete, bool AtHome, bool CodeSignIn);
+/// <param name="PhoneApp">Someone uses the phone app with this server (docs/phone-app.md): the web offers to open a
+/// TV's code in it.</param>
+public sealed record SetupStatusResponse(bool IsSetupComplete, bool AtHome, bool CodeSignIn, bool PhoneApp);
 
 /// <param name="TimeZone">The browser's IANA time zone (<c>Europe/Amsterdam</c>), kept as the server's (ServerTimeZone).</param>
 /// <param name="SetupCode">Away from home: the setup code in the server's log.</param>
 public sealed record SetupRequest(string Username, string Password, string? TimeZone = null, string? SetupCode = null);
 
 public sealed record LoginRequest(string Username, string Password, bool RememberMe);
+
+/// <param name="DeviceName">What the app calls the device ("Pixel 8"), for the log; at most 64 characters are kept.</param>
+public sealed record TokenRequest(string Username, string Password, string? DeviceName = null);
+
+/// <param name="Token">Sent as <c>Authorization: Bearer</c> with every request; it ends after 30 days unused.</param>
+public sealed record TokenResponse(string Token, MeResponse Me);
 
 public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 
