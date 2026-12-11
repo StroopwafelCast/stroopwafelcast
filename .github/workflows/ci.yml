@@ -1,6 +1,7 @@
 # Every check on every push to main and every pull request (the user's call, 2026-11-14: they don't run locally).
-#   checks: the API types being up to date with the code, the quick .NET tests (all but Category=Media), the web
-#           app's lint (with the motion check), typecheck, build and vitest.
+#   checks: the API types being up to date with the code, no breaking API change in a pull request into dev (unless
+#           it's labelled api-breaking; docs/api-conventions.md), the quick .NET tests (all but Category=Media), the
+#           web app's lint (with the motion check), typecheck, build and vitest.
 #   e2e:    scripts/e2e.sh, the headless walkthrough with its fakes; screenshots and logs are kept as an artifact.
 #           Only on the way to main: pull requests into main, pushes to main and manual runs (the user's call,
 #           2026-12-07: it takes ~15 minutes). Elsewhere it's skipped, which counts as passed for the required check.
@@ -10,6 +11,8 @@ on:
   push:
     branches: [main, dev]
   pull_request:
+    # labeled/unlabeled: the api-breaking label turns the breaking-change check off and on.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   workflow_dispatch:
 
 concurrency:
@@ -53,6 +56,22 @@ jobs:
           npm --prefix web run gen:api
           git diff --exit-code -- web/openapi.json web/src/api/schema.d.ts || {
             echo "::error::web/openapi.json or schema.d.ts is stale: run dotnet build and npm --prefix web run gen:api, and commit both."
+            exit 1
+          }
+
+      # Apps meet servers older and newer than themselves, so the API only grows (docs/api-conventions.md, "Apps and
+      # older servers"): each pull request into dev is compared with dev. Release pull requests into main aren't,
+      # since each of their changes was checked on its way into dev.
+      - name: No breaking API changes
+        if: >-
+          github.event_name == 'pull_request' && github.base_ref == 'dev' &&
+          !contains(github.event.pull_request.labels.*.name, 'api-breaking')
+        run: |
+          git fetch --quiet --depth=1 origin dev
+          git show FETCH_HEAD:web/openapi.json > "$RUNNER_TEMP/base.json"
+          cp web/openapi.json "$RUNNER_TEMP/revision.json"
+          docker run --rm -v "$RUNNER_TEMP:/w" -w /w tufin/oasdiff:v1.43.0 breaking --fail-on ERR base.json revision.json || {
+            echo "::error::A breaking API change: add instead (docs/api-conventions.md), or label the pull request api-breaking if no app uses it."
             exit 1
           }
 
