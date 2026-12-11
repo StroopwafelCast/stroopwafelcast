@@ -31,8 +31,8 @@ const message = (err: unknown) =>
       : "That didn't work."
 
 /**
- * Signing a TV in with its code (docs/sign-in-with-a-code.md): typed here, or from the TV's QR (`?code=`); then the
- * device that asked and its network, and Sign in as … or Deny. A device on another network is marked, since someone
+ * Signing another device in (a TV, a computer) with its code (docs/sign-in-with-a-code.md): typed here, or from its QR
+ * (`?code=`); then the device that asked and its network, and Sign in as … or Deny. A device on another network is marked, since someone
  * else may be showing you their code.
  */
 function LinkPage() {
@@ -57,7 +57,7 @@ function LinkPage() {
     <div className="flex max-w-sm flex-col gap-4 p-4">
       <Card>
         <CardHeader>
-          <CardTitle>Sign in a TV</CardTitle>
+          <CardTitle>Sign in another device</CardTitle>
         </CardHeader>
         <CardContent>
           {code ? (

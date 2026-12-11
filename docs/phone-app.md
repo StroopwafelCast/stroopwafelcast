@@ -19,7 +19,7 @@
 
 ## Signing a TV in
 
-- **In the app** (2026-12-11): Account → Sign in a TV scans the TV's QR or takes its code typed, then approves or denies it through the same endpoints as the web's `/link` ([Sign in with a code](sign-in-with-a-code.md)); the token is enough for them. `stroopwafelcast://link?code=…` opens that screen.
+- **In the app** (2026-12-11): Account → Sign in another device scans the QR of a TV or computer on its sign-in page, or takes its code typed, then approves or denies it through the same endpoints as the web's `/link` ([Sign in with a code](sign-in-with-a-code.md)); the token is enough for them. `stroopwafelcast://link?code=…` opens that screen.
 - **From the phone's camera** the QR opens the browser, not the app: Android opens an app for an `https://` link only for a fixed domain the app was built with and that domain vouches for (App Links), and every server has its own address, often a home IP over HTTP. So the web offers **Open in the app** on Android instead, one tap, only while someone uses the app with this server: `phoneApp` in `GET /api/setup/status` is `AppTokens.AnyInUseAsync`, a token used within the 30 days. The app isn't for everyone yet, so other servers don't show it.
 
 ## Verified (2026-12-10)
