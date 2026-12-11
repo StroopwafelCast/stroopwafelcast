@@ -1,0 +1,21 @@
+using System.Text.RegularExpressions;
+using StroopwafelCast.Api.Infrastructure;
+
+namespace StroopwafelCast.Tests.Infrastructure;
+
+public sealed class ServerFeaturesTests
+{
+    [Fact]
+    public void Names_are_kebab_case_and_listed_once()
+    {
+        Assert.NotEmpty(ServerFeatures.All);
+        Assert.All(ServerFeatures.All, name => Assert.Matches(new Regex("^[a-z0-9]+(-[a-z0-9]+)*$"), name));
+        Assert.Equal(ServerFeatures.All.Count, ServerFeatures.All.Distinct().Count());
+    }
+
+    [Fact]
+    public void Sign_in_codes_are_listed()
+    {
+        Assert.Contains("sign-in-codes", ServerFeatures.All);
+    }
+}

@@ -13,6 +13,11 @@
 - **It ends** when the app signs out (`POST /api/auth/logout` with the token revokes it), and after **30 days unused** (the user's call, like the web's cookie). Tokens are cached: last use is written at most once an hour, and the 30 days count from that.
 - **Not yet** (the user's call): a list of the signed-in phones in the web app, each with Sign out. Until then, changing the password signs every phone out.
 
+## Older and newer servers
+
+- **The floor** (the user's call, 2026-12-11): every server whose `/api/health` lists `features` (0.9.9 on). The app reads health when connecting, when it starts and when it comes back to the front; without `features` it says the server is too old, and a `minAppVersion` above its own version asks for a newer app.
+- **Each server feature the app uses** has a name in `ServerFeatures`, and the app shows it only when listed: `sign-in-codes` for Sign in another device. The rules: [API conventions](api-conventions.md), "Apps and older servers".
+
 ## Its user agent
 
 - `StroopwafelCastApp/<version>` with `Android` or `iPhone` (and the device): Administration's activity names it "StroopwafelCast app on Android" (`DeviceName`), as it does the Xbox app.

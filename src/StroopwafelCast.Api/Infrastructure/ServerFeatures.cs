@@ -1,0 +1,16 @@
+namespace StroopwafelCast.Api.Infrastructure;
+
+/// <summary>
+/// What this server can do, by name, in <c>GET /api/health</c> (<see cref="Endpoints.HealthResponse.Features"/>): apps
+/// show a feature only when the server lists it, rather than comparing versions (docs/api-conventions.md, "Apps and
+/// older servers"). A name is kebab-case, added with its feature, and never reused or renamed. A feature that depends
+/// on this server (its platform, say) is decided in <see cref="All"/>.
+/// </summary>
+public static class ServerFeatures
+{
+    /// <summary>Signing another device in with its code (docs/sign-in-with-a-code.md).</summary>
+    public const string SignInCodes = "sign-in-codes";
+
+    /// <summary>Every feature this server has.</summary>
+    public static IReadOnlyList<string> All { get; } = [SignInCodes];
+}

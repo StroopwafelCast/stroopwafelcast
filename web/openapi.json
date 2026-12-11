@@ -8966,7 +8966,9 @@
           "status",
           "version",
           "commit",
-          "id"
+          "id",
+          "features",
+          "minAppVersion"
         ],
         "type": "object",
         "properties": {
@@ -8984,6 +8986,18 @@
           },
           "id": {
             "type": "string"
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "minAppVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

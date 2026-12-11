@@ -8052,6 +8052,8 @@ export interface components {
             version: string;
             commit: null | string;
             id: string;
+            features: string[];
+            minAppVersion: null | string;
         };
         HomeEntry: {
             item: components["schemas"]["ItemSummary"];
