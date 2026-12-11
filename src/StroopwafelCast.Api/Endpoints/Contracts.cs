@@ -7,7 +7,9 @@ namespace StroopwafelCast.Api.Endpoints;
 
 /// <param name="AtHome">This device is on the home network (docs/sign-in-security.md): setup needs no code.</param>
 /// <param name="CodeSignIn">This device may sign in with a code.</param>
-public sealed record SetupStatusResponse(bool IsSetupComplete, bool AtHome, bool CodeSignIn);
+/// <param name="PhoneApp">Someone uses the phone app with this server (docs/phone-app.md): the web offers to open a
+/// TV's code in it.</param>
+public sealed record SetupStatusResponse(bool IsSetupComplete, bool AtHome, bool CodeSignIn, bool PhoneApp);
 
 /// <param name="TimeZone">The browser's IANA time zone (<c>Europe/Amsterdam</c>), kept as the server's (ServerTimeZone).</param>
 /// <param name="SetupCode">Away from home: the setup code in the server's log.</param>

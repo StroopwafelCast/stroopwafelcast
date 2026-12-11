@@ -9354,6 +9354,7 @@ export interface components {
             isSetupComplete: boolean;
             atHome: boolean;
             codeSignIn: boolean;
+            phoneApp: boolean;
         };
         ShowSubtitlesRequest: {
             /** Format: uuid */

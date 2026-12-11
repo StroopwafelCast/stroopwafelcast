@@ -104,6 +104,17 @@ public sealed class AppTokens(IDbContextFactory<StroopwafelCastDbContext> dbFact
         await db.AppSessions.Where(s => s.TokenHash == hash).ExecuteUpdateAsync(s => s.SetProperty(x => x.Stamp, stamp), ct);
     }
 
+    /// <summary>
+    /// Whether anyone uses the app with this server: a token used within <see cref="Lifetime"/>. Only then does the web
+    /// offer "Open in the app" on Android (docs/phone-app.md), since the app isn't for everyone yet.
+    /// </summary>
+    public async Task<bool> AnyInUseAsync(CancellationToken ct)
+    {
+        var since = Now - Lifetime;
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.AppSessions.AnyAsync(s => s.LastUsedAt > since, ct);
+    }
+
     /// <summary>The device name as stored and logged: no control characters, at most 64.</summary>
     public static string CleanDeviceName(string? name)
     {

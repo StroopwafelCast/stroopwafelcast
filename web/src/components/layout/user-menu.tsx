@@ -103,7 +103,7 @@ export function UserMenu() {
           {!tv && (
             <DropdownMenuItem onClick={() => void navigate({ to: "/link" })}>
               <Icon icon={SignInCodeIcon} />
-              Sign in a TV…
+              Sign in another device…
             </DropdownMenuItem>
           )}
           <DropdownMenuCheckboxItem
