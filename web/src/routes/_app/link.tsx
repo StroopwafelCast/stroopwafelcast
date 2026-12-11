@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
+import { OpenInApp } from "@/components/auth/code-sign-in"
 import { formatCode, normalizeCode } from "@/lib/sign-in-code"
 import { useMe } from "@/lib/use-me"
 
@@ -148,6 +149,7 @@ function CodeDetails({ code, onOther }: { code: string; onOther: () => void }) {
   const device = info.data
   return (
     <div className="flex flex-col gap-3">
+      <OpenInApp code={code} />
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
         <dt className="text-muted-foreground">Code</dt>
         <dd className="font-mono">{formatCode(device.code)}</dd>

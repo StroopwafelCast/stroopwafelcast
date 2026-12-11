@@ -96,6 +96,19 @@ public sealed class AppTokensTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_app_is_in_use_until_its_last_token_goes_thirty_days_unused()
+    {
+        Assert.False(await _tokens.AnyInUseAsync(default));
+        await _tokens.IssueAsync(_user, "Testphone", default);
+        Assert.True(await _tokens.AnyInUseAsync(default));
+
+        _clock.Advance(TimeSpan.FromDays(29));
+        Assert.True(await _tokens.AnyInUseAsync(default));
+        _clock.Advance(TimeSpan.FromDays(1));
+        Assert.False(await _tokens.AnyInUseAsync(default));
+    }
+
+    [Fact]
     public async Task A_new_password_ends_the_token()
     {
         var token = await _tokens.IssueAsync(_user, "Testphone", default);

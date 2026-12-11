@@ -17,6 +17,11 @@
 
 - `StroopwafelCastApp/<version>` with `Android` or `iPhone` (and the device): Administration's activity names it "StroopwafelCast app on Android" (`DeviceName`), as it does the Xbox app.
 
+## Signing a TV in
+
+- **In the app** (2026-12-11): Account → Sign in a TV scans the TV's QR or takes its code typed, then approves or denies it through the same endpoints as the web's `/link` ([Sign in with a code](sign-in-with-a-code.md)); the token is enough for them. `stroopwafelcast://link?code=…` opens that screen.
+- **From the phone's camera** the QR opens the browser, not the app: Android opens an app for an `https://` link only for a fixed domain the app was built with and that domain vouches for (App Links), and every server has its own address, often a home IP over HTTP. So the web offers **Open in the app** on Android instead, one tap, only while someone uses the app with this server: `phoneApp` in `GET /api/setup/status` is `AppTokens.AnyInUseAsync`, a token used within the 30 days. The app isn't for everyone yet, so other servers don't show it.
+
 ## Verified (2026-12-10)
 
 `AppTokensTests` (a token signs its user in and only its hash is stored; unknown and altered tokens fail; 30 days unused end it, use keeps it going, also after a restart; a new stamp ends it; a password changed in the app keeps that token and ends the others; signing out; a removed user; a role and name change; device names cleaned) and `DeviceNameTests`. Against the API on a scratch data folder with curl: a token from `/api/auth/token`, `/api/auth/me` and the libraries with it, 401 without it or with a wrong one, 403 for an administrator's endpoint, the CSRF header still needed; away from home (`X-Forwarded-For` from loopback) 403 over HTTP and the administrator's 401; five wrong passwords from five addresses paused the account (429), while the app's cookie jar and home still signed in; a password changed with one token kept it and ended another token and a web cookie; sign-out and a removed user ended theirs; no token in the log.
