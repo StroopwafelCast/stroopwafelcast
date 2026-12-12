@@ -4307,6 +4307,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/discs/{fileId}/problems": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    fileId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DiscProblemRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/discs/{fileId}/subtitles": {
         parameters: {
             query?: never;
@@ -7841,6 +7887,9 @@ export interface components {
             duration: number;
             /** Format: int32 */
             chapters: number;
+        };
+        DiscProblemRequest: {
+            problem: string;
         };
         DiscStateRequest: {
             state: string;
