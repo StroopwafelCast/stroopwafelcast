@@ -201,15 +201,17 @@ public static class DownloadEndpoints
                     answers[i] = new ItemDownloadSizes(id, null, null, null, null, null, []);
                     return;
                 }
-                if (source.Disc is not null || source.Video is null || source.Duration <= 0)
+                if (source.Video is null || source.Duration <= 0)
                 {
                     answers[i] = new ItemDownloadSizes(id, source.File.Id, source.File.Size, source.Video?.Width, source.Video?.Height, null, []);
                     return;
                 }
                 var file = await sizes.InputsAsync(source, token);
                 var correction = sizes.Correction(encoder, source.Video.Codec);
-                answers[i] = new ItemDownloadSizes(id, source.File.Id, source.File.Size, source.Video.Width, source.Video.Height,
-                    DownloadSizes.PredictCopy(file, converts),
+                // A disc is always transcoded (its main title): neither the disc image nor a copy of its video is a download.
+                var disc = source.Disc is not null;
+                answers[i] = new ItemDownloadSizes(id, source.File.Id, disc ? null : source.File.Size, source.Video.Width, source.Video.Height,
+                    disc ? null : DownloadSizes.PredictCopy(file, converts),
                     DownloadTarget.Heights.Select(h => new DownloadSize(h, DownloadSizes.Predict(file, h, encoder, converts, correction))).ToList());
             });
         return TypedResults.Ok(answers.ToList());
@@ -230,9 +232,9 @@ public sealed record FileVersionsRequest(List<Guid>? Ids);
 public sealed record DownloadSizesRequest(List<Guid>? ItemIds, List<string>? PlayableAudio);
 
 /// <param name="FileId">The file a download of the item takes; null when it has none.</param>
-/// <param name="Original">The file's size, downloaded as it is.</param>
+/// <param name="Original">The file's size, downloaded as it is; null for a disc (only its main title, converted).</param>
 /// <param name="Width">The video's stored width (as PlaybackInfo's): the Quality sizes smaller than it are offered.</param>
-/// <param name="Copy">Predicted bytes with the video copied (and audio converted where needed); null without video.</param>
+/// <param name="Copy">Predicted bytes with the video copied (and audio converted where needed); null without video, and for a disc.</param>
 /// <param name="Sizes">Predicted bytes at each Quality size (fitted to the source: never larger than it).</param>
 public sealed record ItemDownloadSizes(Guid ItemId, Guid? FileId, long? Original, int? Width, int? Height, long? Copy, IReadOnlyList<DownloadSize> Sizes);
 

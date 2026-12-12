@@ -14,6 +14,9 @@ public static class ServerFeatures
     /// <summary>Films and episodes converted into whole files for the app to download (docs/downloads.md).</summary>
     public const string Downloads = "downloads";
 
+    /// <summary>A DVD's main title converted for the app to download, with every audio track (docs/downloads.md).</summary>
+    public const string DvdDownloads = "dvd-downloads";
+
     /// <summary>Every feature this server has.</summary>
-    public static IReadOnlyList<string> All { get; } = [SignInCodes, Downloads];
+    public static IReadOnlyList<string> All { get; } = [SignInCodes, Downloads, DvdDownloads];
 }

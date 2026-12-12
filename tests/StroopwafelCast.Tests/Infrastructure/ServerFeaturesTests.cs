@@ -24,4 +24,10 @@ public sealed class ServerFeaturesTests
     {
         Assert.Contains("downloads", ServerFeatures.All);
     }
+
+    [Fact]
+    public void Dvd_downloads_are_listed()
+    {
+        Assert.Contains("dvd-downloads", ServerFeatures.All);
+    }
 }

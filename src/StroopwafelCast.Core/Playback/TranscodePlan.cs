@@ -211,7 +211,10 @@ public static partial class TranscodePlan
                 args.AddRange(["-canvas_size", $"{discBurn.CanvasWidth}x{discBurn.CanvasHeight}"]);
                 if (discBurn.Palette is { Count: 16 } palette) args.AddRange(["-palette", string.Join(',', palette)]);
             }
-            args.AddRange(["-analyzeduration", "1000000", "-probesize", "2000000", "-f", "mpeg", "-i", "pipe:0"]);
+            // A download's pipe has every audio stream, each mapped by id: ffmpeg reads further to find them all.
+            args.AddRange(request.Whole is null
+                ? ["-analyzeduration", "1000000", "-probesize", "2000000", "-f", "mpeg", "-i", "pipe:0"]
+                : ["-analyzeduration", "30000000", "-probesize", "50000000", "-f", "mpeg", "-i", "pipe:0"]);
             if (request.DiscSkip > 0.001) args.AddRange(["-ss", request.DiscSkip.ToString("0.###", CultureInfo.InvariantCulture)]);
         }
         else
