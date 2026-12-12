@@ -25,6 +25,7 @@ public static class DiscEndpoints
         group.MapGet("/cells/{key}", CellAsync);
         group.MapGet("/assets/{name}", AssetAsync).ExcludeFromDescription();
         group.MapPut("/state", SaveStateAsync);
+        group.MapPost("/problems", ProblemAsync);
         group.MapGet("/subtitles", SubtitlesAsync);
         group.MapGet("/extras", ExtrasAsync);
     }
@@ -140,6 +141,23 @@ public static class DiscEndpoints
         row.DiscState = request.State;
         row.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
+        return TypedResults.NoContent();
+    }
+
+    /// <summary>
+    /// A client couldn't show the disc's menu and played the film instead: written to the server's log (a warning
+    /// naming the disc, the user and the client), so it can be looked into. Nothing is kept.
+    /// </summary>
+    private static async Task<Results<NoContent, NotFound>> ProblemAsync(
+        Guid fileId, DiscProblemRequest request, HttpContext http, ClaimsPrincipal principal, StroopwafelCastDbContext db,
+        ILoggerFactory loggers, CancellationToken ct)
+    {
+        var path = await db.MediaFiles.AsNoTracking().Where(f => f.Id == fileId).Select(f => f.RelativePath).FirstOrDefaultAsync(ct);
+        if (path is null || !DvdProbe.IsDisc(path)) return TypedResults.NotFound();
+        loggers.CreateLogger("StroopwafelCast.Discs").LogWarning(
+            "The menu of {Path} failed for {User} ({Client}), the film played instead: {Problem}",
+            path, principal.FindFirstValue(ClaimTypes.Name) ?? "?", DiscProblems.Clean(http.Request.Headers.UserAgent.ToString(), 120),
+            DiscProblems.Clean(request.Problem, DiscProblems.MaxLength));
         return TypedResults.NoContent();
     }
 
@@ -266,6 +284,23 @@ public sealed record DvdProgramAudio(string? Language, string Coding, int Channe
 public sealed record DvdProgramSubpicture(string? Language, int Extension);
 
 public sealed record DiscStateRequest(string State);
+
+/// <summary>What went wrong with a disc's menu (<c>POST /api/discs/{file}/problems</c>): a line for the log.</summary>
+public sealed record DiscProblemRequest(string Problem);
+
+/// <summary>Text a client sends for the log, made safe to write there.</summary>
+public static class DiscProblems
+{
+    public const int MaxLength = 500;
+
+    /// <summary>One line (control characters become spaces, runs of space one), at most <paramref name="max"/> long.</summary>
+    public static string Clean(string? text, int max)
+    {
+        var spaced = new string((text ?? "").Select(c => char.IsControl(c) ? ' ' : c).ToArray());
+        var line = string.Join(' ', spaced.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        return line.Length <= max ? line : line[..(max - 1)] + "…";
+    }
+}
 
 /// <summary>A disc's title besides the film: <c>Title</c> its PGC ("1:3", to play), <c>Number</c> in the disc's title table.</summary>
 public sealed record DiscExtraResponse(string Title, int Number, double Duration, int Chapters);

@@ -17,6 +17,9 @@ public static class ServerFeatures
     /// <summary>A DVD's main title converted for the app to download, with every audio track (docs/downloads.md).</summary>
     public const string DvdDownloads = "dvd-downloads";
 
+    /// <summary>A client's report that a disc's menu failed (and the film played instead), for the server's log (docs/dvd-discs.md).</summary>
+    public const string DiscProblems = "disc-problems";
+
     /// <summary>Every feature this server has.</summary>
-    public static IReadOnlyList<string> All { get; } = [SignInCodes, Downloads, DvdDownloads];
+    public static IReadOnlyList<string> All { get; } = [SignInCodes, Downloads, DvdDownloads, DiscProblems];
 }
