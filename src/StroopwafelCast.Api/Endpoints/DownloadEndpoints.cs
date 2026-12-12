@@ -18,6 +18,7 @@ public static class DownloadEndpoints
     {
         api.MapPost("/files/{id:guid}/downloads", RequestAsync).WithTags("Downloads").RequireAuthorization();
         api.MapPost("/files/versions", VersionsAsync).WithTags("Downloads").RequireAuthorization();
+        api.MapPost("/downloads/sizes", SizesAsync).WithTags("Downloads").RequireAuthorization();
         var downloads = api.MapGroup("/downloads/{download}").WithTags("Downloads").RequireAuthorization();
         downloads.MapGet("", Status);
         downloads.MapGet("/file", FileOf).ExcludeFromDescription();
@@ -173,6 +174,47 @@ public static class DownloadEndpoints
         return TypedResults.Ok(ids.Select(id => new FileVersionInfo(id, versions.GetValueOrDefault(id))).ToList());
     }
 
+    /// <summary>
+    /// How big each item's download would come out (docs/downloads.md, "Sizes"): its file as it is, with the video
+    /// copied, and at each Quality size, with the audio tracks the phone can't play (<c>playableAudio</c>: ffprobe codec
+    /// names; none given: every track an MP4 holds is copied) converted. An item without a file has no sizes.
+    /// </summary>
+    private static async Task<Results<Ok<List<ItemDownloadSizes>>, ProblemHttpResult>> SizesAsync(
+        DownloadSizesRequest request, PlaybackService playback, DownloadSizes sizes, TranscodeHardware hardware, CancellationToken ct)
+    {
+        var ids = request.ItemIds?.Distinct().ToList() ?? [];
+        if (ids.Count > 1000) return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, title: "At most 1000 ids.");
+        var encoder = (await hardware.GetAsync(ct)).Encoder;
+        var converts = DownloadSizes.Converts(request.PlayableAudio);
+        var answers = new ItemDownloadSizes[ids.Count];
+        await Parallel.ForEachAsync(Enumerable.Range(0, ids.Count), new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = ct },
+            async (i, token) =>
+            {
+                var id = ids[i];
+                PlaybackSource source;
+                try
+                {
+                    source = await playback.ForItemAsync(id, null, token);
+                }
+                catch (PlaybackException)
+                {
+                    answers[i] = new ItemDownloadSizes(id, null, null, null, null, null, []);
+                    return;
+                }
+                if (source.Disc is not null || source.Video is null || source.Duration <= 0)
+                {
+                    answers[i] = new ItemDownloadSizes(id, source.File.Id, source.File.Size, source.Video?.Width, source.Video?.Height, null, []);
+                    return;
+                }
+                var file = await sizes.InputsAsync(source, token);
+                var correction = sizes.Correction(encoder, source.Video.Codec);
+                answers[i] = new ItemDownloadSizes(id, source.File.Id, source.File.Size, source.Video.Width, source.Video.Height,
+                    DownloadSizes.PredictCopy(file, converts),
+                    DownloadTarget.Heights.Select(h => new DownloadSize(h, DownloadSizes.Predict(file, h, encoder, converts, correction))).ToList());
+            });
+        return TypedResults.Ok(answers.ToList());
+    }
+
     /// <summary>The app has the file, or doesn't want it: the conversion stops or the file goes.</summary>
     private static async Task<Results<NoContent, NotFound>> RemoveAsync(string download, DownloadConversions downloads) =>
         DownloadConversions.IsId(download) && await downloads.RemoveAsync(download) ? TypedResults.NoContent() : TypedResults.NotFound();
@@ -183,6 +225,16 @@ public static class DownloadEndpoints
 public sealed record DownloadRequest(int? Height, List<int>? AacTracks);
 
 public sealed record FileVersionsRequest(List<Guid>? Ids);
+
+/// <param name="PlayableAudio">The audio codecs the phone plays (ffprobe names); the others are converted to AAC.</param>
+public sealed record DownloadSizesRequest(List<Guid>? ItemIds, List<string>? PlayableAudio);
+
+/// <param name="FileId">The file a download of the item takes; null when it has none.</param>
+/// <param name="Original">The file's size, downloaded as it is.</param>
+/// <param name="Width">The video's stored width (as PlaybackInfo's): the Quality sizes smaller than it are offered.</param>
+/// <param name="Copy">Predicted bytes with the video copied (and audio converted where needed); null without video.</param>
+/// <param name="Sizes">Predicted bytes at each Quality size (fitted to the source: never larger than it).</param>
+public sealed record ItemDownloadSizes(Guid ItemId, Guid? FileId, long? Original, int? Width, int? Height, long? Copy, IReadOnlyList<DownloadSize> Sizes);
 
 /// <param name="Version">Null: the file is gone.</param>
 public sealed record FileVersionInfo(Guid Id, string? Version);

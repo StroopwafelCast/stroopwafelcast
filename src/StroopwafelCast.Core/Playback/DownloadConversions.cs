@@ -70,7 +70,7 @@ public static class FileVersion
 /// </summary>
 public sealed partial class DownloadConversions(
     FfmpegLocator locator, Func<CancellationToken, Task<TranscodeCapability>> capability, TranscodeSlots slots, StroopwafelCastPaths paths,
-    ILogger<DownloadConversions> logger) : IAsyncDisposable
+    ILogger<DownloadConversions> logger, DownloadSizes? sizes = null) : IAsyncDisposable
 {
     /// <summary>Ready files the app hasn't fetched go after this.</summary>
     public static TimeSpan KeepReady { get; set; } = TimeSpan.FromDays(3);
@@ -213,6 +213,7 @@ public sealed partial class DownloadConversions(
             Directory.CreateDirectory(_dir);
             var started = Stopwatch.StartNew();
             string summary;
+            TranscodeEncoder? encoder = null;
             if (job.Target.Height is { } height)
             {
                 var hardware = await capability(ct);
@@ -234,6 +235,7 @@ public sealed partial class DownloadConversions(
                     error = await ConvertAsync(job, args, temp, ct);
                 }
                 if (error is not null) throw new RemuxException(error);
+                encoder = output.Encoder;
             }
             else
             {
@@ -250,6 +252,11 @@ public sealed partial class DownloadConversions(
             job.Bytes = bytes;
             logger.LogInformation("Converted {Path} for a download in {Elapsed} ({Summary}, {Megabytes:0} MB)",
                 job.Source.File.RelativePath, started.Elapsed.ToString(@"h\:mm\:ss", CultureInfo.InvariantCulture), summary, bytes / 1e6);
+            if (sizes is not null && encoder is { } used && job.Target.Height is { } made)
+            {
+                var aac = job.Target.AacTracks;
+                sizes.Learn(await sizes.InputsAsync(job.Source, ct), made, used, a => aac.Contains(a.Index) || !DownloadTarget.CanCopy(a.Codec), bytes);
+            }
             Trim();
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

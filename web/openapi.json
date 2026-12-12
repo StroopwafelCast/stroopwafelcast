@@ -354,6 +354,38 @@
         }
       }
     },
+    "/api/downloads/sizes": {
+      "post": {
+        "tags": [
+          "Downloads"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadSizesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ItemDownloadSizes"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/navigation": {
       "get": {
         "tags": [
@@ -7682,6 +7714,51 @@
           }
         }
       },
+      "DownloadSize": {
+        "required": [
+          "height",
+          "bytes"
+        ],
+        "type": "object",
+        "properties": {
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DownloadSizesRequest": {
+        "required": [
+          "itemIds",
+          "playableAudio"
+        ],
+        "type": "object",
+        "properties": {
+          "itemIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "playableAudio": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "DownloadState": {
         "enum": [
           "Queued",
@@ -10273,6 +10350,65 @@
                 "$ref": "#/components/schemas/RecordingInfo"
               }
             ]
+          }
+        }
+      },
+      "ItemDownloadSizes": {
+        "required": [
+          "itemId",
+          "fileId",
+          "original",
+          "width",
+          "height",
+          "copy",
+          "sizes"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "original": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "width": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "height": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "copy": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "sizes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DownloadSize"
+            }
           }
         }
       },

@@ -66,7 +66,25 @@
   or missing on disk), an offline folder's files keep theirs. `PlaybackInfo.version` is the same. The app marks a
   download whose version differs as outdated, and plays a download whose version matches instead of streaming
   ([phone-app.md](phone-app.md)).
+- `POST /api/downloads/sizes` `{ itemIds, playableAudio }` → `[{ itemId, fileId, original, width, height, copy, sizes: [{ height,
+  bytes }] }]`: how big each item's download would come out (see "Sizes"), with the audio codecs the phone can't play
+  (ffprobe names not in `playableAudio`) converted. Up to 1000 items, 4 at a time.
 - The server lists `downloads` in its health's features ([API conventions](api-conventions.md)).
+
+## Sizes
+
+The quality sheet shows a prediction per file, not a cap (`DownloadSizes`, `Core/Playback`): a lean source often comes out
+smaller as it is than converted, and the app then doesn't offer the smaller sizes.
+
+- **Audio:** a copied track keeps its bitrate (an MP4's own, a Matroska file's `BPS` tag, read once per file version with
+  ffprobe; else what such a track usually has), a converted one is 192k (128k mono).
+- **Video copied:** the source's bitrate (its own, else what the file's size leaves after the audio).
+- **Video transcoded:** the source's bitrate × how much more H.264 needs than its codec (HEVC 1.6, AV1 1.9, MPEG-2 0.5…)
+  × (the share of the pixels left)^0.75, at most what CQ 23 usually takes at that size (4 Mbit/s at 1080p and 24
+  frames, scaled the same way), then × the correction below and held to the size's maxrate. Plus 1% for the boxes.
+- **Learning:** after each download transcode the server keeps how its video came out against the uncorrected
+  prediction (the file less the predicted audio), per encoder and source codec, the last 20 in `data/download-sizes.json`.
+  The median corrects later predictions once there are 3; a codec without 3 borrows the encoder's.
 
 ## Verified (2026-12-12)
 
