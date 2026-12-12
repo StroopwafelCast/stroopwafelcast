@@ -1,5 +1,3 @@
-using StroopwafelCast.Core.Configuration;
-
 namespace StroopwafelCast.Api.Infrastructure;
 
 /// <summary>
@@ -14,8 +12,7 @@ public sealed class CsrfHeaderMiddleware(RequestDelegate next)
     public Task InvokeAsync(HttpContext context)
     {
         var request = context.Request;
-        if (request.Path.StartsWithSegments("/api") && !IsSafe(request.Method) && !request.Headers.ContainsKey(HeaderName)
-            && !request.Headers.ContainsKey(LegacyNames.CsrfHeader)) // tabs open across the upgrade; gone in 1.0
+        if (request.Path.StartsWithSegments("/api") && !IsSafe(request.Method) && !request.Headers.ContainsKey(HeaderName))
         {
             return Results.Problem(
                 statusCode: StatusCodes.Status403Forbidden,

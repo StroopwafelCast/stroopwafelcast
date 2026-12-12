@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest"
-import { formatCode, linkUrl, normalizeCode, qrPath } from "./sign-in-code"
+import {
+  appLink,
+  codeOfRedirect,
+  formatCode,
+  linkUrl,
+  normalizeCode,
+  qrPath,
+} from "./sign-in-code"
 
 describe("sign-in codes", () => {
   it("normalizes what was typed, as the server does", () => {
@@ -17,6 +24,22 @@ describe("sign-in codes", () => {
     expect(linkUrl("http://192.168.1.10:8097", "K7M4QX")).toBe(
       "http://192.168.1.10:8097/link?code=K7M4QX"
     )
+  })
+
+  it("opens a code in the phone app, or stays on the page", () => {
+    expect(appLink("K7M4QX", "http://media.test:8097/link?code=K7M4QX")).toBe(
+      "intent://link?code=K7M4QX#Intent;scheme=stroopwafelcast;package=org.stroopwafelcast.app;" +
+        "S.browser_fallback_url=http%3A%2F%2Fmedia.test%3A8097%2Flink%3Fcode%3DK7M4QX;end"
+    )
+  })
+
+  it("finds a TV's code in the page asked for before signing in", () => {
+    expect(codeOfRedirect("/link?code=k7m-4qx")).toBe("K7M4QX")
+    expect(codeOfRedirect("/link?from=tv&code=K7M4QX")).toBe("K7M4QX")
+    expect(codeOfRedirect("/link?code=nope")).toBeNull()
+    expect(codeOfRedirect("/link")).toBeNull()
+    expect(codeOfRedirect("/items/abc?code=K7M4QX")).toBeNull()
+    expect(codeOfRedirect(undefined)).toBeNull()
   })
 
   it("draws a QR code with its quiet zone", () => {

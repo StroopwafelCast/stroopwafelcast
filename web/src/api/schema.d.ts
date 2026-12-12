@@ -367,6 +367,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/files/{id}/downloads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DownloadRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DownloadStatus"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["FileVersionsRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FileVersionInfo"][];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/downloads/sizes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DownloadSizesRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ItemDownloadSizes"][];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/navigation": {
         parameters: {
             query?: never;
@@ -595,6 +714,45 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["MeResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TokenRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TokenResponse"];
                     };
                 };
             };
@@ -3958,6 +4116,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/downloads/{download}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    download: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DownloadStatus"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    download: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/discs/{fileId}": {
         parameters: {
             query?: never;
@@ -4073,6 +4301,52 @@ export interface paths {
             };
         };
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/discs/{fileId}/problems": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    fileId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DiscProblemRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -4440,6 +4714,43 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["AdBreak"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/livetv/channels/{id}/signal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LiveSignalResponse"];
                     };
                 };
             };
@@ -7270,6 +7581,7 @@ export interface components {
             guideChannelName: null | string;
             /** Format: int32 */
             programmeCount: number;
+            signal: null | components["schemas"]["SignalLevel"];
         };
         AdminRadioStation: {
             /** Format: uuid */
@@ -7526,6 +7838,8 @@ export interface components {
             findIntros: boolean;
             /** @default true */
             fetchLyrics: boolean;
+            /** @default true */
+            measureLoudness: boolean;
         };
         CreatePlaylistRequest: {
             name: string;
@@ -7574,6 +7888,9 @@ export interface components {
             /** Format: int32 */
             chapters: number;
         };
+        DiscProblemRequest: {
+            problem: string;
+        };
         DiscStateRequest: {
             state: string;
         };
@@ -7591,6 +7908,34 @@ export interface components {
             name: string;
             path: string;
             offline: boolean;
+        };
+        DownloadRequest: {
+            /** Format: int32 */
+            height: null | number;
+            aacTracks: null | number[];
+        };
+        DownloadSize: {
+            /** Format: int32 */
+            height: number;
+            /** Format: int64 */
+            bytes: number;
+        };
+        DownloadSizesRequest: {
+            itemIds: null | string[];
+            playableAudio: null | string[];
+        };
+        /** @enum {unknown} */
+        DownloadState: "Queued" | "Converting" | "Ready" | "Failed";
+        DownloadStatus: {
+            id: string;
+            state: components["schemas"]["DownloadState"];
+            /** Format: double */
+            progress: number;
+            /** Format: int64 */
+            bytes: null | number;
+            message: null | string;
+            attempt: null | string;
+            version: string;
         };
         DvdMenuButton: {
             /** Format: int32 */
@@ -7875,6 +8220,14 @@ export interface components {
             isMissing: boolean;
             disc: boolean;
         };
+        FileVersionInfo: {
+            /** Format: uuid */
+            id: string;
+            version: null | string;
+        };
+        FileVersionsRequest: {
+            ids: null | string[];
+        };
         /** @enum {unknown} */
         FolderWatchState: "Off" | "LibraryOff" | "Starting" | "Watching" | "NetworkShare" | "Unavailable";
         FolderWatchStatus: {
@@ -7973,6 +8326,8 @@ export interface components {
             version: string;
             commit: null | string;
             id: string;
+            features: string[];
+            minAppVersion: null | string;
         };
         HomeEntry: {
             item: components["schemas"]["ItemSummary"];
@@ -8205,6 +8560,21 @@ export interface components {
             collections: components["schemas"]["CollectionRef"][];
             recording: null | components["schemas"]["RecordingInfo"];
         };
+        ItemDownloadSizes: {
+            /** Format: uuid */
+            itemId: string;
+            /** Format: uuid */
+            fileId: null | string;
+            /** Format: int64 */
+            original: null | number;
+            /** Format: int32 */
+            width: null | number;
+            /** Format: int32 */
+            height: null | number;
+            /** Format: int64 */
+            copy: null | number;
+            sizes: components["schemas"]["DownloadSize"][];
+        };
         /** @enum {unknown} */
         ItemKind: "Movie" | "Series" | "Season" | "Episode" | "Extra" | "Recording" | "Artist" | "Album" | "Track";
         ItemSummary: {
@@ -8335,6 +8705,7 @@ export interface components {
             fetchLyrics: boolean;
             seekPreviews: boolean;
             findIntros: boolean;
+            measureLoudness: boolean;
             paths: string[];
             folders: components["schemas"]["LibraryFolderResponse"][];
             counts: components["schemas"]["LibraryCounts"];
@@ -8368,6 +8739,9 @@ export interface components {
             channel: components["schemas"]["LiveChannel"];
             url: null | string;
             converted: boolean;
+        };
+        LiveSignalResponse: {
+            signal: null | components["schemas"]["SignalLevel"];
         };
         /** @enum {unknown} */
         LiveSourceKind: "Playlist" | "Guide" | "Xtream";
@@ -8586,6 +8960,7 @@ export interface components {
             recording: null | components["schemas"]["PlaybackRecording"];
             disc: null | components["schemas"]["PlaybackDisc"];
             showSubtitles: null | components["schemas"]["SubtitleChoice"];
+            version: string;
         };
         PlaybackNext: {
             /** Format: uuid */
@@ -8848,6 +9223,7 @@ export interface components {
         RadioNowResponse: {
             entries: components["schemas"]["NowPlayingItem"][];
             slide: null | string;
+            signal: null | components["schemas"]["SignalLevel"];
         };
         RadioPlayInfo: {
             station: components["schemas"]["RadioStationSummary"];
@@ -8859,8 +9235,7 @@ export interface components {
             /** Format: int64 */
             frequencyHz: number;
             ensembleLabel: null | string;
-            /** Format: double */
-            signalDb: null | number;
+            signal: null | components["schemas"]["SignalLevel"];
             quality: components["schemas"]["ReceptionQuality"];
         };
         RadioScanEnsemble: {
@@ -8871,6 +9246,7 @@ export interface components {
             quality: components["schemas"]["ReceptionQuality"];
             /** Format: int32 */
             stations: number;
+            signal?: components["schemas"]["SignalLevel"];
         };
         RadioScanProgress: {
             /** Format: int32 */
@@ -9198,6 +9574,7 @@ export interface components {
             /** Format: int32 */
             channels: number;
             network: null | string;
+            signal?: components["schemas"]["SignalLevel"];
         };
         ScheduleRecordingRequest: {
             /** Format: int64 */
@@ -9269,11 +9646,17 @@ export interface components {
             isSetupComplete: boolean;
             atHome: boolean;
             codeSignIn: boolean;
+            phoneApp: boolean;
         };
         ShowSubtitlesRequest: {
             /** Format: uuid */
             itemId: string;
             choice: components["schemas"]["SubtitleChoice"];
+        };
+        SignalLevel: {
+            /** Format: int32 */
+            bars: number;
+            label: string;
         };
         SignInAdminResponse: {
             settings: components["schemas"]["SignInSettings"];
@@ -9397,6 +9780,15 @@ export interface components {
             lastErrorAt: null | string;
             keyRejected: boolean;
         };
+        TokenRequest: {
+            username: string;
+            password: string;
+            deviceName?: null | string;
+        };
+        TokenResponse: {
+            token: string;
+            me: components["schemas"]["MeResponse"];
+        };
         ToolsStatus: {
             ffmpegPath: null | string;
             ffprobePath: null | string;
@@ -9444,6 +9836,14 @@ export interface components {
             playCount: number;
             /** Format: date-time */
             lastPlayedAt: null | string;
+            /** Format: double */
+            trackGain?: null | number;
+            /** Format: double */
+            trackPeak?: null | number;
+            /** Format: double */
+            albumGain?: null | number;
+            /** Format: double */
+            albumPeak?: null | number;
         };
         /** @enum {unknown} */
         TranscodeEncoder: "Nvenc" | "Cpu" | "Vaapi" | null;
@@ -9503,12 +9903,7 @@ export interface components {
         TunerScanFound: {
             name: string;
             frequency: string;
-            /** Format: double */
-            signalDbm: null | number;
-            /** Format: double */
-            signalPercent: null | number;
-            /** Format: double */
-            cnrDb: null | number;
+            signal: components["schemas"]["SignalLevel"];
         };
         TunerScanProgress: {
             /** Format: int32 */
@@ -9567,12 +9962,7 @@ export interface components {
             index: number;
             state: string;
             multiplex: null | string;
-            /** Format: double */
-            signalDbm: null | number;
-            /** Format: double */
-            signalPercent: null | number;
-            /** Format: double */
-            cnrDb: null | number;
+            signal: null | components["schemas"]["SignalLevel"];
         };
         UnpauseRequest: {
             key: string;
@@ -9603,6 +9993,8 @@ export interface components {
             findIntros: boolean;
             /** @default true */
             fetchLyrics: boolean;
+            /** @default true */
+            measureLoudness: boolean;
         };
         UpdatePlaylistRequest: {
             name: string;

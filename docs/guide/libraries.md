@@ -102,6 +102,7 @@ Administration → Libraries → Edit opens a library's settings, on three tabs.
 - **Watch for library changes on supported filesystems:** the copy-in detection above.
 - **Make seek bar thumbnails** (films and shows): the previews over the seek bar.
 - **Find intros and credits** (shows): for **Skip intro**, and **Up next** at the end credits.
+- **Measure loudness for auto-gain** (music): for [even loudness](music.md#even-loudness).
 
 ## Metadata fetching
 

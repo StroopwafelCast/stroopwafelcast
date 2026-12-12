@@ -7,13 +7,21 @@ namespace StroopwafelCast.Api.Endpoints;
 
 /// <param name="AtHome">This device is on the home network (docs/sign-in-security.md): setup needs no code.</param>
 /// <param name="CodeSignIn">This device may sign in with a code.</param>
-public sealed record SetupStatusResponse(bool IsSetupComplete, bool AtHome, bool CodeSignIn);
+/// <param name="PhoneApp">Someone uses the phone app with this server (docs/phone-app.md): the web offers to open a
+/// TV's code in it.</param>
+public sealed record SetupStatusResponse(bool IsSetupComplete, bool AtHome, bool CodeSignIn, bool PhoneApp);
 
 /// <param name="TimeZone">The browser's IANA time zone (<c>Europe/Amsterdam</c>), kept as the server's (ServerTimeZone).</param>
 /// <param name="SetupCode">Away from home: the setup code in the server's log.</param>
 public sealed record SetupRequest(string Username, string Password, string? TimeZone = null, string? SetupCode = null);
 
 public sealed record LoginRequest(string Username, string Password, bool RememberMe);
+
+/// <param name="DeviceName">What the app calls the device ("Pixel 8"), for the log; at most 64 characters are kept.</param>
+public sealed record TokenRequest(string Username, string Password, string? DeviceName = null);
+
+/// <param name="Token">Sent as <c>Authorization: Bearer</c> with every request; it ends after 30 days unused.</param>
+public sealed record TokenResponse(string Token, MeResponse Me);
 
 public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 
@@ -48,6 +56,7 @@ public sealed record LibraryResponse(
     bool FetchLyrics,
     bool SeekPreviews,
     bool FindIntros,
+    bool MeasureLoudness,
     IReadOnlyList<string> Paths,
     IReadOnlyList<LibraryFolderResponse> Folders,
     LibraryCounts Counts,
@@ -61,16 +70,17 @@ public sealed record LibraryResponse(
 /// <param name="FetchLyrics">Music: lyrics from LRCLIB for songs without their own.</param>
 /// <param name="SeekPreviews">Films and shows: thumbnails for the seek bar, made in the background.</param>
 /// <param name="FindIntros">Shows: episodes' intros and end credits, found in the background.</param>
+/// <param name="MeasureLoudness">Music: songs' loudness measured in the background, so they play about as loud.</param>
 public sealed record CreateLibraryRequest(string Name, LibraryType Type, IReadOnlyList<string> Paths, string? MetadataLanguage, bool WatchFolders = true,
     bool AutoCollections = true, bool FetchFromInternet = true, bool SeekPreviews = true, bool FindIntros = true,
-    bool FetchLyrics = true);
+    bool FetchLyrics = true, bool MeasureLoudness = true);
 
 /// <summary>A folder in an update. An existing folder keeps its id, so repointing it keeps its items.</summary>
 public sealed record LibraryFolderInput(Guid? Id, string Path);
 
 public sealed record UpdateLibraryRequest(string Name, IReadOnlyList<LibraryFolderInput> Folders, string? MetadataLanguage, bool PreferLocalArt,
     bool WatchFolders = true, bool AutoCollections = true, bool FetchFromInternet = true, bool SeekPreviews = true, bool FindIntros = true,
-    bool FetchLyrics = true);
+    bool FetchLyrics = true, bool MeasureLoudness = true);
 
 public sealed record ValidatePathRequest(string Path);
 
@@ -338,7 +348,8 @@ public sealed record PersonDetail(
 /// For a DVD, <c>Disc</c> says which title; its duration, streams and chapters are that title's.
 /// <c>Network</c> is where the request came from, coarsely (<c>ClientNetwork</c>): the player remembers its speed per
 /// network, to know when to test the connection before a film starts on Auto. <c>ShowSubtitles</c>: for an episode,
-/// the subtitles this user last picked in its show.
+/// the subtitles this user last picked in its show. <c>Version</c> is the file's (its id, size and modification time,
+/// <c>FileVersion</c>): the phone app compares a download's with it to know whether the server's copy changed since.
 /// </summary>
 public sealed record PlaybackInfo(
     Guid ItemId,
@@ -365,7 +376,8 @@ public sealed record PlaybackInfo(
     IReadOnlyList<PlaybackChapter> Chapters,
     PlaybackRecording? Recording,
     PlaybackDisc? Disc,
-    SubtitleChoice? ShowSubtitles);
+    SubtitleChoice? ShowSubtitles,
+    string Version);
 
 /// <summary>
 /// The file is a DVD (an ISO image or a VIDEO_TS folder): <c>Title</c> is the title playing ("1:1", title set and PGC),

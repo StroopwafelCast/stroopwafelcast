@@ -118,6 +118,9 @@ export function LibraryForm({
   )
   const [findIntros, setFindIntros] = useState(library?.findIntros ?? true)
   const [fetchLyrics, setFetchLyrics] = useState(library?.fetchLyrics ?? true)
+  const [measureLoudness, setMeasureLoudness] = useState(
+    library?.measureLoudness ?? true
+  )
   const [tab, setTab] = useState<FormTab>("general")
   const phone = useIsMobile()
   const [paths, setPaths] = useState<PathState[]>(
@@ -165,6 +168,7 @@ export function LibraryForm({
                 fetchLyrics,
                 seekPreviews,
                 findIntros,
+                measureLoudness,
                 folders: submitted.map((p) => ({
                   id: p.folderId ?? null,
                   path: p.path,
@@ -185,6 +189,7 @@ export function LibraryForm({
                 fetchLyrics,
                 seekPreviews,
                 findIntros,
+                measureLoudness,
               },
             })
           ),
@@ -483,6 +488,18 @@ export function LibraryForm({
                   {
                     testId: "library-intros",
                     tip: "Finds where episodes' intros and end credits are, for Skip intro and for Up next when the credits start. This runs in the background, one season at a time.",
+                  }
+                )}
+
+              {type === "Music" &&
+                switchRow(
+                  "loudness",
+                  measureLoudness,
+                  setMeasureLoudness,
+                  "Measure loudness for auto-gain",
+                  {
+                    testId: "library-loudness",
+                    tip: "Measures how loud each song is, so songs from different albums play about as loud. Songs with ReplayGain tags use those instead. This runs in the background, one song at a time.",
                   }
                 )}
             </FieldGroup>

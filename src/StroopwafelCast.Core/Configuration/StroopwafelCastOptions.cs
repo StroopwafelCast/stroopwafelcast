@@ -46,6 +46,8 @@ public sealed class StroopwafelCastOptions
 
     public SegmentOptions Segments { get; set; } = new();
 
+    public LoudnessOptions Loudness { get; set; } = new();
+
     public DiscoveryOptions Discovery { get; set; } = new();
 }
 
@@ -69,6 +71,16 @@ public sealed class DiscoveryOptions
 public sealed class SegmentOptions
 {
     /// <summary>Look for them (per library behind <c>Library.FindIntros</c>); off, only chapters named so count.</summary>
+    public bool Enabled { get; set; } = true;
+}
+
+/// <summary>
+/// Songs' loudness (<c>Music/LoudnessService</c>): measured in the background after a music scan (or taken from the
+/// files' ReplayGain tags), so players can play every song about as loud.
+/// </summary>
+public sealed class LoudnessOptions
+{
+    /// <summary>Measure songs (per library behind <c>Library.MeasureLoudness</c>); off, only the files' own tags count.</summary>
     public bool Enabled { get; set; } = true;
 }
 

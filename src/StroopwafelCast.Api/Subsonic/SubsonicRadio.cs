@@ -2,7 +2,6 @@ using System.Buffers;
 using System.Security.Cryptography;
 using System.Text;
 using StroopwafelCast.Api.Endpoints;
-using StroopwafelCast.Api.Legacy;
 using StroopwafelCast.Core.Activity;
 using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Data;
@@ -22,7 +21,7 @@ namespace StroopwafelCast.Api.Subsonic;
 /// password it was made with, and the app. They don't expire (apps keep a station's link); a new or removed app
 /// password, or a removed person, ends every link made with the old one.
 /// </summary>
-public sealed class SubsonicRadioLinks(IDataProtectionProvider dataProtection, LegacyDataProtection legacy)
+public sealed class SubsonicRadioLinks(IDataProtectionProvider dataProtection)
 {
     private readonly IDataProtector _protector = dataProtection.CreateProtector("StroopwafelCast.Subsonic.Radio.v1");
 
@@ -38,7 +37,7 @@ public sealed class SubsonicRadioLinks(IDataProtectionProvider dataProtection, L
     {
         try
         {
-            var parts = Encoding.UTF8.GetString(Unprotect(WebEncoders.Base64UrlDecode(key))).Split('\n', 4);
+            var parts = Encoding.UTF8.GetString(_protector.Unprotect(WebEncoders.Base64UrlDecode(key))).Split('\n', 4);
             return parts.Length == 4 && Guid.TryParseExact(parts[0], "N", out var user) && Guid.TryParseExact(parts[1], "N", out var station)
                 ? new Link(user, station, parts[2], parts[3])
                 : null;
@@ -46,19 +45,6 @@ public sealed class SubsonicRadioLinks(IDataProtectionProvider dataProtection, L
         catch (Exception ex) when (ex is FormatException or CryptographicException)
         {
             return null;
-        }
-    }
-
-    private byte[] Unprotect(byte[] data)
-    {
-        try
-        {
-            return _protector.Unprotect(data);
-        }
-        catch (CryptographicException)
-        {
-            // Music apps keep a station's link: ones made before the rename still play (gone in 1.0).
-            return legacy.Protector(LegacyNames.RadioLinkPurpose).Unprotect(data);
         }
     }
 }

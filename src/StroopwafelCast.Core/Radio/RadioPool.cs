@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Threading.Channels;
 using StroopwafelCast.Core.Entities;
+using StroopwafelCast.Core.LiveTv;
 using StroopwafelCast.Core.Radio.Dab;
 using StroopwafelCast.Core.Radio.Fm;
 using StroopwafelCast.Core.Radio.Sdr;
@@ -451,11 +452,18 @@ public sealed class FmInput : IRadioInput
         _receiver = new FmReceiver(reception.FrequencyHz - window.Centre, RadioPool.FmRate);
         _receiver.Rds.NowPlaying += text => now.Add(text, time.GetUtcNow().UtcDateTime);
         var pcm = new List<byte>(32 * 1024);
+        var lastSignal = DateTime.MinValue;
         _subscription = source.Subscribe(iq =>
         {
             pcm.Clear();
             _receiver.Process(iq, pcm);
             if (pcm.Count > 0) _pcm.Writer.TryWrite([.. pcm]);
+            var at = time.GetUtcNow().UtcDateTime;
+            if (at - lastSignal >= TimeSpan.FromSeconds(1))
+            {
+                lastSignal = at;
+                now.SetSignal(SignalBars.Fm(_receiver.QualityDb), at);
+            }
         }, $"FM {reception.Label}");
         Summary = $"FM {(reception.FrequencyHz / 1e6).ToString("0.0#", CultureInfo.InvariantCulture)} MHz";
         if (source.Lost.IsCancellationRequested) EndReason = "the radio tuner was unplugged";

@@ -26,6 +26,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Progress } from "@/components/ui/progress"
 import { Spinner } from "@/components/ui/spinner"
+import { SignalBars } from "@/components/live/signal-bars"
 import { plural } from "@/lib/format"
 import { RadioIcon } from "@/lib/icons"
 import { cn } from "@/lib/utils"
@@ -307,15 +308,13 @@ function EditForm({
   )
 }
 
-/** "11C · DAB+ · 14 stations · 10 dB", for the summary. */
+/** "11C · DAB+ · 14 stations", for the summary (its signal: bars, or the label in a plain title). */
 export function ensembleText(e: {
   channel: string
   label: string
   stations: number
-  snr: number
-  quality: string
 }) {
-  return `${e.channel} · ${e.label} · ${plural(e.stations, "station")} · ${Math.round(e.snr)} dB${e.quality === "Weak" ? " (weak)" : ""}`
+  return `${e.channel} · ${e.label} · ${plural(e.stations, "station")}`
 }
 
 function ScanView({
@@ -386,7 +385,10 @@ function ScanView({
               {summary.ensembles.length > 0 && (
                 <ul className="flex flex-col gap-0.5 text-muted-foreground">
                   {summary.ensembles.map((e) => (
-                    <li key={e.channel}>{ensembleText(e)}</li>
+                    <li key={e.channel} className="flex items-center gap-1.5">
+                      {ensembleText(e)}
+                      {e.signal && <SignalBars level={e.signal} size="sm" />}
+                    </li>
                   ))}
                 </ul>
               )}

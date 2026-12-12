@@ -34,6 +34,10 @@ public sealed record ArtistSummary(
 
 /// <param name="Container">The file's container ("mp3", "m4a", "flac", …) and <paramref name="Codec"/> its audio: the browser decides whether it plays them itself.</param>
 /// <param name="IsMissing">Its file wasn't there at the last scan.</param>
+/// <param name="TrackGain">dB that bring the song to −18 LUFS (ReplayGain 2), from its tags or measured; null when not known yet.</param>
+/// <param name="TrackPeak">The song's highest sample (1 = full scale; can be over).</param>
+/// <param name="AlbumGain">The same for its album as a whole, once every song on it is known.</param>
+/// <param name="AlbumPeak">The album's highest sample.</param>
 public sealed record TrackSummary(
     Guid Id,
     string Title,
@@ -53,7 +57,11 @@ public sealed record TrackSummary(
     bool IsMissing,
     bool IsFavorite,
     int PlayCount,
-    DateTime? LastPlayedAt);
+    DateTime? LastPlayedAt,
+    double? TrackGain = null,
+    double? TrackPeak = null,
+    double? AlbumGain = null,
+    double? AlbumPeak = null);
 
 public sealed record AlbumDetail(AlbumSummary Album, IReadOnlyList<TrackSummary> Tracks, IReadOnlyList<AlbumSummary> MoreByArtist);
 

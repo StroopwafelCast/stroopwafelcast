@@ -9,7 +9,10 @@ using Microsoft.Extensions.Logging;
 
 namespace StroopwafelCast.Core.Radio;
 
-public sealed record RadioScanEnsemble(string Channel, string Label, double Snr, ReceptionQuality Quality, int Stations);
+public sealed record RadioScanEnsemble(string Channel, string Label, double Snr, ReceptionQuality Quality, int Stations)
+{
+    public SignalLevel Signal => SignalBars.Dab(Snr);
+}
 
 /// <summary>What a radio scan found, kept on the tuner source (JSON) for the admin.</summary>
 public sealed record RadioScanSummary(DateTime At, int Stations, int Fm, int Dab, int Both, bool Cancelled, IReadOnlyList<RadioScanEnsemble> Ensembles);

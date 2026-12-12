@@ -25,6 +25,8 @@ The cheap, generic radio sticks (RTL2832U).
    `device_cgroup_rules:` lines, and `docker compose up -d`. A stick plugged in later is seen too.
 3. Administration → **Radio** → **Add** → **Radio tuner**, pick the stick, and **Scan**.
 
+While a stick's channel or station plays, bars next to its name show the signal: point the antenna for more bars.
+
 StroopwafelCast only opens a stick while someone uses it, so other programs can use it the rest of the time. An
 RTL-SDR stick is never used as a TV tuner.
 

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using StroopwafelCast.Core.LiveTv.Tuners.Si;
 
 namespace StroopwafelCast.Core.LiveTv.Tuners;
@@ -10,23 +11,34 @@ public static class DvbIds
 
     /// <summary>The stable identity of a tuner channel across rescans (a multiplex can move and change its TSID).</summary>
     public static string StreamKey(int originalNetworkId, int serviceId) => $"dvb:{originalNetworkId}.{serviceId}";
+
+    /// <summary>
+    /// An id made unique by the multiplex's frequency ("8720.2310.740@618"): for services whose ids repeat on another
+    /// frequency with other programmes (KPN's regional slots carry each region's own broadcaster under the same ids).
+    /// </summary>
+    public static string OnFrequency(string id, long frequencyHz) =>
+        id + "@" + (frequencyHz / 1e6).ToString("0.###", CultureInfo.InvariantCulture);
 }
 
-/// <summary>Programmes of one service from the air, keyed like the guide channel.</summary>
-public sealed record ServiceEvents(string XmltvId, IReadOnlyList<EitEvent> Events);
+/// <summary>
+/// Programmes of one service from the air, keyed by its triplet; <c>FrequencyHz</c>: the multiplex they were received
+/// on when they describe its own services (EIT actual), null for other multiplexes' (EIT other).
+/// </summary>
+public sealed record ServiceEvents(string XmltvId, IReadOnlyList<EitEvent> Events, long? FrequencyHz = null);
 
 /// <summary>
 /// Collects EIT sections (present/following and schedule, this and other multiplexes) from a multiplex's packets:
 /// events per service, newest version wins, an event id seen again replaces the old one. <see cref="LastNew"/> says
-/// when a section not seen before last arrived, so a guide grab can stop once the carousel only repeats.
+/// when a section not seen before last arrived, so a guide grab can stop once the carousel only repeats. Events about
+/// the multiplex's own services are kept apart from other multiplexes' (the same ids can mean another channel there).
 /// </summary>
-public sealed class EitCollector
+public sealed class EitCollector(long frequencyHz)
 {
     private readonly SectionAssembler _assembler = new();
     private readonly Lock _gate = new();
-    private readonly Dictionary<string, Dictionary<int, EitEvent>> _events = new();
+    private readonly Dictionary<(string Triplet, bool Actual), Dictionary<int, EitEvent>> _events = new();
     private readonly HashSet<(string, byte, int, int)> _seen = new();
-    private readonly HashSet<string> _changed = new();
+    private readonly HashSet<(string, bool)> _changed = new();
 
     public DateTime LastNew { get; private set; } = DateTime.UtcNow;
 
@@ -48,11 +60,12 @@ public sealed class EitCollector
         {
             return;
         }
-        var key = DvbIds.Triplet(eit.OriginalNetworkId, eit.TransportStreamId, eit.ServiceId);
+        var triplet = DvbIds.Triplet(eit.OriginalNetworkId, eit.TransportStreamId, eit.ServiceId);
+        var key = (triplet, eit.IsActual);
         lock (_gate)
         {
             Sections++;
-            if (_seen.Add((key, eit.TableId, eit.Version, eit.SectionNumber))) LastNew = DateTime.UtcNow;
+            if (_seen.Add((triplet, eit.TableId, eit.Version, eit.SectionNumber))) LastNew = DateTime.UtcNow;
             if (!_events.TryGetValue(key, out var events)) _events[key] = events = new Dictionary<int, EitEvent>();
             foreach (var e in eit.Events)
             {
@@ -70,7 +83,8 @@ public sealed class EitCollector
     {
         lock (_gate)
         {
-            var result = _changed.Select(k => new ServiceEvents(k, _events[k].Values.OrderBy(e => e.StartUtc).ToList())).ToList();
+            var result = _changed.Select(k => new ServiceEvents(k.Item1, _events[k].Values.OrderBy(e => e.StartUtc).ToList(),
+                k.Item2 ? frequencyHz : null)).ToList();
             _changed.Clear();
             return result;
         }
@@ -112,7 +126,7 @@ public sealed class TunerInbox
     public void PutGuide(Guid sourceId, IEnumerable<ServiceEvents> events)
     {
         var pending = _guides.GetOrAdd(sourceId, _ => new ConcurrentDictionary<string, ServiceEvents>());
-        foreach (var e in events) pending[e.XmltvId] = e;
+        foreach (var e in events) pending[e.XmltvId + "@" + e.FrequencyHz] = e;
     }
 
     public IReadOnlyList<ServiceEvents> TakeGuide(Guid sourceId) =>

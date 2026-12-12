@@ -9,7 +9,7 @@ namespace StroopwafelCast.Core.Music;
 public static class TagReader
 {
     /// <summary>Raise when what's read changes: every file's tags are then read again once, on the next scan.</summary>
-    public const int Version = 1;
+    public const int Version = 2;
 
     static TagReader()
     {
@@ -54,6 +54,8 @@ public static class TagReader
                 Channels = track.ChannelsArrangement?.NbChannels is > 0 and var c ? c : null,
                 Codec = CodecOf(path, track),
                 HasPicture = track.EmbeddedPictures.Count > 0,
+                TrackGain = TrackGainOf(extra),
+                TrackPeak = Number(Field(extra, "REPLAYGAIN_TRACK_PEAK")) is > 0 and < 100 and var peak ? peak : null,
             };
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -150,6 +152,41 @@ public static class TagReader
             ".wv" => "wavpack",
             _ => null,
         };
+    }
+
+    /// <summary>
+    /// The ReplayGain track gain: REPLAYGAIN_TRACK_GAIN ("-7.85 dB") in ID3's TXXX, Vorbis comments, APE and MP4's
+    /// iTunes fields, else Opus's R128_TRACK_GAIN (Q7.8 to −23 LUFS, so 5 dB more to ReplayGain's −18).
+    /// </summary>
+    private static double? TrackGainOf(IDictionary<string, string> extra)
+    {
+        if (Number(Field(extra, "REPLAYGAIN_TRACK_GAIN")) is { } gain && Math.Abs(gain) < 60) return gain;
+        if (int.TryParse(Field(extra, "R128_TRACK_GAIN")?.Trim(), System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out var q78))
+            return Math.Round(q78 / 256.0 + 5, 2);
+        return null;
+    }
+
+    /// <summary>A field by its name, whatever its case and format prefix ("----:com.apple.iTunes:replaygain_track_gain").</summary>
+    private static string? Field(IDictionary<string, string> extra, string name)
+    {
+        foreach (var (key, value) in extra)
+        {
+            var colon = key.LastIndexOf(':');
+            if (key.AsSpan(colon + 1).Equals(name, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(value)) return value;
+        }
+        return null;
+    }
+
+    /// <summary>The number a field starts with ("-7.85 dB", "+1,2 dB", "0.988"), or null.</summary>
+    private static double? Number(string? value)
+    {
+        if (value is null) return null;
+        var text = value.Trim().Replace(',', '.');
+        var end = 0;
+        while (end < text.Length && (char.IsDigit(text[end]) || text[end] is '.' or '-' or '+')) end++;
+        return double.TryParse(text.AsSpan(0, end), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture,
+            out var n) && double.IsFinite(n) ? n : null;
     }
 
     private static string? Clean(string? value)

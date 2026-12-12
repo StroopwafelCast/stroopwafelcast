@@ -5,6 +5,7 @@ import { useNavigate, useRouter } from "@tanstack/react-router"
 import type { LiveChannel, LivePlayInfo } from "@/api/client"
 import {
   liveBreaksQuery,
+  liveSignalQuery,
   liveChannelsQuery,
   livePlayQuery,
 } from "@/api/queries"
@@ -53,6 +54,7 @@ import {
 import { imageUrl } from "@/lib/images"
 import { cn } from "@/lib/utils"
 import { ChannelLogo, programmeProgress } from "./channel-logo"
+import { SignalBars } from "./signal-bars"
 import {
   createEngine,
   type AudioOption,
@@ -233,6 +235,14 @@ export function LivePlayer({
         !info.converted
     )
   ).data
+
+  // A TV stick's reception, while one of its channels plays.
+  const signal = useQuery(
+    liveSignalQuery(
+      channelId,
+      info?.channel.id === channelId && info.channel.source === "Tuner"
+    )
+  ).data?.signal
   useEffect(() => {
     const ranges = (breaks ?? []).map((b) => [
       Date.parse(b.start),
@@ -939,6 +949,9 @@ export function LivePlayer({
             >
               {channel.name}
             </h1>
+            {signal && info?.channel.id === channel.id && (
+              <SignalBars level={signal} className="text-white" />
+            )}
             <FavoriteButton
               size="icon-lg"
               favorite={!!all.find((c) => c.id === channel.id)?.favorite}

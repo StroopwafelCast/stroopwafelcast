@@ -16,6 +16,7 @@
 |---|---|---|
 | First-run setup (`POST /api/setup`) | as before | HTTPS and the setup code (`SetupCode`), else 403 / 400 on `setupCode` |
 | Password sign-in (`POST /api/auth/login`) | as before | HTTPS (403 "Away from home, sign in over HTTPS."), the account not paused, administrators only with "From anywhere" |
+| The phone app's token (`POST /api/auth/token`, [Phone app](phone-app.md)) | as before | the same as password sign-in (the checks are shared) |
 | New sign-in code (`POST /api/auth/codes`) | as before | HTTPS and "From anywhere" (403 "Signing in with a code only works at home. Use a password."); at most 50 of the 100 waiting codes |
 | Approving a code, music apps, sessions | unchanged | unchanged |
 
@@ -56,7 +57,7 @@ Lines that stay the same, for fail2ban or CrowdSec (the guide's filter matches `
 - `Music app sign-in failed for {Username|(API key)} from {Address} (outside|home)` (Warning; only when a password or key was checked, not while `SubsonicThrottle` blocks the address, so at most 10 a minute per address)
 - `Setup refused from {Address}: wrong setup code` (Warning)
 - `Paused password sign-in for {Username} from outside until {Until}: too many wrong passwords` (Warning)
-- `Signed {Username} in from {Address} ({Where})`, `Signed {Username} in on {Device} from {Address} with a code`, `Set up by {Username} from {Address}` (Information)
+- `Signed {Username} in from {Address} ({Where})`, `Signed {Username} in on {Device} from {Address} with a code`, `Signed {Username} in on {Device} from {Address} ({Where}) in the app`, `Set up by {Username} from {Address}` (Information)
 
 Typed usernames are logged with control characters replaced (no forged lines) and cut at 64 (`SignInLog.Name`); the address is the client's, IPv4 unwrapped.
 

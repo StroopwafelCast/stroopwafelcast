@@ -15,7 +15,47 @@ namespace StroopwafelCast.Core.Data.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.14");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
+
+            modelBuilder.Entity("StroopwafelCast.Core.Entities.AppSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DeviceName")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("LastUsedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Stamp")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("BLOB");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("AppSessions");
+                });
 
             modelBuilder.Entity("StroopwafelCast.Core.Entities.Artwork", b =>
                 {
@@ -353,6 +393,11 @@ namespace StroopwafelCast.Core.Data.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("MeasureLoudness")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
                     b.Property<string>("MetadataLanguage")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -509,6 +554,12 @@ namespace StroopwafelCast.Core.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<double?>("AlbumGain")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("AlbumPeak")
+                        .HasColumnType("REAL");
+
                     b.Property<int?>("AudioChannels")
                         .HasColumnType("INTEGER");
 
@@ -547,6 +598,10 @@ namespace StroopwafelCast.Core.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<Guid>("LibraryFolderId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LoudnessKey")
+                        .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
                     b.Property<int>("MissingScans")
@@ -593,6 +648,12 @@ namespace StroopwafelCast.Core.Data.Migrations
 
                     b.Property<int>("TagsVersion")
                         .HasColumnType("INTEGER");
+
+                    b.Property<double?>("TrackGain")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("TrackPeak")
+                        .HasColumnType("REAL");
 
                     b.Property<string>("VideoCodec")
                         .HasColumnType("TEXT");
@@ -1935,6 +1996,15 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.HasIndex("StationId");
 
                     b.ToTable("UserStationFavorites");
+                });
+
+            modelBuilder.Entity("StroopwafelCast.Core.Entities.AppSession", b =>
+                {
+                    b.HasOne("StroopwafelCast.Core.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("StroopwafelCast.Core.Entities.Artwork", b =>

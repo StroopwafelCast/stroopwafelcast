@@ -201,9 +201,17 @@ public static class UserEndpoints
         sessions.Forget(user.Id);
     }
 
-    /// <summary>The current cookie gets the new stamp, so changing your own password keeps you signed in here.</summary>
+    /// <summary>
+    /// The current cookie, or the phone app's token, gets the new stamp, so changing your own password keeps you signed
+    /// in here.
+    /// </summary>
     internal static async Task SignInAgainAsync(HttpContext http, User user)
     {
+        if (AppTokenHandler.TokenOf(http.Request) is { Length: > 0 } token)
+        {
+            await http.RequestServices.GetRequiredService<AppTokens>().RestampAsync(token, user.SecurityStamp, http.RequestAborted);
+            return;
+        }
         var result = await http.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, ClaimsPrincipalExtensions.CreatePrincipal(user),
             new AuthenticationProperties { IsPersistent = result.Properties?.IsPersistent ?? false });

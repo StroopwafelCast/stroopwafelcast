@@ -2,8 +2,8 @@ namespace StroopwafelCast.Core.Discs;
 
 /// <summary>
 /// A title's program chain as one MPEG program stream for ffmpeg's stdin, from the VOBU at or before a start time.
-/// Only the video and one audio stream are kept (no NAV packs, subpictures or other audio, so ffmpeg never has to
-/// discover streams), and every pack's SCR, PTS and DTS are moved onto the title's own timeline (plus
+/// Only the video and the audio streams asked for are kept: one for a stream to watch (no NAV packs, subpictures or other
+/// audio, so ffmpeg never has to discover streams), every one for a download. Every pack's SCR, PTS and DTS are moved onto the title's own timeline (plus
 /// <see cref="Base"/>): cells may restart their clocks, and ffmpeg then sees one rising timeline. Cells are read for
 /// one angle by <see cref="DvdCellReader"/>.
 /// </summary>
@@ -17,8 +17,7 @@ public sealed class DvdTitleStream : Stream
 
     private readonly SectorReader _vobs;
     private readonly DvdCellReader _reader;
-    private readonly int _audioStreamId;
-    private readonly int _audioSubstream;
+    private readonly (int StreamId, int Substream)[] _audio;
     private readonly int? _subpicture;
     private bool _announced;
     private readonly byte[] _chunk = new byte[ChunkSectors * DvdSource.SectorSize];
@@ -40,6 +39,12 @@ public sealed class DvdTitleStream : Stream
     /// it's there (the pipe isn't searched for streams) and gives the overlay a first, empty picture.
     /// </param>
     public DvdTitleStream(DvdSource source, DvdTitleSet vts, int pgcn, int audio, double start, int angle = 1, int? subpicture = null)
+        : this(source, vts, pgcn, [audio], start, angle, subpicture)
+    {
+    }
+
+    /// <param name="audio">The DVD logical audio streams (0–7) to keep.</param>
+    public DvdTitleStream(DvdSource source, DvdTitleSet vts, int pgcn, IReadOnlyList<int> audio, double start, int angle = 1, int? subpicture = null)
     {
         _subpicture = subpicture;
         if (pgcn < 1 || pgcn > vts.Pgcs.Count) throw new DvdException($"The disc has no title {vts.Number}:{pgcn}.");
@@ -48,7 +53,7 @@ public sealed class DvdTitleStream : Stream
         _reader = new DvdCellReader(_vobs, DvdCellReader.CellsOf(pgc, angle));
         if (_reader.Cells.Count == 0) throw new DvdException("The title has no cells.");
 
-        (_audioStreamId, _audioSubstream) = AudioIds(vts, pgc, audio);
+        _audio = [.. audio.Distinct().Select(a => AudioIds(vts, pgc, a))];
 
         var cell = _reader.CellAt(start);
         var (first, cellStart) = _reader.Cells[cell];
@@ -56,9 +61,47 @@ public sealed class DvdTitleStream : Stream
         var nav = _reader.Locate(cell, start, Hint(timeMap, start));
         StartTime = nav is null ? cellStart : cellStart + nav.CellElapsed;
         _reader.Seek(cell, nav?.Sector ?? first.FirstSector);
+        if (_audio.Length == 1)
+            _audio = [PresentAudio(vts, pgc, cell, nav?.Sector ?? first.FirstSector, Math.Clamp(audio[0], 0, 7))];
         // A pack's PTS is that of the first audio frame starting in it; the tail of the frame before it comes first, up
         // to one frame (32 ms for AC-3) earlier. Audio from 50 ms after the picture on starts after it.
         _floor = (long)Math.Round((StreamStart + 0.05) * 90000);
+    }
+
+    /// <summary>How far into a title a stream looks for its audio before falling back to another track.</summary>
+    private const int AudioProbeSectors = 2048;
+
+    /// <summary>
+    /// The audio stream to keep: the one asked for, or, when the title doesn't carry it (a disc may list a track in the
+    /// program chain that only some of its titles have), the first track it does carry. The title is looked at from
+    /// where the stream starts, until the track asked for turns up (at once, usually) or for a few MB.
+    /// </summary>
+    private (int StreamId, int Substream) PresentAudio(DvdTitleSet vts, DvdPgc pgc, int cell, long sector, int audio)
+    {
+        var wanted = AudioIds(vts, pgc, audio);
+        var others = Enumerable.Range(0, Math.Min(8, pgc.AudioStreams.Count)).Where(a => a != audio && pgc.AudioStreams[a] is not null)
+            .Select(a => AudioIds(vts, pgc, a)).ToList();
+        var seen = new HashSet<(int, int)>();
+        var probe = new DvdCellReader(_vobs, _reader.Cells);
+        probe.Seek(cell, sector);
+        var buffer = new byte[ChunkSectors * DvdSource.SectorSize];
+        for (var looked = 0; looked < AudioProbeSectors;)
+        {
+            var read = probe.Read(buffer, out _);
+            if (read == 0) break;
+            looked += read;
+            for (var i = 0; i < read; i++)
+            {
+                foreach (var p in ProgramStream.Packets(buffer.AsSpan(i * DvdSource.SectorSize, DvdSource.SectorSize)))
+                {
+                    if (p.StreamId == wanted.StreamId && (wanted.Substream < 0 || p.SubstreamId == wanted.Substream)) return wanted;
+                    seen.Add((p.StreamId, p.IsPrivate1 ? p.SubstreamId : -1));
+                }
+            }
+        }
+        foreach (var other in others)
+            if (seen.Contains(other)) return other;
+        return wanted;
     }
 
     /// <summary>The time map's VOBU at or before <paramref name="start"/>: where a walk through a plain cell can begin.</summary>
@@ -74,6 +117,16 @@ public sealed class DvdTitleStream : Stream
 
     /// <summary>The timestamp (seconds) that <see cref="StartTime"/> has in the stream.</summary>
     public double StreamStart => StartTime + Base;
+
+    /// <summary>
+    /// The id ffmpeg's MPEG demuxer gives a logical audio stream (for <c>-map 0:i:…</c>): the private stream 1 substream
+    /// (0x80 AC-3, 0x88 DTS, 0xA0 LPCM), or 0x100 + the stream id for MPEG audio.
+    /// </summary>
+    public static int FfmpegId(DvdTitleSet vts, DvdPgc pgc, int audio)
+    {
+        var (streamId, substream) = AudioIds(vts, pgc, audio);
+        return substream >= 0 ? substream : 0x100 + streamId;
+    }
 
     /// <summary>The (stream id, private stream 1 substream or -1) of a logical audio stream.</summary>
     public static (int StreamId, int Substream) AudioIds(DvdTitleSet vts, DvdPgc pgc, int audio)
@@ -163,7 +216,8 @@ public sealed class DvdTitleStream : Stream
         {
             if (p.IsVideo) return true;
             if (_subpicture is { } stream && p.IsPrivate1 && p.SubstreamId == 0x20 + stream) return true;
-            if (p.StreamId == _audioStreamId && (_audioSubstream < 0 || p.SubstreamId == _audioSubstream)) return true;
+            foreach (var (streamId, substream) in _audio)
+                if (p.StreamId == streamId && (substream < 0 || p.SubstreamId == substream)) return true;
         }
         return false;
     }

@@ -62,6 +62,27 @@ public sealed class MediaFile
     /// </summary>
     public string? SegmentsKey { get; set; }
 
+    /// <summary>
+    /// Music: the gain in dB that brings the song to ReplayGain 2's −18 LUFS, from its tags or measured
+    /// (<see cref="Music.LoudnessService"/>); null when not known (yet, or silent, or it couldn't be read).
+    /// </summary>
+    public double? TrackGain { get; set; }
+
+    /// <summary>Music: the song's highest sample, 1 = full scale (it can be over: a loud master's decoded peaks).</summary>
+    public double? TrackPeak { get; set; }
+
+    /// <summary>Music: the album's gain in dB, from its songs' loudness once every one of them is known; null until then.</summary>
+    public double? AlbumGain { get; set; }
+
+    /// <summary>Music: the album's highest sample.</summary>
+    public double? AlbumPeak { get; set; }
+
+    /// <summary>
+    /// Music: which <see cref="Music.LoudnessService.Version"/> and which state of the file (size and time) its
+    /// <see cref="TrackGain"/> is for. Null or another key: the background pass still has to look.
+    /// </summary>
+    public string? LoudnessKey { get; set; }
+
     public DateTime? MissingSince { get; set; }
     public int MissingScans { get; set; }
 }

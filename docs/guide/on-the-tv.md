@@ -41,7 +41,7 @@ No typing your password with a controller: on the TV the sign-in page shows a co
 1. Scan it with your phone (or open the address under it and type the code).
 2. Sign in there if you aren't already, and choose **Sign in as …**.
 
-The TV is signed in. On a computer or phone, **Sign in a TV…** in your name's menu does the same.
+The TV is signed in. On a computer or phone, **Sign in another device…** in your name's menu does the same.
 
 Codes work at home. A TV away from home (StroopwafelCast behind a [reverse proxy](away-from-home.md#what-works-only-at-home))
 opens on the password form instead, unless an administrator allows codes from anywhere in Administration → **Sign-in**.

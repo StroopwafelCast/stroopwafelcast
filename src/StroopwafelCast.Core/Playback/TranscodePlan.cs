@@ -133,6 +133,16 @@ public static partial class TranscodePlan
         return (Math.Max(2, Even(width * scale)), Math.Max(2, Even(height * scale)));
     }
 
+    /// <summary>The Quality menu's sizes (and a download's): the box a height fits the picture into, or null for another height.</summary>
+    public static (int Width, int Height)? QualityBox(int height) => height switch
+    {
+        1440 => (2560, 1440),
+        1080 => (1920, 1080),
+        720 => (1280, 720),
+        480 => (854, 480),
+        _ => null,
+    };
+
     /// <summary>The bitrate cap: by pixel count for Auto (quality first: CQ 23 decides, this only caps), fixed for the Quality menu.</summary>
     public static int MaxrateKbps(int width, int height, int? qualityHeight) => qualityHeight switch
     {
@@ -201,7 +211,10 @@ public static partial class TranscodePlan
                 args.AddRange(["-canvas_size", $"{discBurn.CanvasWidth}x{discBurn.CanvasHeight}"]);
                 if (discBurn.Palette is { Count: 16 } palette) args.AddRange(["-palette", string.Join(',', palette)]);
             }
-            args.AddRange(["-analyzeduration", "1000000", "-probesize", "2000000", "-f", "mpeg", "-i", "pipe:0"]);
+            // A download's pipe has every audio stream, each mapped by id: ffmpeg reads further to find them all.
+            args.AddRange(request.Whole is null
+                ? ["-analyzeduration", "1000000", "-probesize", "2000000", "-f", "mpeg", "-i", "pipe:0"]
+                : ["-analyzeduration", "30000000", "-probesize", "50000000", "-f", "mpeg", "-i", "pipe:0"]);
             if (request.DiscSkip > 0.001) args.AddRange(["-ss", request.DiscSkip.ToString("0.###", CultureInfo.InvariantCulture)]);
         }
         else
@@ -279,7 +292,7 @@ public static partial class TranscodePlan
             };
         }
         else graph = $"[{videoInput}]{string.Join(',', chain)}[v]";
-        args.AddRange(["-filter_complex", graph, "-map", "[v]", "-map", audioInput]);
+        args.AddRange(["-filter_complex", graph, "-map", "[v]", .. Remuxer.AudioMaps(request, audioInput)]);
 
         var rate = $"{maxrate}k";
         var buffer = $"{maxrate * 2}k";

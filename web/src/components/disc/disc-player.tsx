@@ -58,6 +58,19 @@ export function DiscPlayer({
   const program = useQuery({ ...discQuery(fileId ?? ""), enabled: !!fileId })
   const back = useLeave(itemId)
 
+  // The disc's program couldn't be read: its film (or the title asked for) plays straight away, reported for the log.
+  if (program.isError && info.data?.disc && fileId)
+    return (
+      <FilmInstead
+        itemId={itemId}
+        fileId={fileId}
+        title={title ?? info.data.disc.title}
+        main={!title || title === info.data.disc.title}
+        startAt={startAt}
+        problem={`program: ${problemMessage(program.error, "couldn't be read")}`}
+        onLeave={back}
+      />
+    )
   if (info.isError || program.isError)
     return (
       <Failure
@@ -85,6 +98,55 @@ export function DiscPlayer({
       startAt={startAt}
       title={title}
       onLeave={back}
+    />
+  )
+}
+
+/**
+ * A disc menu that couldn't be shown: written to the console and the server's log (a server without
+ * `disc-problems` answers 404, ignored), so it can be looked into while the film plays instead.
+ */
+function reportProblem(fileId: string, problem: string) {
+  console.warn(`The disc's menu failed, the film plays instead: ${problem}`)
+  void fetchClient
+    .POST("/api/discs/{fileId}/problems", {
+      params: { path: { fileId } },
+      body: { problem },
+    })
+    .catch(() => {})
+}
+
+/** A disc whose program couldn't be read: one of its titles in the film player, no Disc menu. */
+function FilmInstead({
+  itemId,
+  fileId,
+  title,
+  main,
+  startAt,
+  problem,
+  onLeave,
+}: {
+  itemId: string
+  fileId: string
+  title: string
+  main: boolean
+  startAt: number
+  problem: string
+  onLeave: () => void
+}) {
+  useEffect(() => reportProblem(fileId, problem), [fileId, problem])
+  return (
+    <Player
+      itemId={itemId}
+      fileId={fileId}
+      startAt={startAt}
+      disc={{
+        title,
+        audio: null,
+        reportProgress: main,
+        onEnded: onLeave,
+        onBack: onLeave,
+      }}
     />
   )
 }
@@ -195,6 +257,30 @@ function Disc({
       vm.setResume({ vts: main[0], pgcn: main[1], time: program.position })
   }, [vm, saved, main, program.position])
 
+  /**
+   * The disc's menu couldn't be shown (the disc's data, a menu the server couldn't prepare, a disc that stops in its
+   * intro): its film plays instead, from where it was left, and the problem goes to the log. Its end then leaves the
+   * disc (its menu would fail again); the Disc menu button tries the menu again.
+   */
+  const fellBack = useRef(false)
+  const toFilm = useCallback(
+    (problem: string) => {
+      if (!main) return false
+      reportProblem(fileId, problem)
+      fellBack.current = true
+      restore()
+      const rsm = vm.rsm
+      const at =
+        rsm && rsm.vts === main[0] && rsm.pgcn === main[1]
+          ? rsm.time
+          : program.position
+      show(vm.playAt(main[0], main[1], at), { endIntro: true })
+      return true
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- main is derived from the program each render
+    [fileId, restore, vm, program.position, show, program.mainTitle]
+  )
+
   // Fetch the main title set's menus meanwhile, so moving between them doesn't wait.
   useEffect(() => {
     for (const language of program.titleSets[mainVts - 1]?.menus ?? []) {
@@ -236,10 +322,17 @@ function Disc({
         return
       }
       if (output.kind !== "menu" || !output.cell.key) {
+        if (output.kind === "stop" && toFilm("the disc stopped in its intro"))
+          return
         show(output, { endIntro: true })
         return
       }
-      const cell = await cellOf(output.cell.key)
+      const key = output.cell.key
+      const cell = await cellOf(key).catch((e: unknown) => {
+        throw new Error(
+          `menu ${key}: ${problemMessage(e, "couldn't be prepared")}`
+        )
+      })
       if (run.current !== token) return
       if (!cell.highlights.length) {
         show(vm.cellEnded())
@@ -257,10 +350,11 @@ function Disc({
       )
       if (button) show(vm.activate(button.number, button.command))
     }
-    advance().catch((e) =>
-      setFailure(problemMessage(e, "The disc's menu couldn't be prepared."))
-    )
-  }, [intro, output, vm, cellOf, show, restore, mainVts])
+    advance().catch((e) => {
+      if (!toFilm(`intro: ${problemMessage(e, "failed")}`))
+        setFailure(problemMessage(e, "The disc's menu couldn't be prepared."))
+    })
+  }, [intro, output, vm, cellOf, show, restore, mainVts, toFilm])
 
   // The disc's navigation timer (SetNVTMR) runs while a title plays: when it's out, the disc jumps where it said.
   const timer = output.kind === "title" && !intro ? vm.navigationTimer() : 0
@@ -284,6 +378,14 @@ function Disc({
     ...discCellQuery(fileId, current?.cell.key ?? ""),
     enabled: !!current?.cell.key,
   })
+  // A menu the server couldn't prepare (after the intro, which handles its own): the film instead.
+  useEffect(() => {
+    if (intro || output.kind !== "menu" || !output.cell.key) return
+    const key = output.cell.key
+    cellOf(key).catch((e: unknown) =>
+      toFilm(`menu ${key}: ${problemMessage(e, "couldn't be prepared")}`)
+    )
+  }, [intro, output, cellOf, toFilm])
 
   if (failure) return <Failure message={failure} onBack={onLeave} />
   if (output.kind === "stop") {
@@ -321,8 +423,8 @@ function Disc({
             save()
           },
           onEnded: () => {
-            // An extra opened from the item page goes back there.
-            if (direct.current) {
+            // An extra opened from the item page goes back there; so does the film played instead of a menu that failed.
+            if (direct.current || fellBack.current) {
               onLeave()
               return
             }
@@ -331,6 +433,7 @@ function Disc({
           },
           onMenu: (position) => {
             direct.current = false
+            fellBack.current = false
             show(vm.menuCall(position))
             save()
           },
@@ -350,6 +453,7 @@ function Disc({
     )
   }
 
+  if (cell.isError && main) return <Waiting />
   if (cell.isError)
     return (
       <Failure

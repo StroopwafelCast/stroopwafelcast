@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Threading.Channels;
+using StroopwafelCast.Core.LiveTv;
 
 namespace StroopwafelCast.Core.Radio.Dab;
 
@@ -123,6 +124,7 @@ public sealed class DabInput : IRadioInput
             {
                 var ensemble = await window.Decoder.EnsembleAsync(ct);
                 if (correction.Next(ensemble) is { } hz) learnCorrection?.Invoke(hz);
+                if (ensemble is not null) now.SetSignal(SignalBars.Dab(ensemble.Snr), time.GetUtcNow().UtcDateTime);
                 if (ensemble?.Services.FirstOrDefault(s => s.Sid == sid) is { } service)
                 {
                     now.Add(service.Dls, time.GetUtcNow().UtcDateTime);

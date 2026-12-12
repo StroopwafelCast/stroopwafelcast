@@ -16,8 +16,17 @@ namespace StroopwafelCast.Core.Playback;
 /// A disc title (<see cref="PlaybackSource.Disc"/>) is piped into ffmpeg from the VOBU at or before the start;
 /// <paramref name="DiscSkip"/> is how far past that VOBU the start is (ffmpeg decodes and drops up to there).
 /// </remarks>
+/// <remarks>
+/// <paramref name="Whole"/>: a whole file for a download instead of a stream (<see cref="DownloadConversions"/>): every
+/// audio track, no chapters (the app has them from the playback info), a fragmented MP4 written to a file.
+/// </remarks>
 public sealed record RemuxRequest(PlaybackSource Source, double Start, ProbeStream Audio, bool ConvertAudio, TranscodeRequest? Transcode = null,
-    double DiscSkip = 0);
+    double DiscSkip = 0, WholeFile? Whole = null);
+
+/// <summary>A whole file for a download: its audio tracks (each copied or converted to AAC) and where it's written.</summary>
+public sealed record WholeFile(IReadOnlyList<WholeFileTrack> Tracks, string Output);
+
+public sealed record WholeFileTrack(ProbeStream Audio, bool Convert);
 
 public sealed class RemuxException(string message, bool busy = false) : Exception(message)
 {
@@ -89,7 +98,7 @@ public sealed class Remuxer(FfmpegLocator locator, TranscodeHardware hardware, T
                 args.AddRange(["-ss", Seconds(seek)]);
         }
         args.AddRange(["-i", "file:" + r.Source.FullPath]);
-        args.AddRange(["-map", $"0:{video.Index}", "-map", $"0:{r.Audio.Index}", "-c:v", "copy"]);
+        args.AddRange(["-map", $"0:{video.Index}", .. AudioMaps(r, $"0:{r.Audio.Index}"), "-c:v", "copy"]);
         if (video.Codec == "hevc") args.AddRange(["-tag:v", "hvc1"]);
         AddAudioAndOutput(args, r);
         return args;
@@ -105,9 +114,26 @@ public sealed class Remuxer(FfmpegLocator locator, TranscodeHardware hardware, T
 
     private static string Seconds(double seconds) => seconds.ToString("0.######", CultureInfo.InvariantCulture);
 
+    /// <summary>The audio a stream maps (<paramref name="input"/>, the chosen track), or every track of a whole file.</summary>
+    /// <remarks>
+    /// A disc's whole title comes through the pipe with every audio stream, in the order ffmpeg finds them: each is mapped
+    /// by its MPEG id instead.
+    /// </remarks>
+    internal static List<string> AudioMaps(RemuxRequest r, string input) =>
+        r.Whole is { } whole
+            ? [.. whole.Tracks.SelectMany(t => new[] { "-map", r.Source.Disc is { } disc
+                ? "0:i:0x" + disc.FfmpegAudioId(t.Audio.Index).ToString("x", CultureInfo.InvariantCulture)
+                : $"0:{t.Audio.Index}" })]
+            : ["-map", input];
+
     /// <summary>The audio codec and the fragmented-MP4 output, shared by copies and transcodes.</summary>
     internal static void AddAudioAndOutput(List<string> args, RemuxRequest r)
     {
+        if (r.Whole is { } whole)
+        {
+            AddWholeFileAudioAndOutput(args, r, whole);
+            return;
+        }
         if (r.ConvertAudio)
             args.AddRange(r.Audio.Channels == 1 ? ["-c:a", "aac", "-b:a", "128k", "-ac", "1"] : ["-c:a", "aac", "-b:a", "192k", "-ac", "2"]);
         else args.AddRange(["-c:a", "copy"]);
@@ -123,6 +149,46 @@ public sealed class Remuxer(FfmpegLocator locator, TranscodeHardware hardware, T
             "-f", "mp4", "-movflags", adts ? "frag_keyframe+empty_moov+default_base_moof+delay_moov" : "frag_keyframe+empty_moov+default_base_moof",
             "-frag_duration", "2000000",
             "pipe:1",
+        ]);
+    }
+
+    /// <summary>
+    /// A download's audio and output: each track copied or converted to AAC (stereo 192k, mono 128k) in the order they
+    /// were mapped, track languages kept, a fragmented MP4 written as ffmpeg goes (the app downloads it while it grows, and
+    /// writes the seek index into it at the end, docs/downloads.md). No chapters: the
+    /// MP4 muxer writes them as a text track, and Media3 can't seek in a file with one (the app has them anyway).
+    /// Copied AAC from MPEG-TS goes through aac_adtstoasc, as for streams, per track.
+    /// </summary>
+    private static void AddWholeFileAudioAndOutput(List<string> args, RemuxRequest r, WholeFile whole)
+    {
+        var ts = r.Source.File.Container == "ts";
+        for (var i = 0; i < whole.Tracks.Count; i++)
+        {
+            var (audio, convert) = (whole.Tracks[i].Audio, whole.Tracks[i].Convert);
+            var n = i.ToString(CultureInfo.InvariantCulture);
+            if (convert)
+                args.AddRange(audio.Channels == 1
+                    ? [$"-c:a:{n}", "aac", $"-b:a:{n}", "128k", $"-ac:a:{n}", "1"]
+                    : [$"-c:a:{n}", "aac", $"-b:a:{n}", "192k", $"-ac:a:{n}", "2"]);
+            else
+            {
+                args.AddRange([$"-c:a:{n}", "copy"]);
+                if (ts && audio.Codec == "aac") args.AddRange([$"-bsf:a:{n}", "aac_adtstoasc"]);
+            }
+            // A disc's pipe carries no languages: the disc's own (two letters there, three in an MP4), for the player's list.
+            if (r.Source.Disc is not null && Languages.FromCode(audio.Language) is { } language)
+                args.AddRange([$"-metadata:s:a:{n}", $"language={language.Code}"]);
+        }
+        args.AddRange([
+            // Only the file's own tags go: "-map_metadata -1" took the tracks' languages too, which the player lists.
+            "-sn", "-dn", "-map_metadata:g", "-1", "-map_chapters", "-1",
+            "-max_muxing_queue_size", "4096", "-avoid_negative_ts", "make_zero",
+            // Fragments that each start on a keyframe (the app's index says so), written as ffmpeg goes, so the app downloads
+            // the file while it grows. The header waits for the first fragment: copied AC-3, and ADTS audio from MPEG-TS,
+            // only say their settings in their first packets (nothing waits for a download's first bytes).
+            "-f", "mp4", "-movflags", "frag_keyframe+empty_moov+default_base_moof+delay_moov",
+            "-progress", "pipe:2", "-stats_period", "2",
+            "file:" + whole.Output,
         ]);
     }
 
@@ -195,7 +261,7 @@ public sealed class Remuxer(FfmpegLocator locator, TranscodeHardware hardware, T
         foreach (var arg in args) psi.ArgumentList.Add(arg);
         var process = Process.Start(psi.Utf8()) ?? throw new RemuxException("Could not start ffmpeg.");
         try { process.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
-        if (disc is not null) _ = Task.Run(() => PipeDiscAsync(process, disc, request), CancellationToken.None);
+        if (disc is not null) _ = Task.Run(() => PipeDiscAsync(process, disc, request, logger), CancellationToken.None);
 
         var stream = new RemuxProcess(process, transcode, request.Start)
         {
@@ -238,11 +304,14 @@ public sealed class Remuxer(FfmpegLocator locator, TranscodeHardware hardware, T
     /// Feeds a disc title into ffmpeg's stdin. ffmpeg's own pace holds it back (the player reads ahead only so far, then
     /// ffmpeg stops reading); when ffmpeg goes away the write fails and this ends.
     /// </summary>
-    private async Task PipeDiscAsync(Process process, DiscTitle disc, RemuxRequest request)
+    /// <remarks>A whole title for a download (<see cref="RemuxRequest.Whole"/>) comes with every audio stream.</remarks>
+    internal static async Task PipeDiscAsync(Process process, DiscTitle disc, RemuxRequest request, ILogger logger)
     {
         try
         {
-            await using var input = disc.Open(request.Start, request.Audio.Index, request.Transcode?.Burn?.DiscSubpicture);
+            await using var input = request.Whole is not null
+                ? disc.OpenAll(request.Start)
+                : disc.Open(request.Start, request.Audio.Index, request.Transcode?.Burn?.DiscSubpicture);
             await input.CopyToAsync(process.StandardInput.BaseStream, 256 * 1024);
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)

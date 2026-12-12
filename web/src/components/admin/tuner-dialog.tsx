@@ -31,26 +31,10 @@ import {
 import { Input } from "@/components/ui/input"
 import { Progress } from "@/components/ui/progress"
 import { Spinner } from "@/components/ui/spinner"
+import { SignalBars, type SignalLevel } from "@/components/live/signal-bars"
 import { plural } from "@/lib/format"
 import { TunerIcon } from "@/lib/icons"
 import { cn } from "@/lib/utils"
-
-/** "−48 dBm · 27 dB": strength, then quality (C/N). */
-export function signalText(
-  dbm: number | null | undefined,
-  percent: number | null | undefined,
-  cnr: number | null | undefined
-) {
-  const parts = [
-    dbm != null
-      ? `${Math.round(dbm).toString().replace("-", "−")} dBm`
-      : percent != null
-        ? `${Math.round(percent)} %`
-        : null,
-    cnr != null ? `${cnr.toFixed(0)} dB` : null,
-  ].filter(Boolean)
-  return parts.join(" · ")
-}
 
 /** "antenna and cable" from the delivery systems a device supports. */
 function receives(device: TunerDevice) {
@@ -371,7 +355,7 @@ function ScanView({
             rows={found.map((f) => ({
               name: f.name,
               frequency: f.frequency,
-              signal: signalText(f.signalDbm, f.signalPercent, f.cnrDb),
+              signal: f.signal,
             }))}
           />
         </div>
@@ -393,7 +377,7 @@ function ScanView({
                 rows={summary.muxes.map((m) => ({
                   name: `${plural(m.channels, "channel")}${m.network ? ` · ${m.network}` : ""}`,
                   frequency: m.label,
-                  signal: signalText(m.signalDbm, m.signalPercent, m.cnrDb),
+                  signal: m.signal,
                 }))}
               />
             </>
@@ -432,7 +416,7 @@ function ScanView({
 function FoundList({
   rows,
 }: {
-  rows: { name: string; frequency: string; signal: string }[]
+  rows: { name: string; frequency: string; signal?: SignalLevel }[]
 }) {
   if (rows.length === 0) return null
   return (
@@ -448,9 +432,11 @@ function FoundList({
             {r.frequency}
           </span>
           {r.signal && (
-            <span className="w-28 shrink-0 text-right text-muted-foreground tabular-nums">
-              {r.signal}
-            </span>
+            <SignalBars
+              level={r.signal}
+              size="sm"
+              className="text-muted-foreground"
+            />
           )}
         </li>
       ))}

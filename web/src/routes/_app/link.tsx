@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
+import { OpenInApp } from "@/components/auth/code-sign-in"
 import { formatCode, normalizeCode } from "@/lib/sign-in-code"
 import { useMe } from "@/lib/use-me"
 
@@ -30,8 +31,8 @@ const message = (err: unknown) =>
       : "That didn't work."
 
 /**
- * Signing a TV in with its code (docs/sign-in-with-a-code.md): typed here, or from the TV's QR (`?code=`); then the
- * device that asked and its network, and Sign in as … or Deny. A device on another network is marked, since someone
+ * Signing another device in (a TV, a computer) with its code (docs/sign-in-with-a-code.md): typed here, or from its QR
+ * (`?code=`); then the device that asked and its network, and Sign in as … or Deny. A device on another network is marked, since someone
  * else may be showing you their code.
  */
 function LinkPage() {
@@ -56,7 +57,7 @@ function LinkPage() {
     <div className="flex max-w-sm flex-col gap-4 p-4">
       <Card>
         <CardHeader>
-          <CardTitle>Sign in a TV</CardTitle>
+          <CardTitle>Sign in another device</CardTitle>
         </CardHeader>
         <CardContent>
           {code ? (
@@ -148,6 +149,7 @@ function CodeDetails({ code, onOther }: { code: string; onOther: () => void }) {
   const device = info.data
   return (
     <div className="flex flex-col gap-3">
+      <OpenInApp code={code} />
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
         <dt className="text-muted-foreground">Code</dt>
         <dd className="font-mono">{formatCode(device.code)}</dd>

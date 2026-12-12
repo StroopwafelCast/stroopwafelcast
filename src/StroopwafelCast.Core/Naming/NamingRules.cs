@@ -1,4 +1,3 @@
-using StroopwafelCast.Core.Configuration;
 using System.Collections.Frozen;
 using System.Text.RegularExpressions;
 
@@ -46,7 +45,7 @@ public static partial class NamingRules
 
     /// <summary>A folder containing one of these files is ignored with everything below it.</summary>
     public static readonly FrozenSet<string> IgnoreMarkers = FrozenSet.Create(StringComparer.OrdinalIgnoreCase,
-        ".ignore", ".stroopwafelcastignore", LegacyNames.IgnoreMarker);
+        ".ignore", ".stroopwafelcastignore");
 
     private static readonly FrozenDictionary<string, ExtraType> ExtrasFolders = new Dictionary<string, ExtraType>(StringComparer.OrdinalIgnoreCase)
     {

@@ -1,8 +1,10 @@
 import { useEffect, useEffectEvent, useMemo, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
 import { ApiError, fetchClient, unwrap, type Me } from "@/api/client"
-import { Button } from "@/components/ui/button"
+import { setupStatusQuery } from "@/api/session"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import { formatCode, linkUrl, qrPath } from "@/lib/sign-in-code"
+import { appLink, formatCode, linkUrl, qrPath } from "@/lib/sign-in-code"
 
 /** Where this device's sign-in code is (docs/sign-in-with-a-code.md). */
 export type SignInCode =
@@ -150,5 +152,23 @@ export function SignInCodeView({
       )}
       <p className="text-muted-foreground">{window.location.host}/link</p>
     </div>
+  )
+}
+
+/**
+ * "Open in the app" for a TV's code (docs/phone-app.md): on Android, when someone uses the phone app with this server.
+ * The app opens on the code when it's installed; otherwise the browser stays here.
+ */
+export function OpenInApp({ code }: { code: string }) {
+  const phoneApp = useQuery(setupStatusQuery).data?.phoneApp ?? false
+  if (!phoneApp || !/Android/i.test(navigator.userAgent)) return null
+  return (
+    <a
+      href={appLink(code, window.location.href)}
+      data-testid="open-in-app"
+      className={buttonVariants({ variant: "outline", className: "w-full" })}
+    >
+      Open in the app
+    </a>
   )
 }

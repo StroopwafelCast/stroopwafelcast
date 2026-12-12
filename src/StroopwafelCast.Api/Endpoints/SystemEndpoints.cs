@@ -156,6 +156,7 @@ public static partial class SystemEndpoints
         yield return ("programmes", "Guide pictures", [Cache("programmes")], true);
         yield return ("subtitles", "Subtitles", [Cache("subtitles")], true);
         yield return ("music", "Music conversions", [Cache("music")], true);
+        yield return ("downloads", "Downloads being made", [Cache("downloads")], true);
         yield return ("discs", "DVD menus", [Cache("discs")], true);
         yield return ("trickplay", "Seek previews", [Cache("trickplay")], false); // hours of work to make again
         yield return ("fingerprints", "Intro and credits fingerprints", [Cache("fingerprints")], false); // hours of reading to make again
@@ -261,7 +262,7 @@ public static partial class SystemEndpoints
         Backups(paths).Any(b => b.Name == name) ? Path.Combine(paths.BackupsDir, name) : null;
 
     private static async Task<Results<Ok<ClearCacheResponse>, NotFound>> ClearAsync(string key, ImageStore images, SubtitleService subtitles,
-        AudioConversions music, DvdMenuPreparer discs, ILoggerFactory loggers)
+        AudioConversions music, DownloadConversions downloads, DvdMenuPreparer discs, ILoggerFactory loggers)
     {
         long? freed = key switch
         {
@@ -270,6 +271,7 @@ public static partial class SystemEndpoints
             "programmes" => await Task.Run(() => images.Clear(ImageStore.ClearableCache.Programmes)),
             "subtitles" => await Task.Run(subtitles.Clear),
             "music" => await Task.Run(music.Clear),
+            "downloads" => await Task.Run(downloads.Clear),
             "discs" => await discs.ClearAsync(),
             _ => null,
         };

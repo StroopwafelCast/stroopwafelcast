@@ -4,6 +4,7 @@ import { radioStationsQuery } from "@/api/queries"
 import { Icon } from "@/components/icon"
 import { ChannelLogo } from "@/components/live/channel-logo"
 import { FavoriteButton, useFavoriteStation } from "@/components/live/favorites"
+import { SignalBars } from "@/components/live/signal-bars"
 import { SleepMenu } from "@/components/audio/sleep-menu"
 import { useRadio } from "@/components/radio/radio-player"
 import { Button } from "@/components/ui/button"
@@ -97,6 +98,12 @@ export function RadioBar() {
               <span className="hidden shrink-0 text-[0.625rem] text-muted-foreground sm:inline">
                 {station.where}
               </span>
+            )}
+            {radio.signal && (
+              <SignalBars
+                level={radio.signal}
+                className="self-center text-muted-foreground"
+              />
             )}
           </div>
           <div

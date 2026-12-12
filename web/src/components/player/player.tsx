@@ -285,7 +285,8 @@ export type DiscPlayback = {
     subtitle: { stream: number; shown: boolean } | null
   }) => void
   onEnded: () => void
-  onMenu: (position: number) => void
+  /** The Disc menu button; left out when the disc's menu can't be shown (the film played instead). */
+  onMenu?: (position: number) => void
   onBack: (position: number) => void
 }
 
@@ -1793,7 +1794,7 @@ function PlayerView({
           <Icon icon={BackIcon} />
         </Button>
         <h1 className="truncate text-sm font-medium">{label}</h1>
-        {disc && (
+        {disc?.onMenu && (
           <Button
             variant="ghost"
             size="sm"
@@ -1801,7 +1802,7 @@ function PlayerView({
             data-testid="disc-menu-button"
             onClick={() => {
               const at = position()
-              void progress.report().finally(() => disc.onMenu(at))
+              void progress.report().finally(() => disc.onMenu?.(at))
             }}
           >
             <Icon icon={DiscIcon} data-icon="inline-start" />

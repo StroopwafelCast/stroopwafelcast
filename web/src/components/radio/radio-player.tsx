@@ -44,6 +44,8 @@ export type RadioApi = RadioState & {
   nowText: string | null
   /** The station's slideshow picture (DAB+), if it sent one. */
   slideUrl: string | null
+  /** The radio stick's reception while it plays the station (FM, DAB+); null for internet stations. */
+  signal: { bars: number; label: string } | null
   /** Seconds behind live; null when live or unknown. */
   behind: number | null
   canSeek: boolean
@@ -509,6 +511,7 @@ export function RadioPlayerProvider({
     return text ?? entries[0].text
   }, [entries, clock.date, station?.nowPlaying])
   const slideHash = nowQuery.data?.slide
+  const signal = nowQuery.data?.signal ?? null
   const slideUrl =
     station && slideHash
       ? `/api/radio/stations/${station.id}/slide?h=${slideHash}`
@@ -582,6 +585,7 @@ export function RadioPlayerProvider({
       ...state,
       nowText,
       slideUrl,
+      signal,
       behind: clock.behind,
       canSeek: clock.canSeek,
       volume,
@@ -599,6 +603,7 @@ export function RadioPlayerProvider({
       state,
       nowText,
       slideUrl,
+      signal,
       clock,
       volume,
       volumeLocked,

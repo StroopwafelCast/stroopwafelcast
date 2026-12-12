@@ -8,6 +8,7 @@ using StroopwafelCast.Core.LiveTv;
 using StroopwafelCast.Core.Metadata;
 using StroopwafelCast.Core.Libraries;
 using StroopwafelCast.Core.Scanning;
+using StroopwafelCast.Core.Music;
 using StroopwafelCast.Core.Segments;
 using StroopwafelCast.Core.Trickplay;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -121,6 +122,7 @@ public static class LibraryEndpoints
             FetchLyrics = request.FetchLyrics,
             SeekPreviews = request.SeekPreviews,
             FindIntros = request.FindIntros,
+            MeasureLoudness = request.MeasureLoudness,
             SortOrder = (await db.Libraries.MaxAsync(l => (int?)l.SortOrder, ct) ?? -1) + 1,
             Folders = paths.Select(p => new LibraryFolder { Path = p }).ToList(),
         };
@@ -135,8 +137,8 @@ public static class LibraryEndpoints
 
     private static async Task<Results<Ok<LibraryResponse>, NotFound, ValidationProblem>> Update(
         Guid id, UpdateLibraryRequest request, StroopwafelCastDbContext db, ScanQueue queue, LibraryScanner scanner, MetadataService metadata,
-        LibraryWatcher watcher, RecorderSettingsStore recorder, TrickplayService trickplay, SegmentService segments, IOptions<StroopwafelCastOptions> options,
-        CancellationToken ct)
+        LibraryWatcher watcher, RecorderSettingsStore recorder, TrickplayService trickplay, SegmentService segments, LoudnessService loudness,
+        IOptions<StroopwafelCastOptions> options, CancellationToken ct)
     {
         var library = await db.Libraries.Include(l => l.Folders).FirstOrDefaultAsync(l => l.Id == id && l.Type != LibraryType.Recordings, ct);
         if (library is null) return TypedResults.NotFound();
@@ -184,6 +186,8 @@ public static class LibraryEndpoints
         library.SeekPreviews = request.SeekPreviews;
         var introsOn = !library.FindIntros && request.FindIntros;
         library.FindIntros = request.FindIntros;
+        var loudnessOn = !library.MeasureLoudness && request.MeasureLoudness;
+        library.MeasureLoudness = request.MeasureLoudness;
 
         var foldersChanged = false;
         foreach (var removed in library.Folders.Where(f => folders.All(r => r.Id != f.Id)).ToList())
@@ -229,6 +233,7 @@ public static class LibraryEndpoints
         if ((foldersChanged && options.Value.Scan.AutoScan) || languageChanged || fetchOn) queue.Enqueue(id);
         if (previewsOn) trickplay.Request();
         if (introsOn) segments.Request();
+        if (loudnessOn) loudness.Request();
         return TypedResults.Ok(ToResponse(library, await CountsAsync(db, id, ct), watcher));
     }
 
@@ -301,7 +306,7 @@ public static class LibraryEndpoints
         }
         return new LibraryResponse(
             l.Id, l.Name, l.Type, l.MetadataLanguage, l.PreferLocalArt, l.WatchFolders, l.AutoCollections, l.FetchFromInternet, l.FetchLyrics, l.SeekPreviews, l.FindIntros,
-            l.Folders.Select(f => f.Path).ToList(),
+            l.MeasureLoudness, l.Folders.Select(f => f.Path).ToList(),
             l.Folders.Select(f => new LibraryFolderResponse(f.Id, f.Path, f.IsOffline, watcher.Status(f.Id))).ToList(),
             new LibraryCounts(Count(ItemKind.Movie), Count(ItemKind.Series), Count(ItemKind.Episode),
                 Count(ItemKind.Artist), Count(ItemKind.Album), Count(ItemKind.Track)),

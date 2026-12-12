@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using StroopwafelCast.Core.LiveTv;
 
 namespace StroopwafelCast.Core.Radio;
 
@@ -22,6 +23,7 @@ public sealed class NowPlaying
     private readonly Lock _gate = new();
     private readonly List<NowPlayingEntry> _entries = [];
     private RadioSlide? _slide;
+    private (SignalLevel, DateTime)? _signal;
 
     public void Add(string? text, DateTime at)
     {
@@ -75,6 +77,20 @@ public sealed class NowPlaying
         {
             lock (_gate) return _slide;
         }
+    }
+
+    /// <summary>The reception while a radio stick plays it (FM quality, DAB+ SNR), with when it was read; null for internet stations.</summary>
+    public (SignalLevel Level, DateTime At)? Signal
+    {
+        get
+        {
+            lock (_gate) return _signal;
+        }
+    }
+
+    public void SetSignal(SignalLevel level, DateTime at)
+    {
+        lock (_gate) _signal = (level, at);
     }
 
     /// <summary>A different picture came in (the station's logo comes from these: <see cref="RadioLogos"/>).</summary>

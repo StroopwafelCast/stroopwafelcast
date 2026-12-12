@@ -282,6 +282,110 @@
         }
       }
     },
+    "/api/files/{id}/downloads": {
+      "post": {
+        "tags": [
+          "Downloads"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/files/versions": {
+      "post": {
+        "tags": [
+          "Downloads"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileVersionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FileVersionInfo"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/downloads/sizes": {
+      "post": {
+        "tags": [
+          "Downloads"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadSizesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ItemDownloadSizes"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/navigation": {
       "get": {
         "tags": [
@@ -432,6 +536,35 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/token": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
                 }
               }
             }
@@ -3196,6 +3329,61 @@
         }
       }
     },
+    "/api/downloads/{download}": {
+      "get": {
+        "tags": [
+          "Downloads"
+        ],
+        "parameters": [
+          {
+            "name": "download",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadStatus"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Downloads"
+        ],
+        "parameters": [
+          {
+            "name": "download",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/api/discs/{fileId}": {
       "get": {
         "tags": [
@@ -3285,6 +3473,42 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/DiscStateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/discs/{fileId}/problems": {
+      "post": {
+        "tags": [
+          "Discs"
+        ],
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscProblemRequest"
               }
             }
           },
@@ -3648,6 +3872,36 @@
                   "items": {
                     "$ref": "#/components/schemas/AdBreak"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/livetv/channels/{id}/signal": {
+      "get": {
+        "tags": [
+          "Live TV"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveSignalResponse"
                 }
               }
             }
@@ -6053,7 +6307,8 @@
           "guideSourceName",
           "xmltvId",
           "guideChannelName",
-          "programmeCount"
+          "programmeCount",
+          "signal"
         ],
         "type": "object",
         "properties": {
@@ -6145,6 +6400,16 @@
           "programmeCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "signal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SignalLevel"
+              }
+            ]
           }
         }
       },
@@ -7200,6 +7465,10 @@
           "fetchLyrics": {
             "type": "boolean",
             "default": true
+          },
+          "measureLoudness": {
+            "type": "boolean",
+            "default": true
           }
         }
       },
@@ -7380,6 +7649,17 @@
           }
         }
       },
+      "DiscProblemRequest": {
+        "required": [
+          "problem"
+        ],
+        "type": "object",
+        "properties": {
+          "problem": {
+            "type": "string"
+          }
+        }
+      },
       "DiscStateRequest": {
         "required": [
           "state"
@@ -7452,6 +7732,131 @@
           },
           "offline": {
             "type": "boolean"
+          }
+        }
+      },
+      "DownloadRequest": {
+        "required": [
+          "height",
+          "aacTracks"
+        ],
+        "type": "object",
+        "properties": {
+          "height": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "aacTracks": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        }
+      },
+      "DownloadSize": {
+        "required": [
+          "height",
+          "bytes"
+        ],
+        "type": "object",
+        "properties": {
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DownloadSizesRequest": {
+        "required": [
+          "itemIds",
+          "playableAudio"
+        ],
+        "type": "object",
+        "properties": {
+          "itemIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "playableAudio": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "DownloadState": {
+        "enum": [
+          "Queued",
+          "Converting",
+          "Ready",
+          "Failed"
+        ]
+      },
+      "DownloadStatus": {
+        "required": [
+          "id",
+          "state",
+          "progress",
+          "bytes",
+          "message",
+          "attempt",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/DownloadState"
+          },
+          "progress": {
+            "type": "number",
+            "format": "double"
+          },
+          "bytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "attempt": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -8519,6 +8924,43 @@
           }
         }
       },
+      "FileVersionInfo": {
+        "required": [
+          "id",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "FileVersionsRequest": {
+        "required": [
+          "ids"
+        ],
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
       "FolderWatchState": {
         "enum": [
           "Off",
@@ -8892,7 +9334,9 @@
           "status",
           "version",
           "commit",
-          "id"
+          "id",
+          "features",
+          "minAppVersion"
         ],
         "type": "object",
         "properties": {
@@ -8910,6 +9354,18 @@
           },
           "id": {
             "type": "string"
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "minAppVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -9944,6 +10400,65 @@
           }
         }
       },
+      "ItemDownloadSizes": {
+        "required": [
+          "itemId",
+          "fileId",
+          "original",
+          "width",
+          "height",
+          "copy",
+          "sizes"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "original": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "width": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "height": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "copy": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "sizes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DownloadSize"
+            }
+          }
+        }
+      },
       "ItemKind": {
         "enum": [
           "Movie",
@@ -10419,6 +10934,7 @@
           "fetchLyrics",
           "seekPreviews",
           "findIntros",
+          "measureLoudness",
           "paths",
           "folders",
           "counts",
@@ -10460,6 +10976,9 @@
             "type": "boolean"
           },
           "findIntros": {
+            "type": "boolean"
+          },
+          "measureLoudness": {
             "type": "boolean"
           },
           "paths": {
@@ -10631,6 +11150,24 @@
           },
           "converted": {
             "type": "boolean"
+          }
+        }
+      },
+      "LiveSignalResponse": {
+        "required": [
+          "signal"
+        ],
+        "type": "object",
+        "properties": {
+          "signal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SignalLevel"
+              }
+            ]
           }
         }
       },
@@ -11378,7 +11915,8 @@
           "chapters",
           "recording",
           "disc",
-          "showSubtitles"
+          "showSubtitles",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -11542,6 +12080,9 @@
                 "$ref": "#/components/schemas/SubtitleChoice"
               }
             ]
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -12650,7 +13191,8 @@
       "RadioNowResponse": {
         "required": [
           "entries",
-          "slide"
+          "slide",
+          "signal"
         ],
         "type": "object",
         "properties": {
@@ -12664,6 +13206,16 @@
             "type": [
               "null",
               "string"
+            ]
+          },
+          "signal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SignalLevel"
+              }
             ]
           }
         }
@@ -12689,7 +13241,7 @@
           "label",
           "frequencyHz",
           "ensembleLabel",
-          "signalDb",
+          "signal",
           "quality"
         ],
         "type": "object",
@@ -12710,12 +13262,15 @@
               "string"
             ]
           },
-          "signalDb": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
+          "signal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SignalLevel"
+              }
+            ]
           },
           "quality": {
             "$ref": "#/components/schemas/ReceptionQuality"
@@ -12748,6 +13303,9 @@
           "stations": {
             "type": "integer",
             "format": "int32"
+          },
+          "signal": {
+            "$ref": "#/components/schemas/SignalLevel"
           }
         }
       },
@@ -13919,6 +14477,9 @@
               "null",
               "string"
             ]
+          },
+          "signal": {
+            "$ref": "#/components/schemas/SignalLevel"
           }
         }
       },
@@ -14211,7 +14772,8 @@
         "required": [
           "isSetupComplete",
           "atHome",
-          "codeSignIn"
+          "codeSignIn",
+          "phoneApp"
         ],
         "type": "object",
         "properties": {
@@ -14222,6 +14784,9 @@
             "type": "boolean"
           },
           "codeSignIn": {
+            "type": "boolean"
+          },
+          "phoneApp": {
             "type": "boolean"
           }
         }
@@ -14239,6 +14804,22 @@
           },
           "choice": {
             "$ref": "#/components/schemas/SubtitleChoice"
+          }
+        }
+      },
+      "SignalLevel": {
+        "required": [
+          "bars",
+          "label"
+        ],
+        "type": "object",
+        "properties": {
+          "bars": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "label": {
+            "type": "string"
           }
         }
       },
@@ -14778,6 +15359,42 @@
           }
         }
       },
+      "TokenRequest": {
+        "required": [
+          "username",
+          "password"
+        ],
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "deviceName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "TokenResponse": {
+        "required": [
+          "token",
+          "me"
+        ],
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "me": {
+            "$ref": "#/components/schemas/MeResponse"
+          }
+        }
+      },
       "ToolsStatus": {
         "required": [
           "ffmpegPath",
@@ -14986,6 +15603,34 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "trackGain": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "trackPeak": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "albumGain": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "albumPeak": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
@@ -15207,9 +15852,7 @@
         "required": [
           "name",
           "frequency",
-          "signalDbm",
-          "signalPercent",
-          "cnrDb"
+          "signal"
         ],
         "type": "object",
         "properties": {
@@ -15219,26 +15862,8 @@
           "frequency": {
             "type": "string"
           },
-          "signalDbm": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "signalPercent": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "cnrDb": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
+          "signal": {
+            "$ref": "#/components/schemas/SignalLevel"
           }
         }
       },
@@ -15450,9 +16075,7 @@
           "index",
           "state",
           "multiplex",
-          "signalDbm",
-          "signalPercent",
-          "cnrDb"
+          "signal"
         ],
         "type": "object",
         "properties": {
@@ -15469,26 +16092,15 @@
               "string"
             ]
           },
-          "signalDbm": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "signalPercent": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "cnrDb": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
+          "signal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SignalLevel"
+              }
+            ]
           }
         }
       },
@@ -15600,6 +16212,10 @@
             "default": true
           },
           "fetchLyrics": {
+            "type": "boolean",
+            "default": true
+          },
+          "measureLoudness": {
             "type": "boolean",
             "default": true
           }
@@ -15934,6 +16550,9 @@
     },
     {
       "name": "Playback"
+    },
+    {
+      "name": "Downloads"
     },
     {
       "name": "Navigation"

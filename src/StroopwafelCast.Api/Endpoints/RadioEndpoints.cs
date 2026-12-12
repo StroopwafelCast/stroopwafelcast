@@ -192,10 +192,12 @@ public static class RadioEndpoints
         _ => null,
     };
 
-    private static RadioNowResponse NowPlaying(Guid id, RadioHub hub)
+    private static RadioNowResponse NowPlaying(Guid id, RadioHub hub, TimeProvider time)
     {
         var now = hub.NowPlayingOf(id);
-        return new RadioNowResponse(now?.Entries.Select(e => new NowPlayingItem(e.At, e.Text)).ToList() ?? [], now?.Slide?.Hash);
+        // A reading stops counting once the stick stops playing the station (nothing updates it any more).
+        var signal = now?.Signal is { } s && time.GetUtcNow().UtcDateTime - s.At < TimeSpan.FromSeconds(10) ? s.Level : null;
+        return new RadioNowResponse(now?.Entries.Select(e => new NowPlayingItem(e.At, e.Text)).ToList() ?? [], now?.Slide?.Hash, signal);
     }
 
     private static Results<FileContentHttpResult, NotFound> Slide(Guid id, RadioHub hub, HttpContext http)
@@ -285,7 +287,8 @@ public static class RadioEndpoints
             s.M3uSourceId ?? s.RadioTunerSourceId!.Value,
             s.M3uSourceId is { } p ? playlists.GetValueOrDefault(p, "") : tuners.GetValueOrDefault(s.RadioTunerSourceId!.Value, ""),
             s.RadioTunerSourceId is null ? s.StreamUrl : null, s.ServiceId,
-            receptions[s.Id].OrderBy(r => r.Band).Select(r => new RadioReceptionResponse(r.Band, r.Label, r.FrequencyHz, r.EnsembleLabel, r.SignalDb, r.Quality)).ToList(),
+            receptions[s.Id].OrderBy(r => r.Band).Select(r => new RadioReceptionResponse(r.Band, r.Label, r.FrequencyHz, r.EnsembleLabel,
+                r.SignalDb is not { } db ? null : r.Band == RadioBand.Dab ? SignalBars.Dab(db) : SignalBars.Fm(db), r.Quality)).ToList(),
             s.PreferFm, s.Hidden, hub.IsStreaming(s.Id))).ToList();
     }
 

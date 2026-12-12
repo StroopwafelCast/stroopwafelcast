@@ -33,6 +33,17 @@ public sealed class TranscodeSlots
         }
     }
 
+    /// <summary>A slot if fewer than <paramref name="max"/> run now, else null: for work that waits its turn (downloads).</summary>
+    public IDisposable? TryTake(int max)
+    {
+        lock (_gate)
+        {
+            if (_running >= max) return null;
+            _running++;
+            return new Slot(this);
+        }
+    }
+
     private sealed class Slot(TranscodeSlots owner) : IDisposable
     {
         private int _released;
