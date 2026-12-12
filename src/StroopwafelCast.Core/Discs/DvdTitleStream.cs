@@ -61,9 +61,47 @@ public sealed class DvdTitleStream : Stream
         var nav = _reader.Locate(cell, start, Hint(timeMap, start));
         StartTime = nav is null ? cellStart : cellStart + nav.CellElapsed;
         _reader.Seek(cell, nav?.Sector ?? first.FirstSector);
+        if (_audio.Length == 1)
+            _audio = [PresentAudio(vts, pgc, cell, nav?.Sector ?? first.FirstSector, Math.Clamp(audio[0], 0, 7))];
         // A pack's PTS is that of the first audio frame starting in it; the tail of the frame before it comes first, up
         // to one frame (32 ms for AC-3) earlier. Audio from 50 ms after the picture on starts after it.
         _floor = (long)Math.Round((StreamStart + 0.05) * 90000);
+    }
+
+    /// <summary>How far into a title a stream looks for its audio before falling back to another track.</summary>
+    private const int AudioProbeSectors = 2048;
+
+    /// <summary>
+    /// The audio stream to keep: the one asked for, or, when the title doesn't carry it (a disc may list a track in the
+    /// program chain that only some of its titles have), the first track it does carry. The title is looked at from
+    /// where the stream starts, until the track asked for turns up (at once, usually) or for a few MB.
+    /// </summary>
+    private (int StreamId, int Substream) PresentAudio(DvdTitleSet vts, DvdPgc pgc, int cell, long sector, int audio)
+    {
+        var wanted = AudioIds(vts, pgc, audio);
+        var others = Enumerable.Range(0, Math.Min(8, pgc.AudioStreams.Count)).Where(a => a != audio && pgc.AudioStreams[a] is not null)
+            .Select(a => AudioIds(vts, pgc, a)).ToList();
+        var seen = new HashSet<(int, int)>();
+        var probe = new DvdCellReader(_vobs, _reader.Cells);
+        probe.Seek(cell, sector);
+        var buffer = new byte[ChunkSectors * DvdSource.SectorSize];
+        for (var looked = 0; looked < AudioProbeSectors;)
+        {
+            var read = probe.Read(buffer, out _);
+            if (read == 0) break;
+            looked += read;
+            for (var i = 0; i < read; i++)
+            {
+                foreach (var p in ProgramStream.Packets(buffer.AsSpan(i * DvdSource.SectorSize, DvdSource.SectorSize)))
+                {
+                    if (p.StreamId == wanted.StreamId && (wanted.Substream < 0 || p.SubstreamId == wanted.Substream)) return wanted;
+                    seen.Add((p.StreamId, p.IsPrivate1 ? p.SubstreamId : -1));
+                }
+            }
+        }
+        foreach (var other in others)
+            if (seen.Contains(other)) return other;
+        return wanted;
     }
 
     /// <summary>The time map's VOBU at or before <paramref name="start"/>: where a walk through a plain cell can begin.</summary>

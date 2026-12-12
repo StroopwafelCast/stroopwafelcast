@@ -287,6 +287,32 @@ public sealed class DownloadConversionsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_disc_title_without_the_sound_track_asked_for_streams_one_it_has()
+    {
+        NeedFfmpeg();
+        var disc = (await DiscAsync()).Disc!;
+        var vts = disc.Disc.TitleSet(disc.Title.Vts);
+        // The extra's program chain lists German too (dvdauthor gives every title the title set's tracks), but its
+        // video carries English only: German (logical 1) is asked for, English (AC-3 substream 0x80) comes.
+        Assert.NotNull(vts.Pgcs[2].AudioStreams[1]);
+        using var stream = new DvdTitleStream(disc.Source, vts, 3, 1, 0);
+        var substreams = new HashSet<int>();
+        var sector = new byte[DvdSource.SectorSize];
+        while (stream.ReadAtLeast(sector, sector.Length, throwOnEndOfStream: false) == sector.Length)
+            foreach (var p in ProgramStream.Packets(sector))
+                if (p.IsPrivate1) substreams.Add(p.SubstreamId);
+        Assert.Equal([0x80], substreams);
+
+        // The film has both: what's asked for is what comes.
+        using var film = new DvdTitleStream(disc.Source, vts, disc.Title.Pgcn, 1, 0);
+        substreams.Clear();
+        while (film.ReadAtLeast(sector, sector.Length, throwOnEndOfStream: false) == sector.Length)
+            foreach (var p in ProgramStream.Packets(sector))
+                if (p.IsPrivate1) substreams.Add(p.SubstreamId);
+        Assert.Equal([0x81], substreams);
+    }
+
+    [Fact]
     public async Task A_ready_conversion_with_two_tracks_converted_is_found_again()
     {
         NeedFfmpeg();
