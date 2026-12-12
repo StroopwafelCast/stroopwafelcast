@@ -2420,9 +2420,9 @@ await radioBar
 await radioBar.locator("img").waitFor()
 radioTime = await radioPlaying(0)
 await qmusicTile.getByTestId("radio-tuning").waitFor({ state: "detached" })
-// The simulated ensemble's SNR (12 dB): four bars in the bar.
+// 11C's SNR in make-radio.mjs (10 dB): three bars in the bar.
 await radioBar
-  .locator("[data-testid=signal-bars][data-bars='4']")
+  .locator("[data-testid=signal-bars][data-bars='3']")
   .waitFor({ timeout: 15000 })
 await shot("30-radio-dab")
 step("radio tuner: Qmusic plays from DAB+ with its text and slide")
