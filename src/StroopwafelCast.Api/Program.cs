@@ -193,6 +193,9 @@ builder.Services.AddSingleton<TranscodingSettingsStore>();
 builder.Services.AddSingleton<TranscodeHardware>();
 builder.Services.AddSingleton<TranscodeSlots>();
 builder.Services.AddSingleton<Remuxer>();
+builder.Services.AddSingleton(sp => new DownloadConversions(sp.GetRequiredService<FfmpegLocator>(),
+    ct => sp.GetRequiredService<TranscodeHardware>().GetAsync(ct), sp.GetRequiredService<TranscodeSlots>(),
+    sp.GetRequiredService<StroopwafelCastPaths>(), sp.GetRequiredService<ILogger<DownloadConversions>>()));
 builder.Services.AddSingleton<StroopwafelCast.Core.Activity.ActivityTracker>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Tasks.TaskBoard>();
 builder.Services.AddSingleton<SubtitleService>();
@@ -446,6 +449,7 @@ api.MapMusicEndpoints();
 api.MapPlaylistEndpoints();
 api.MapCollectionEndpoints();
 api.MapPlaybackEndpoints();
+api.MapDownloadEndpoints();
 api.MapDiscEndpoints();
 api.MapLiveTvEndpoints();
 api.MapRecordingEndpoints();

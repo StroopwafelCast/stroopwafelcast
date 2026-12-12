@@ -499,6 +499,7 @@ The user asked whether "auto-gain" for music libraries was feasible. The dev sha
 ### M26 Phone app (started 2026-12-10)
 Brainstormed after LG and Samsung TV apps (no such TV here to try one on). The user's choices: a **native app**, not a browser around the web app; React Native with **Expo**, since there's no Mac (iPhone builds from CI later); **Android first**, in an emulator, then the user's phone; films and series only, music staying with the music apps; on the iPhone **AVPlayer with HLS** from the server (a second player as Jellyfin's Swiftfin has, maybe later); signing in with the **account's password for a token**, no app password. Its own repo, `stroopwafelcast-app`. Details in [phone-app.md](phone-app.md).
 - **Server, part 1** (2026-12-10): `POST /api/auth/token`, the Bearer scheme next to the cookie, tokens stored as hashes that follow the database and end after 30 days unused, the app's user agent in Activity. A list of signed-in phones is for later (the user's call).
+- **Downloads** (2026-12-12): films, episodes, seasons and series to watch offline, at a quality picked each time and remembered as a ceiling; every audio track and the text subtitles; Wi-Fi only unless allowed. The server makes whole MP4s with their index in front, one at a time, leaving a transcode slot for people watching. Details in [downloads.md](downloads.md).
 
 ## Verification
 

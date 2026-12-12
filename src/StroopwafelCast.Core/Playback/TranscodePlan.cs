@@ -133,6 +133,16 @@ public static partial class TranscodePlan
         return (Math.Max(2, Even(width * scale)), Math.Max(2, Even(height * scale)));
     }
 
+    /// <summary>The Quality menu's sizes (and a download's): the box a height fits the picture into, or null for another height.</summary>
+    public static (int Width, int Height)? QualityBox(int height) => height switch
+    {
+        1440 => (2560, 1440),
+        1080 => (1920, 1080),
+        720 => (1280, 720),
+        480 => (854, 480),
+        _ => null,
+    };
+
     /// <summary>The bitrate cap: by pixel count for Auto (quality first: CQ 23 decides, this only caps), fixed for the Quality menu.</summary>
     public static int MaxrateKbps(int width, int height, int? qualityHeight) => qualityHeight switch
     {
@@ -279,7 +289,7 @@ public static partial class TranscodePlan
             };
         }
         else graph = $"[{videoInput}]{string.Join(',', chain)}[v]";
-        args.AddRange(["-filter_complex", graph, "-map", "[v]", "-map", audioInput]);
+        args.AddRange(["-filter_complex", graph, "-map", "[v]", .. Remuxer.AudioMaps(request, audioInput)]);
 
         var rate = $"{maxrate}k";
         var buffer = $"{maxrate * 2}k";

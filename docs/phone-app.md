@@ -16,7 +16,11 @@
 ## Older and newer servers
 
 - **The floor** (the user's call, 2026-12-11): every server whose `/api/health` lists `features` (0.9.9 on). The app reads health when connecting, when it starts and when it comes back to the front; without `features` it says the server is too old, and a `minAppVersion` above its own version asks for a newer app.
-- **Each server feature the app uses** has a name in `ServerFeatures`, and the app shows it only when listed: `sign-in-codes` for Sign in another device. The rules: [API conventions](api-conventions.md), "Apps and older servers".
+- **Each server feature the app uses** has a name in `ServerFeatures`, and the app shows it only when listed: `sign-in-codes` for Sign in another device, `downloads` for downloading. The rules: [API conventions](api-conventions.md), "Apps and older servers".
+
+## Downloads
+
+- **In the app** (the user's choices, 2026-12-12): a film, an episode, a season or a whole series, at a quality picked each time; the pick is a ceiling for the next download (1080p picked: a 4K film is 1080p, a 720p one its original). Every audio track and every text subtitle; Wi-Fi only unless the app allows mobile data. The server converts what the phone can't take as it is: [Downloads](downloads.md) (feature `downloads`).
 
 ## Its user agent
 

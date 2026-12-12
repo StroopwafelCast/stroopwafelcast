@@ -59,6 +59,7 @@ The rest of this guidance lives in `docs/`, one file per subject. Read the "Star
 | [subtitles.md](docs/subtitles.md) | Subtitles drawn by the player: embedded text tracks, sidecars, picture subtitles burned in. |
 | [transcoding.md](docs/transcoding.md) | NVENC and CPU paths, exact starts, sizes, burn-in, limits, measured speeds. |
 | [auto-quality.md](docs/auto-quality.md) | Auto following the connection: speed measurement, stepping down and up, speeds per network, the speed test, dropped frames, switches spliced onto the buffer. |
+| [downloads.md](docs/downloads.md) | Whole MP4s for the phone app to download: targets and ids, every audio track, one at a time beside people watching, the cache, the API. |
 | [seek-previews.md](docs/seek-previews.md) | Trickplay thumbnails: made in the background, DVD titles, the video being played first, the per-library switch. |
 | [skip-intro.md](docs/skip-intro.md) | Intros and credits from shared sound, dark credits, scene cuts, chapters first, the background pass, the per-library switch. |
 | [dvd-discs.md](docs/dvd-discs.md) | DVD copies with their menus: reading discs, scanning, playing titles, angles, subtitles, prepared menus, the virtual machine in the browser, the intro, the disc's own Resume. |
@@ -90,7 +91,7 @@ The rest of this guidance lives in `docs/`, one file per subject. Read the "Star
 | [sign-in-security.md](docs/sign-in-security.md) | Servers on the internet: the home network (`HomeNetworks`, and when it fails open), what's kept for home (setup with a code from the log, codes, administrators, HTTPS), the per-account pause and known devices, common passwords, the sign-in log lines for fail2ban, Administration → Sign-in, the security headers. |
 | [third-party-licenses.md](docs/third-party-licenses.md) | About → Open-source licenses: the web app's list from the build (Vite plugin), the server's from its deps.json and the notices the build copies, the programs in the image, the fallback texts and the fail-on-missing rule, the page and its TV scrolling. |
 | [discovery.md](docs/discovery.md) | Finding the server on the network: why Docker's bridge needs a scan, the server's id, the UDP answer, the Xbox app's broadcast and scan. |
-| [phone-app.md](docs/phone-app.md) | The phone app: the user's choices, its own repo, signing in with a token (`POST /api/auth/token`, the Bearer header, what ends it), its user agent. |
+| [phone-app.md](docs/phone-app.md) | The phone app: the user's choices, its own repo, signing in with a token (`POST /api/auth/token`, the Bearer header, what ends it), its user agent, downloads. |
 | [xbox-app.md](docs/xbox-app.md) | The Xbox app: its own repo (cloned next to this one, in `~/Projects/stroopwafelcast-xbox`, where its README has the app itself), what the web app does inside it, its pictures. |
 | [administration.md](docs/administration.md) | Administration → System: the folder picker, logs, status and storage, activity, tasks; and watching work live (`MediaWorkGate`, live scans, the task spinner). |
 | [docker.md](docs/docker.md) | The image, the Dockerfile and entrypoint, health, proxies and backups, hardware in containers, the e2e against the image, what was verified. |
