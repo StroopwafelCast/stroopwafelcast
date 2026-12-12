@@ -282,6 +282,46 @@
         }
       }
     },
+    "/api/files/{id}/downloads": {
+      "post": {
+        "tags": [
+          "Downloads"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/navigation": {
       "get": {
         "tags": [
@@ -3221,6 +3261,61 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/downloads/{download}": {
+      "get": {
+        "tags": [
+          "Downloads"
+        ],
+        "parameters": [
+          {
+            "name": "download",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadStatus"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Downloads"
+        ],
+        "parameters": [
+          {
+            "name": "download",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
           }
         }
       }
@@ -7526,6 +7621,75 @@
           },
           "offline": {
             "type": "boolean"
+          }
+        }
+      },
+      "DownloadRequest": {
+        "required": [
+          "height",
+          "aacTracks"
+        ],
+        "type": "object",
+        "properties": {
+          "height": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "aacTracks": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        }
+      },
+      "DownloadState": {
+        "enum": [
+          "Queued",
+          "Converting",
+          "Ready",
+          "Failed"
+        ]
+      },
+      "DownloadStatus": {
+        "required": [
+          "id",
+          "state",
+          "progress",
+          "bytes",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/DownloadState"
+          },
+          "progress": {
+            "type": "number",
+            "format": "double"
+          },
+          "bytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -16119,6 +16283,9 @@
     },
     {
       "name": "Playback"
+    },
+    {
+      "name": "Downloads"
     },
     {
       "name": "Navigation"

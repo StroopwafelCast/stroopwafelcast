@@ -349,14 +349,7 @@ public static class PlaybackEndpoints
         if (video == "transcode")
         {
             int? qualityHeight = quality switch { "1440" => 1440, "1080" => 1080, "720" => 720, "480" => 480, _ => null };
-            var (boxWidth, boxHeight) = qualityHeight switch
-            {
-                1440 => (2560, 1440),
-                1080 => (1920, 1080),
-                720 => (1280, 720),
-                480 => (854, 480),
-                _ => Box(box) ?? (1920, 1080),
-            };
+            var (boxWidth, boxHeight) = (qualityHeight is { } h ? TranscodePlan.QualityBox(h) : null) ?? Box(box) ?? (1920, 1080);
             BurnIn? burnIn = null;
             if (!string.IsNullOrEmpty(burn))
             {

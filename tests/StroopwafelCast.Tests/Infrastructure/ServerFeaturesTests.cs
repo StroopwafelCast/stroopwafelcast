@@ -18,4 +18,10 @@ public sealed class ServerFeaturesTests
     {
         Assert.Contains("sign-in-codes", ServerFeatures.All);
     }
+
+    [Fact]
+    public void Downloads_are_listed()
+    {
+        Assert.Contains("downloads", ServerFeatures.All);
+    }
 }

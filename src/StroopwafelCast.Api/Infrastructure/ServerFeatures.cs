@@ -11,6 +11,9 @@ public static class ServerFeatures
     /// <summary>Signing another device in with its code (docs/sign-in-with-a-code.md).</summary>
     public const string SignInCodes = "sign-in-codes";
 
+    /// <summary>Films and episodes converted into whole files for the app to download (docs/downloads.md).</summary>
+    public const string Downloads = "downloads";
+
     /// <summary>Every feature this server has.</summary>
-    public static IReadOnlyList<string> All { get; } = [SignInCodes];
+    public static IReadOnlyList<string> All { get; } = [SignInCodes, Downloads];
 }
