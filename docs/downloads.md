@@ -5,9 +5,15 @@
   app remembers: the next download starts on it when the item is bigger, and on its original when it isn't. Every audio
   track goes in, and every text subtitle beside it; picture subtitles don't. Downloads wait for Wi-Fi unless the app
   allows mobile data. The app's side: its `README.md` and the server's [phone-app.md](phone-app.md).
-- **Why the server makes a file:** a stream (`/remux`) is fragmented MP4 piped as ffmpeg makes it: saved to a file, a
-  player can't seek in it, and it comes at the speed of playback with pauses. A download is a **whole MP4 with its index
-  in front** (`-movflags +faststart`), made once on the server, then fetched with range requests.
+- **Why the server makes a file:** a stream (`/remux`) comes at the speed of playback with pauses, and its parts start
+  wherever the player seeks. A download is a **fragmented MP4 of the whole file**, made once on the server, and the app
+  **downloads it while ffmpeg writes it**: one progress bar (minutes of the film on the phone), and the download doesn't
+  wait for the conversion to end (the user's choice, 2026-12-12, replacing whole MP4s fetched once ready).
+- **Seeking:** Media3 seeks in a fragmented MP4 only with a segment index (`sidx`) in front, which only exists once the
+  file is complete. So the app leaves a 256 KB gap (`free`) after the header as the bytes arrive, and at the end writes
+  the index into it in place (version 1 `sidx`, one entry per fragment, the rest of the gap a `free` box). Every fragment
+  starts on a video keyframe (`frag_keyframe`, no `-frag_duration`), so every entry starts on one. Tested on the emulator
+  offline with two audio tracks: seeks both ways and to the end, the audio switches; without the index it can't seek.
 - **A file the phone plays as it is** (the original, a container and codecs its player takes) is downloaded from
   `/api/files/{id}/stream` as it is; no conversion.
 
@@ -23,11 +29,18 @@
   when asked or when MP4 can't hold it (`DownloadTarget.CanCopy`: AAC, MP3, Opus, FLAC, AC-3, E-AC-3; not DTS, TrueHD or
   PCM). The tracks' languages stay (`-map_metadata:g -1` drops only the file's own tags; `-map_metadata -1` took the
   languages too). Chapters don't: the MP4 muxer writes them as a text track, and Media3 doesn't seek in a file that has
-  one (the app keeps them from the playback info). Subtitles don't either (the app fetches text ones as WebVTT). Written to a `.part` file, then renamed.
+  one (the app keeps them from the playback info). Subtitles don't either (the app fetches text ones as WebVTT). The output is
+  `-movflags frag_keyframe+empty_moov+default_base_moof+delay_moov`: the header waits for the first fragment, because
+  copied AC-3 (and ADTS audio from MPEG-TS) only says its settings in its first packets.
+- **Attempts:** each run of a conversion writes `{id}.{attempt}.part` (`attempt`: 12 random hex digits) and renames it
+  to `{id}.{attempt}.mp4` when done. A conversion that runs again (after a restart: its part is gone) is another attempt
+  with other bytes, so the app drops what it had and starts over. Whole MP4s from before (`{id}.mp4`) go on first use.
 - **One at a time**, in the order asked, below normal priority. A transcode takes a `TranscodeSlots` slot only while
   another stays free for people watching (`TryTake(MaxTranscodes - 1)`; with one slot, only when it's free), looking
   again every 5 s; a copy needs none. A GPU that fails a conversion (other than being full) has it done on the CPU.
   ffmpeg reporting no progress (`-progress`) for 5 minutes is stopped.
+  A run that ends short of the film (ffmpeg stopped by a signal closes the file and can exit 0) fails rather than
+  passing for the whole film.
 - **Kept** in `data/cache/downloads` until the app removes it, at most 3 days after it was made, and at most 50 GB
   (oldest first). Parts left by a restart go on first use. Administration → Storage → "Downloads being made" → Clear
   removes the ready files.
@@ -35,18 +48,51 @@
 ## The API
 
 - `POST /api/files/{id}/downloads` `{ height?, aacTracks? }` → `DownloadStatus` (`id`, `state`: Queued, Converting,
-  Ready, Failed; `progress` 0–1; `bytes` when ready; `message` when failed). 400 for a disc, another height, or no ffmpeg.
+  Ready, Failed; `progress` 0–1; `bytes` so far, the size when ready; `message` when failed; `attempt`, none while
+  queued; `version`, the source file's). 400 for a disc, another height, or no ffmpeg.
 - `GET /api/downloads/{id}` → `DownloadStatus`, 404 when there's none (removed, or queued before a restart: ask again).
-- `GET /api/downloads/{id}/file` → the MP4 with range requests and an ETag (Android's DownloadManager resumes a broken
-  download only with one). Not in OpenAPI, like `/stream`.
+- `GET /api/downloads/{id}/file?from=N` → the bytes from N (`GrowingFile`). Not in OpenAPI, like `/stream`.
+  - **Ready:** to the end, with `Content-Length` and the file's length in `X-StroopwafelCast-Download-Length`.
+  - **Converting:** what ffmpeg has written, then what it writes next, until nothing new came for 20 s or it's done; the
+    app asks again from where it got to. A short answer suits proxies that cut idle responses.
+  - **Queued** (or ffmpeg starting): waits up to 20 s for its first bytes, then 204 (nothing yet).
+  - Every answer says `X-StroopwafelCast-Download-State` and `X-StroopwafelCast-Download-Attempt`. 404: no such
+    conversion (the app asks for it again: the same attempt goes on, another starts over); 409: it failed (the message);
+    416: N past the end of a ready file.
 - `DELETE /api/downloads/{id}`: the app has the file, or doesn't want it: a queued or running conversion stops, the
   file goes.
+- `POST /api/files/versions` `{ ids }` → `[{ id, version }]`: the files' versions (`FileVersion`: the id, size and
+  modification time every cache uses as the file's identity; nothing is hashed); null for a file that's gone (removed
+  or missing on disk), an offline folder's files keep theirs. `PlaybackInfo.version` is the same. The app marks a
+  download whose version differs as outdated, and plays a download whose version matches instead of streaming
+  ([phone-app.md](phone-app.md)).
+- `POST /api/downloads/sizes` `{ itemIds, playableAudio }` → `[{ itemId, fileId, original, width, height, copy, sizes: [{ height,
+  bytes }] }]`: how big each item's download would come out (see "Sizes"), with the audio codecs the phone can't play
+  (ffprobe names not in `playableAudio`) converted. Up to 1000 items, 4 at a time.
 - The server lists `downloads` in its health's features ([API conventions](api-conventions.md)).
+
+## Sizes
+
+The quality sheet shows a prediction per file, not a cap (`DownloadSizes`, `Core/Playback`): a lean source often comes out
+smaller as it is than converted, and the app then doesn't offer the smaller sizes.
+
+- **Audio:** a copied track keeps its bitrate (an MP4's own, a Matroska file's `BPS` tag, read once per file version with
+  ffprobe; else what such a track usually has), a converted one is 192k (128k mono).
+- **Video copied:** the source's bitrate (its own, else what the file's size leaves after the audio).
+- **Video transcoded:** the source's bitrate × how much more H.264 needs than its codec (HEVC 1.6, AV1 1.9, MPEG-2 0.5…)
+  × (the share of the pixels left)^0.75, at most what CQ 23 usually takes at that size (4 Mbit/s at 1080p and 24
+  frames, scaled the same way), then × the correction below and held to the size's maxrate. Plus 1% for the boxes.
+- **Learning:** after each download transcode the server keeps how its video came out against the uncorrected
+  prediction (the file less the predicted audio), per encoder and source codec, the last 20 in `data/download-sizes.json`.
+  The median corrects later predictions once there are 3; a codec without 3 borrows the encoder's.
 
 ## Verified (2026-12-12)
 
-`DownloadArgumentsTests` (every track mapped, per-track codecs, faststart, no chapters, ADTS per track from MPEG-TS, the
-transcode's maps and maxrate; ids and their pattern) and `DownloadConversionsTests` with the portable ffmpeg on a generated
-1080p film with AC-3 and MP2 tracks: a 720 conversion is 720 high with AC-3 copied, MP2 converted and the languages kept,
-`moov` in front; asked twice it's one conversion, found again by a new instance, removed by `RemoveAsync`; a copy converts
-only the tracks asked for; a transcode waits while one of two slots is taken; ready files go after 3 days.
+`DownloadArgumentsTests` (every track mapped, per-track codecs, fragments on keyframes with the header delayed, no
+chapters, ADTS per track from MPEG-TS, the transcode's maps and maxrate; ids, their pattern and versions),
+`GrowingFileTests` (what comes while it grows, the rest once finished, the wait, a stopped writer, a reader ahead of the
+writer) and `DownloadConversionsTests` with the portable ffmpeg on a generated 1080p film with AC-3 and MP2 tracks: a 720
+conversion is 720 high with AC-3 copied, MP2 converted and the languages kept, `ftyp`, `moov`, then fragments; asked
+twice it's one conversion, found again by a new instance with its attempt, removed by `RemoveAsync`, and made again it's
+another attempt; a copy converts only the tracks asked for; a transcode waits (no attempt yet) while one of two slots is
+taken; ready files go after 3 days; whole MP4s from before go on first use.

@@ -322,6 +322,70 @@
         }
       }
     },
+    "/api/files/versions": {
+      "post": {
+        "tags": [
+          "Downloads"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileVersionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FileVersionInfo"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/downloads/sizes": {
+      "post": {
+        "tags": [
+          "Downloads"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadSizesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ItemDownloadSizes"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/navigation": {
       "get": {
         "tags": [
@@ -7650,6 +7714,51 @@
           }
         }
       },
+      "DownloadSize": {
+        "required": [
+          "height",
+          "bytes"
+        ],
+        "type": "object",
+        "properties": {
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DownloadSizesRequest": {
+        "required": [
+          "itemIds",
+          "playableAudio"
+        ],
+        "type": "object",
+        "properties": {
+          "itemIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "playableAudio": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "DownloadState": {
         "enum": [
           "Queued",
@@ -7664,7 +7773,9 @@
           "state",
           "progress",
           "bytes",
-          "message"
+          "message",
+          "attempt",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -7690,6 +7801,15 @@
               "null",
               "string"
             ]
+          },
+          "attempt": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -8754,6 +8874,43 @@
           },
           "disc": {
             "type": "boolean"
+          }
+        }
+      },
+      "FileVersionInfo": {
+        "required": [
+          "id",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "FileVersionsRequest": {
+        "required": [
+          "ids"
+        ],
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },
@@ -10193,6 +10350,65 @@
                 "$ref": "#/components/schemas/RecordingInfo"
               }
             ]
+          }
+        }
+      },
+      "ItemDownloadSizes": {
+        "required": [
+          "itemId",
+          "fileId",
+          "original",
+          "width",
+          "height",
+          "copy",
+          "sizes"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "original": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "width": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "height": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "copy": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "sizes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DownloadSize"
+            }
           }
         }
       },
@@ -11652,7 +11868,8 @@
           "chapters",
           "recording",
           "disc",
-          "showSubtitles"
+          "showSubtitles",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -11816,6 +12033,9 @@
                 "$ref": "#/components/schemas/SubtitleChoice"
               }
             ]
+          },
+          "version": {
+            "type": "string"
           }
         }
       },

@@ -42,18 +42,35 @@ public enum DownloadState
 }
 
 /// <param name="Progress">0 to 1 while converting; 1 when ready.</param>
-/// <param name="Bytes">The file's size, once ready.</param>
-public sealed record DownloadStatus(string Id, DownloadState State, double Progress, long? Bytes, string? Message);
+/// <param name="Bytes">The file's size so far while converting; its size once ready.</param>
+/// <param name="Attempt">
+/// Which run of the conversion made the file (none while queued). A conversion that runs again (after a restart) writes
+/// other bytes: the app drops what it has of an earlier attempt and starts over.
+/// </param>
+/// <param name="Version">The source file's version (<see cref="FileVersion"/>) the conversion was made from.</param>
+public sealed record DownloadStatus(string Id, DownloadState State, double Progress, long? Bytes, string? Message, string? Attempt, string Version);
+
+/// <summary>A conversion and the file to read it from: the ready file, the one ffmpeg is writing, or none yet (queued).</summary>
+public sealed record DownloadFile(DownloadStatus Status, string? Path);
 
 /// <summary>
-/// Whole files for the phone app to download (docs/downloads.md): an MP4 with its index in front, so the phone's player
-/// seeks in it, made once in data/cache/downloads and served with range requests until the app has it. A conversion's
+/// A media file's version: its id, size and modification time, the identity every cache of the server uses for it
+/// (<see cref="Music.AudioConversions.Stem"/>). A file replaced or changed on disk gets another version; nothing is hashed.
+/// </summary>
+public static class FileVersion
+{
+    public static string Of(Guid fileId, long size, DateTime modified) => Music.AudioConversions.Stem(fileId, size, modified);
+}
+
+/// <summary>
+/// Files for the phone app to download (docs/downloads.md): a fragmented MP4 made once in data/cache/downloads and served
+/// while ffmpeg writes it, so the app downloads it as it grows (and writes its seek index at the end). A conversion's
 /// id is the file's state and its target, so asking again (after a restart too) finds the same one. One at a time, in
 /// the order asked, at a lower priority; a transcode takes a slot only while another stays free for people watching.
 /// </summary>
 public sealed partial class DownloadConversions(
     FfmpegLocator locator, Func<CancellationToken, Task<TranscodeCapability>> capability, TranscodeSlots slots, StroopwafelCastPaths paths,
-    ILogger<DownloadConversions> logger) : IAsyncDisposable
+    ILogger<DownloadConversions> logger, DownloadSizes? sizes = null) : IAsyncDisposable
 {
     /// <summary>Ready files the app hasn't fetched go after this.</summary>
     public static TimeSpan KeepReady { get; set; } = TimeSpan.FromDays(3);
@@ -75,9 +92,12 @@ public sealed partial class DownloadConversions(
 
     public bool CanTranscode => locator.FfmpegPath is not null;
 
-    /// <summary>A conversion's id: the file's <see cref="Music.AudioConversions.Stem"/> and the target's key.</summary>
+    /// <summary>A conversion's id: the file's <see cref="FileVersion"/> and the target's key.</summary>
     public static string IdOf(MediaFileState file, DownloadTarget target) =>
-        $"{Music.AudioConversions.Stem(file.Id, file.Size, file.Modified)}-{target.Key}";
+        $"{FileVersion.Of(file.Id, file.Size, file.Modified)}-{target.Key}";
+
+    /// <summary>The source file's version in a conversion's id (its first three parts).</summary>
+    public static string VersionOf(string id) => string.Join('-', id.Split('-', 4).Take(3));
 
     /// <summary>Whether a string is shaped like an id (never a path).</summary>
     public static bool IsId(string id) => IdPattern().IsMatch(id);
@@ -85,7 +105,23 @@ public sealed partial class DownloadConversions(
     [GeneratedRegex("^[0-9a-f]{32}-[0-9a-f]{1,16}-[0-9a-f]{1,16}-(copy|[0-9]{3,4})(-a[0-9]{1,3}(\\.[0-9]{1,3})*)?$")]
     private static partial Regex IdPattern();
 
-    public string PathOf(string id) => Path.Combine(_dir, id + ".mp4");
+    [GeneratedRegex("^[0-9a-f]{12}$")]
+    private static partial Regex AttemptPattern();
+
+    /// <summary>The ready file of a conversion ("{id}.{attempt}.mp4"), or null.</summary>
+    public string? ReadyPath(string id)
+    {
+        if (!Directory.Exists(_dir)) return null;
+        return new DirectoryInfo(_dir).EnumerateFiles(id + ".*.mp4")
+            .Where(f => AttemptPattern().IsMatch(AttemptIn(f.Name)))
+            .OrderByDescending(f => f.LastWriteTimeUtc).Select(f => f.FullName).FirstOrDefault();
+    }
+
+    private static string AttemptIn(string fileName)
+    {
+        var parts = fileName.Split('.');
+        return parts.Length == 3 ? parts[1] : "";
+    }
 
     /// <summary>The conversion of <paramref name="source"/> to <paramref name="target"/>: ready, under way, or queued now.</summary>
     public DownloadStatus Request(PlaybackSource source, DownloadTarget target)
@@ -114,6 +150,20 @@ public sealed partial class DownloadConversions(
         return Ready(id);
     }
 
+    /// <summary>A conversion and where to read it from (the file ffmpeg is writing while it converts), or null.</summary>
+    public DownloadFile? File(string id)
+    {
+        if (_jobs.TryGetValue(id, out var job))
+        {
+            var status = job.Status;
+            // Converting but ffmpeg hasn't made its file yet: nothing to read, as while queued.
+            if (status.State is not DownloadState.Ready)
+                return new DownloadFile(status, status.State is DownloadState.Converting && job.Part is { } part && System.IO.File.Exists(part) ? part : null);
+        }
+        var path = ReadyPath(id);
+        return path is null ? null : new DownloadFile(ReadyStatus(id, path), path);
+    }
+
     /// <summary>The app has the file (or doesn't want it): a queued or running conversion stops, a ready file goes.</summary>
     public async Task<bool> RemoveAsync(string id)
     {
@@ -125,9 +175,9 @@ public sealed partial class DownloadConversions(
         }
         try
         {
-            if (File.Exists(PathOf(id)))
+            while (ReadyPath(id) is { } path)
             {
-                File.Delete(PathOf(id));
+                System.IO.File.Delete(path);
                 found = true;
             }
         }
@@ -138,11 +188,10 @@ public sealed partial class DownloadConversions(
         return found;
     }
 
-    private DownloadStatus? Ready(string id)
-    {
-        var file = new FileInfo(PathOf(id));
-        return file.Exists ? new DownloadStatus(id, DownloadState.Ready, 1, file.Length, null) : null;
-    }
+    private DownloadStatus? Ready(string id) => ReadyPath(id) is { } path ? ReadyStatus(id, path) : null;
+
+    private static DownloadStatus ReadyStatus(string id, string path) =>
+        new(id, DownloadState.Ready, 1, new FileInfo(path).Length, null, AttemptIn(Path.GetFileName(path)), VersionOf(id));
 
     private async Task RunAsync(Job job)
     {
@@ -157,12 +206,14 @@ public sealed partial class DownloadConversions(
             return;
         }
         IDisposable? slot = null;
-        var temp = Path.Combine(_dir, $"{job.Id}.{Guid.NewGuid():N}.part");
+        var temp = Path.Combine(_dir, $"{job.Id}.{job.Attempt}.part");
+        job.Part = temp;
         try
         {
             Directory.CreateDirectory(_dir);
             var started = Stopwatch.StartNew();
             string summary;
+            TranscodeEncoder? encoder = null;
             if (job.Target.Height is { } height)
             {
                 var hardware = await capability(ct);
@@ -184,6 +235,7 @@ public sealed partial class DownloadConversions(
                     error = await ConvertAsync(job, args, temp, ct);
                 }
                 if (error is not null) throw new RemuxException(error);
+                encoder = output.Encoder;
             }
             else
             {
@@ -192,13 +244,19 @@ public sealed partial class DownloadConversions(
                 logger.LogInformation("Converting {Path} for a download: video copied", job.Source.File.RelativePath);
                 if (await ConvertAsync(job, Remuxer.Arguments(Request(job, temp)), temp, ct) is { } error) throw new RemuxException(error);
             }
-            SharedFile.Replace(temp, PathOf(job.Id));
-            var bytes = new FileInfo(PathOf(job.Id)).Length;
+            var ready = Path.Combine(_dir, $"{job.Id}.{job.Attempt}.mp4");
+            SharedFile.Replace(temp, ready);
+            var bytes = new FileInfo(ready).Length;
             job.State = DownloadState.Ready;
             job.Progress = 1;
             job.Bytes = bytes;
             logger.LogInformation("Converted {Path} for a download in {Elapsed} ({Summary}, {Megabytes:0} MB)",
                 job.Source.File.RelativePath, started.Elapsed.ToString(@"h\:mm\:ss", CultureInfo.InvariantCulture), summary, bytes / 1e6);
+            if (sizes is not null && encoder is { } used && job.Target.Height is { } made)
+            {
+                var aac = job.Target.AacTracks;
+                sizes.Learn(await sizes.InputsAsync(job.Source, ct), made, used, a => aac.Contains(a.Index) || !DownloadTarget.CanCopy(a.Codec), bytes);
+            }
             Trim();
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -215,7 +273,7 @@ public sealed partial class DownloadConversions(
         {
             slot?.Dispose();
             _one.Release();
-            try { File.Delete(temp); } catch (IOException) { }
+            try { System.IO.File.Delete(temp); } catch (IOException) { }
             // A finished job is found by its file from now on; a failed one stays to say why until asked again.
             if (job.State is not DownloadState.Failed) _jobs.TryRemove(new KeyValuePair<string, Job>(job.Id, job));
             job.Cancel.Dispose();
@@ -246,6 +304,7 @@ public sealed partial class DownloadConversions(
         var errors = new Queue<string>();
         var lastProgress = Stopwatch.StartNew();
         var duration = job.Source.Duration;
+        var written = 0.0;
         var reading = Task.Run(async () =>
         {
             while (await process.StandardError.ReadLineAsync(CancellationToken.None) is { } line)
@@ -254,6 +313,7 @@ public sealed partial class DownloadConversions(
                 {
                     if (long.TryParse(line.AsSpan(12), NumberStyles.Integer, CultureInfo.InvariantCulture, out var us) && us > 0 && duration > 0)
                     {
+                        written = Math.Max(written, us / 1e6);
                         job.Progress = Math.Clamp(us / 1e6 / duration, 0, 0.99);
                         lastProgress.Restart();
                     }
@@ -284,7 +344,11 @@ public sealed partial class DownloadConversions(
             try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
             throw;
         }
-        if (process.ExitCode == 0 && File.Exists(temp)) return null;
+        // ffmpeg stopped by a signal (a container stopping, say) closes a fragmented file and can still exit 0: a run that
+        // didn't reach the end isn't the whole film.
+        if (process.ExitCode == 0 && duration > 0 && written < duration - Math.Max(10, duration * 0.02))
+            return $"ffmpeg stopped at {TimeSpan.FromSeconds(written):h\\:mm\\:ss} of {TimeSpan.FromSeconds(duration):h\\:mm\\:ss}";
+        if (process.ExitCode == 0 && System.IO.File.Exists(temp)) return null;
         var tail = string.Join(" ", errors).Trim();
         return tail.Length > 0 ? tail : $"exit code {process.ExitCode}";
     }
@@ -299,7 +363,12 @@ public sealed partial class DownloadConversions(
             try
             {
                 if (Directory.Exists(_dir))
-                    foreach (var part in Directory.EnumerateFiles(_dir, "*.part")) File.Delete(part);
+                {
+                    foreach (var part in Directory.EnumerateFiles(_dir, "*.part")) System.IO.File.Delete(part);
+                    // Whole MP4s from before downloads were fragmented ("{id}.mp4", no attempt): the app can't take them.
+                    foreach (var old in Directory.EnumerateFiles(_dir, "*.mp4").Where(f => Path.GetFileName(f).Count(c => c == '.') == 1))
+                        System.IO.File.Delete(old);
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -355,7 +424,27 @@ public sealed partial class DownloadConversions(
         public long? Bytes;
         public string? Message;
 
-        public DownloadStatus Status => new(Id, State, State == DownloadState.Ready ? 1 : Volatile.Read(ref Progress), Bytes, Message);
+        /// <summary>This run's attempt (a new job is a new run): in the file's name, and the app's check that bytes belong together.</summary>
+        public string Attempt { get; } = Guid.NewGuid().ToString("N")[..12];
+
+        /// <summary>The file ffmpeg writes, once converting.</summary>
+        public string? Part;
+
+        public DownloadStatus Status
+        {
+            get
+            {
+                var state = State;
+                var bytes = Bytes;
+                if (state == DownloadState.Converting && Part is { } part)
+                {
+                    var file = new FileInfo(part);
+                    bytes = file.Exists ? file.Length : 0;
+                }
+                return new(Id, state, state == DownloadState.Ready ? 1 : Volatile.Read(ref Progress), bytes, Message,
+                    state == DownloadState.Queued ? null : Attempt, VersionOf(Id));
+            }
+        }
     }
 }
 

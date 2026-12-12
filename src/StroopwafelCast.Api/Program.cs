@@ -195,7 +195,8 @@ builder.Services.AddSingleton<TranscodeSlots>();
 builder.Services.AddSingleton<Remuxer>();
 builder.Services.AddSingleton(sp => new DownloadConversions(sp.GetRequiredService<FfmpegLocator>(),
     ct => sp.GetRequiredService<TranscodeHardware>().GetAsync(ct), sp.GetRequiredService<TranscodeSlots>(),
-    sp.GetRequiredService<StroopwafelCastPaths>(), sp.GetRequiredService<ILogger<DownloadConversions>>()));
+    sp.GetRequiredService<StroopwafelCastPaths>(), sp.GetRequiredService<ILogger<DownloadConversions>>(), sp.GetRequiredService<DownloadSizes>()));
+builder.Services.AddSingleton<DownloadSizes>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Activity.ActivityTracker>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Tasks.TaskBoard>();
 builder.Services.AddSingleton<SubtitleService>();
