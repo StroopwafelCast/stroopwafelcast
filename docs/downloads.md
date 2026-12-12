@@ -38,7 +38,8 @@
   then has to find: it reads further (`-probesize 50M`), and each track is mapped by its MPEG id (`0:i:0x80`,
   `DvdTitleStream.FfmpegId`) so the file's tracks come in the playback info's order. The pipe carries no languages, so
   each track gets the disc's (`-metadata:s:a:N language=`, three letters). The disc's subtitles aren't in the file: the
-  app saves their pages (`GET /api/discs/{file}/subtitles`) beside it and draws them.
+  app saves their pages (`GET /api/discs/{file}/subtitles`) beside it and draws them, and the disc's menus (program,
+  cells, assets) for its disc page offline ([dvd-discs.md](dvd-discs.md)).
 - **Attempts:** each run of a conversion writes `{id}.{attempt}.part` (`attempt`: 12 random hex digits) and renames it
   to `{id}.{attempt}.mp4` when done. A conversion that runs again (after a restart: its part is gone) is another attempt
   with other bytes, so the app drops what it had and starts over. Whole MP4s from before (`{id}.mp4`) go on first use.
