@@ -39,6 +39,8 @@
   another stays free for people watching (`TryTake(MaxTranscodes - 1)`; with one slot, only when it's free), looking
   again every 5 s; a copy needs none. A GPU that fails a conversion (other than being full) has it done on the CPU.
   ffmpeg reporting no progress (`-progress`) for 5 minutes is stopped.
+  A run that ends short of the film (ffmpeg stopped by a signal closes the file and can exit 0) fails rather than
+  passing for the whole film.
 - **Kept** in `data/cache/downloads` until the app removes it, at most 3 days after it was made, and at most 50 GB
   (oldest first). Parts left by a restart go on first use. Administration → Storage → "Downloads being made" → Clear
   removes the ready files.

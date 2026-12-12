@@ -297,6 +297,7 @@ public sealed partial class DownloadConversions(
         var errors = new Queue<string>();
         var lastProgress = Stopwatch.StartNew();
         var duration = job.Source.Duration;
+        var written = 0.0;
         var reading = Task.Run(async () =>
         {
             while (await process.StandardError.ReadLineAsync(CancellationToken.None) is { } line)
@@ -305,6 +306,7 @@ public sealed partial class DownloadConversions(
                 {
                     if (long.TryParse(line.AsSpan(12), NumberStyles.Integer, CultureInfo.InvariantCulture, out var us) && us > 0 && duration > 0)
                     {
+                        written = Math.Max(written, us / 1e6);
                         job.Progress = Math.Clamp(us / 1e6 / duration, 0, 0.99);
                         lastProgress.Restart();
                     }
@@ -335,6 +337,10 @@ public sealed partial class DownloadConversions(
             try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
             throw;
         }
+        // ffmpeg stopped by a signal (a container stopping, say) closes a fragmented file and can still exit 0: a run that
+        // didn't reach the end isn't the whole film.
+        if (process.ExitCode == 0 && duration > 0 && written < duration - Math.Max(10, duration * 0.02))
+            return $"ffmpeg stopped at {TimeSpan.FromSeconds(written):h\\:mm\\:ss} of {TimeSpan.FromSeconds(duration):h\\:mm\\:ss}";
         if (process.ExitCode == 0 && System.IO.File.Exists(temp)) return null;
         var tail = string.Join(" ", errors).Trim();
         return tail.Length > 0 ? tail : $"exit code {process.ExitCode}";

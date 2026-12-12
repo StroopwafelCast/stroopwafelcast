@@ -227,6 +227,26 @@ public sealed class DownloadConversionsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_conversion_that_stops_short_of_the_end_is_not_ready()
+    {
+        // ffmpeg stopped by a signal closes the file and can exit 0: that mustn't pass for the whole film.
+        NeedFfmpeg();
+        await using var conversions = Conversions();
+        var source = await FilmAsync();
+        source.File.DurationTicks = TimeSpan.FromSeconds(30).Ticks; // the library says 30 s; the file has 3
+        var id = conversions.Request(source, new DownloadTarget(720, [])).Id;
+        DownloadStatus? status = null;
+        for (var i = 0; i < 600 && status?.State is not (DownloadState.Failed or DownloadState.Ready); i++)
+        {
+            await Task.Delay(100);
+            status = conversions.Status(id);
+        }
+        Assert.Equal(DownloadState.Failed, status!.State);
+        Assert.Matches("ffmpeg stopped at 0:00:0[0-3] of 0:00:30", status.Message);
+        Assert.Null(conversions.ReadyPath(id));
+    }
+
+    [Fact]
     public async Task A_copy_converts_only_the_tracks_asked_for()
     {
         NeedFfmpeg();
