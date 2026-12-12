@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using StroopwafelCast.Core.Configuration;
+using StroopwafelCast.Core.Discs;
 using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.Playback;
 using StroopwafelCast.Core.Probing;
@@ -226,6 +227,80 @@ public sealed class DownloadConversionsTests : IDisposable
         Assert.NotEqual(done.Attempt, remade.Attempt);
     }
 
+    /// <summary>
+    /// The made-up test DVD (scripts/make-test-dvd.sh): its main title of 12 s with English and German sound (AC-3), as
+    /// the server reads it for playback.
+    /// </summary>
+    private async Task<PlaybackSource> DiscAsync()
+    {
+        foreach (var tool in new[] { "dvdauthor", "spumux", "genisoimage" })
+            if (!ToolOnPath(tool))
+            {
+                if (TestEnvironment.ToolsRequired) Assert.Fail($"{tool} is missing (apt install dvdauthor genisoimage).");
+                Assert.Skip($"{tool} is missing (apt install dvdauthor genisoimage).");
+            }
+        var root = new DirectoryInfo(_ffmpegDir!).Parent!.Parent!.FullName;
+        var psi = new ProcessStartInfo("bash") { RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var arg in new[] { Path.Combine(root, "scripts", "make-test-dvd.sh"), Path.Combine(_dir, "dvd") }) psi.ArgumentList.Add(arg);
+        using (var process = Process.Start(psi)!)
+        {
+            var errors = process.StandardError.ReadToEndAsync();
+            _ = process.StandardOutput.ReadToEndAsync();
+            await process.WaitForExitAsync();
+            Assert.True(process.ExitCode == 0, await errors);
+        }
+        var path = Path.Combine(_dir, "dvd", "Test Disc.iso");
+        var info = new FileInfo(path);
+        var (source, disc) = new DvdCatalog().Get(path, info.Length, info.LastWriteTimeUtc);
+        var main = DvdProbe.MainTitle(disc)!.Value;
+        var probe = DvdProbe.ForTitle(disc, main);
+        var duration = (probe.DurationTicks ?? 0) / (double)TimeSpan.TicksPerSecond;
+        var file = new MediaFile
+        {
+            RelativePath = "Test Disc.iso", Container = "dvd", Size = info.Length, ModifiedAt = info.LastWriteTimeUtc,
+            DurationTicks = probe.DurationTicks,
+        };
+        return new PlaybackSource(file, path, probe.Streams, new DiscTitle(source, disc, main, true, duration, []));
+    }
+
+    private static bool ToolOnPath(string tool) =>
+        (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator).Any(d => File.Exists(Path.Combine(d, tool)));
+
+    [Fact]
+    public async Task A_disc_is_its_main_title_transcoded_with_every_audio_track_and_its_languages()
+    {
+        NeedFfmpeg();
+        var source = await DiscAsync();
+        await using var conversions = Conversions();
+        Assert.Throws<RemuxException>(() => conversions.Request(source, new DownloadTarget(null, [])));
+
+        var done = await ReadyAsync(conversions, conversions.Request(source, new DownloadTarget(480, [])).Id);
+        var path = conversions.ReadyPath(done.Id)!;
+        using var probe = JsonDocument.Parse(await RunAsync("ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", path));
+        var streams = probe.RootElement.GetProperty("streams").EnumerateArray().ToList();
+        // AC-3 is copied (an MP4 holds it), each track in the disc's order with its language.
+        Assert.Equal(["h264", "ac3", "ac3"], streams.Select(s => s.GetProperty("codec_name").GetString()));
+        Assert.Equal(["eng", "deu"], streams.Skip(1).Select(s =>
+            s.TryGetProperty("tags", out var tags) && tags.TryGetProperty("language", out var language) ? language.GetString() : null));
+        var seconds = double.Parse(probe.RootElement.GetProperty("format").GetProperty("duration").GetString()!, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.InRange(seconds, source.Duration - 1, source.Duration + 1);
+    }
+
+    [Fact]
+    public async Task A_ready_conversion_with_two_tracks_converted_is_found_again()
+    {
+        NeedFfmpeg();
+        await using var conversions = Conversions();
+        var source = await FilmAsync();
+        // Its id holds a dot ("…-720-a1.2"): the attempt is still read from the file's name.
+        var first = conversions.Request(source, new DownloadTarget(720, [1, 2]));
+        Assert.EndsWith("-720-a1.2", first.Id);
+        var done = await ReadyAsync(conversions, first.Id);
+        var again = conversions.Request(source, new DownloadTarget(720, [1, 2]));
+        Assert.Equal((DownloadState.Ready, done.Attempt), (again.State, again.Attempt));
+        Assert.Matches("^[0-9a-f]{12}$", again.Attempt);
+    }
+
     [Fact]
     public async Task A_conversion_that_stops_short_of_the_end_is_not_ready()
     {
@@ -302,9 +377,12 @@ public sealed class DownloadConversionsTests : IDisposable
         Directory.CreateDirectory(dir);
         var old = Path.Combine(dir, $"{new string('a', 32)}-1f-2e-720.mp4");
         await File.WriteAllTextAsync(old, "a faststart MP4 the app can't take");
+        var dotted = Path.Combine(dir, $"{new string('a', 32)}-1f-2e-720-a1.2.mp4");
+        await File.WriteAllTextAsync(dotted, "another, its id with a dot");
         await using var conversions = Conversions();
         conversions.Request(await FilmAsync(), new DownloadTarget(null, []));
         Assert.False(File.Exists(old));
+        Assert.False(File.Exists(dotted));
     }
 
     /// <summary>The top-level boxes of an MP4, in order.</summary>

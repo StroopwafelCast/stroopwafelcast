@@ -54,6 +54,17 @@ public sealed record DiscTitle(
     /// <param name="subpicture">A physical subpicture stream to keep too (drawn in by the transcode).</param>
     public DvdTitleStream Open(double start, int audioIndex, int? subpicture = null) =>
         new(Source, Disc.TitleSet(Title.Vts), Title.Pgcn, DvdProbe.AudioStreamOf(audioIndex), start, Angle, subpicture);
+
+    /// <summary>The title with every audio stream it has (a download's), from <paramref name="start"/>.</summary>
+    public DvdTitleStream OpenAll(double start) =>
+        new(Source, Disc.TitleSet(Title.Vts), Title.Pgcn, AudioStreams, start, Angle);
+
+    /// <summary>The title's logical audio streams (0–7), as <see cref="DvdProbe.ForTitle"/> lists them.</summary>
+    public IReadOnlyList<int> AudioStreams =>
+        [.. Enumerable.Range(0, 8).Where(i => Pgc.AudioStreams[i] is not null && i < Disc.TitleSet(Title.Vts).Audio.Count)];
+
+    /// <summary>The id ffmpeg's demuxer gives the audio stream behind a <see cref="DvdProbe.ForTitle"/> stream index.</summary>
+    public int FfmpegAudioId(int audioIndex) => DvdTitleStream.FfmpegId(Disc.TitleSet(Title.Vts), Pgc, DvdProbe.AudioStreamOf(audioIndex));
 }
 
 /// <summary>Finds the file to play for an item and the keyframe a converted stream starts from.</summary>

@@ -32,6 +32,13 @@
   one (the app keeps them from the playback info). Subtitles don't either (the app fetches text ones as WebVTT). The output is
   `-movflags frag_keyframe+empty_moov+default_base_moof+delay_moov`: the header waits for the first fragment, because
   copied AC-3 (and ADTS audio from MPEG-TS) only says its settings in its first packets.
+- **A DVD** (`PlaybackSource.Disc`): its main title at angle 1, always transcoded (a request without a height is
+  refused: its MPEG-2 is interlaced, and the disc image isn't a download). `DvdTitleStream` feeds ffmpeg's stdin as for
+  a stream (`Remuxer.PipeDiscAsync`), but with **every audio stream** of the title (`DiscTitle.OpenAll`), which ffmpeg
+  then has to find: it reads further (`-probesize 50M`), and each track is mapped by its MPEG id (`0:i:0x80`,
+  `DvdTitleStream.FfmpegId`) so the file's tracks come in the playback info's order. The pipe carries no languages, so
+  each track gets the disc's (`-metadata:s:a:N language=`, three letters). The disc's subtitles aren't in the file: the
+  app saves their pages (`GET /api/discs/{file}/subtitles`) beside it and draws them.
 - **Attempts:** each run of a conversion writes `{id}.{attempt}.part` (`attempt`: 12 random hex digits) and renames it
   to `{id}.{attempt}.mp4` when done. A conversion that runs again (after a restart: its part is gone) is another attempt
   with other bytes, so the app drops what it had and starts over. Whole MP4s from before (`{id}.mp4`) go on first use.
@@ -49,7 +56,7 @@
 
 - `POST /api/files/{id}/downloads` `{ height?, aacTracks? }` → `DownloadStatus` (`id`, `state`: Queued, Converting,
   Ready, Failed; `progress` 0–1; `bytes` so far, the size when ready; `message` when failed; `attempt`, none while
-  queued; `version`, the source file's). 400 for a disc, another height, or no ffmpeg.
+  queued; `version`, the source file's). 400 for a disc without a height, another height, or no ffmpeg.
 - `GET /api/downloads/{id}` → `DownloadStatus`, 404 when there's none (removed, or queued before a restart: ask again).
 - `GET /api/downloads/{id}/file?from=N` → the bytes from N (`GrowingFile`). Not in OpenAPI, like `/stream`.
   - **Ready:** to the end, with `Content-Length` and the file's length in `X-StroopwafelCast-Download-Length`.
@@ -69,7 +76,10 @@
 - `POST /api/downloads/sizes` `{ itemIds, playableAudio }` → `[{ itemId, fileId, original, width, height, copy, sizes: [{ height,
   bytes }] }]`: how big each item's download would come out (see "Sizes"), with the audio codecs the phone can't play
   (ffprobe names not in `playableAudio`) converted. Up to 1000 items, 4 at a time.
-- The server lists `downloads` in its health's features ([API conventions](api-conventions.md)).
+- The server lists `downloads` in its health's features ([API conventions](api-conventions.md)), and `dvd-downloads`
+  since a DVD's main title can be downloaded (older servers refused discs).
+- A DVD's sizes: `original` and `copy` are null (only its main title, transcoded), `sizes` are predicted from the
+  disc image's size over the main title's length, held to what CQ 23 usually takes.
 
 ## Sizes
 

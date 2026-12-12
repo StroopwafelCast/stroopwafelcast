@@ -113,20 +113,24 @@ public sealed partial class DownloadConversions(
     {
         if (!Directory.Exists(_dir)) return null;
         return new DirectoryInfo(_dir).EnumerateFiles(id + ".*.mp4")
-            .Where(f => AttemptPattern().IsMatch(AttemptIn(f.Name)))
+            .Where(f => AttemptPattern().IsMatch(AttemptIn(id, f.Name)))
             .OrderByDescending(f => f.LastWriteTimeUtc).Select(f => f.FullName).FirstOrDefault();
     }
 
-    private static string AttemptIn(string fileName)
-    {
-        var parts = fileName.Split('.');
-        return parts.Length == 3 ? parts[1] : "";
-    }
+    /// <summary>
+    /// The attempt in a ready file's name ("{id}.{attempt}.mp4"), or "". An id can hold dots itself (two tracks converted:
+    /// "…-720-a1.2"), so the attempt is what comes between the id and ".mp4".
+    /// </summary>
+    private static string AttemptIn(string id, string fileName) =>
+        fileName.Length > id.Length + 5 && fileName.StartsWith(id + ".", StringComparison.Ordinal) && fileName.EndsWith(".mp4", StringComparison.Ordinal)
+            ? fileName[(id.Length + 1)..^4]
+            : "";
 
     /// <summary>The conversion of <paramref name="source"/> to <paramref name="target"/>: ready, under way, or queued now.</summary>
     public DownloadStatus Request(PlaybackSource source, DownloadTarget target)
     {
-        if (source.Disc is not null) throw new RemuxException("A disc can't be downloaded.");
+        // A disc's main title, read off the disc into a transcode (its MPEG-2 is interlaced, and an MP4 can't take it).
+        if (source.Disc is not null && target.Height is null) throw new RemuxException("A disc is always converted.");
         if (locator.FfmpegPath is null) throw new RemuxException("ffmpeg isn't available.");
         var video = source.Video ?? throw new RemuxException("The file has no video stream.");
         if (target.Height is { } h && TranscodePlan.QualityBox(h) is null) throw new RemuxException("height must be 1440, 1080, 720 or 480.");
@@ -191,7 +195,7 @@ public sealed partial class DownloadConversions(
     private DownloadStatus? Ready(string id) => ReadyPath(id) is { } path ? ReadyStatus(id, path) : null;
 
     private static DownloadStatus ReadyStatus(string id, string path) =>
-        new(id, DownloadState.Ready, 1, new FileInfo(path).Length, null, AttemptIn(Path.GetFileName(path)), VersionOf(id));
+        new(id, DownloadState.Ready, 1, new FileInfo(path).Length, null, AttemptIn(id, Path.GetFileName(path)), VersionOf(id));
 
     private async Task RunAsync(Job job)
     {
@@ -226,13 +230,13 @@ public sealed partial class DownloadConversions(
                 var args = TranscodePlan.Arguments(request, hardware, out var output);
                 summary = $"{output.Summary}, {TranscodeCapability.LogName(output.Encoder)}";
                 logger.LogInformation("Converting {Path} for a download: {Summary}", job.Source.File.RelativePath, summary);
-                var error = await ConvertAsync(job, args, temp, ct);
+                var error = await ConvertAsync(job, request, args, temp, ct);
                 if (error is not null && hardware.Encoder != TranscodeEncoder.Cpu && !Remuxer.IsGpuBusy(error))
                 {
                     logger.LogWarning("The GPU couldn't convert {Path} for a download ({Error}); trying the CPU", job.Source.File.RelativePath, error);
                     args = TranscodePlan.Arguments(request, hardware.OnCpu(), out output);
                     summary = $"{output.Summary}, CPU";
-                    error = await ConvertAsync(job, args, temp, ct);
+                    error = await ConvertAsync(job, request, args, temp, ct);
                 }
                 if (error is not null) throw new RemuxException(error);
                 encoder = output.Encoder;
@@ -242,7 +246,8 @@ public sealed partial class DownloadConversions(
                 job.State = DownloadState.Converting;
                 summary = "copied";
                 logger.LogInformation("Converting {Path} for a download: video copied", job.Source.File.RelativePath);
-                if (await ConvertAsync(job, Remuxer.Arguments(Request(job, temp)), temp, ct) is { } error) throw new RemuxException(error);
+                var request = Request(job, temp);
+                if (await ConvertAsync(job, request, Remuxer.Arguments(request), temp, ct) is { } error) throw new RemuxException(error);
             }
             var ready = Path.Combine(_dir, $"{job.Id}.{job.Attempt}.mp4");
             SharedFile.Replace(temp, ready);
@@ -290,17 +295,20 @@ public sealed partial class DownloadConversions(
         return new RemuxRequest(job.Source, 0, first, false, Whole: new WholeFile(tracks, output));
     }
 
-    /// <summary>Runs ffmpeg into <paramref name="temp"/>; null when it worked, else its error.</summary>
-    private async Task<string?> ConvertAsync(Job job, List<string> args, string temp, CancellationToken ct)
+    /// <summary>Runs ffmpeg into <paramref name="temp"/> (a disc fed to its stdin); null when it worked, else its error.</summary>
+    private async Task<string?> ConvertAsync(Job job, RemuxRequest request, List<string> args, string temp, CancellationToken ct)
     {
+        var disc = job.Source.Disc;
         var psi = new ProcessStartInfo(locator.FfmpegPath!)
         {
-            RedirectStandardError = true, RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardError = true, RedirectStandardOutput = true, RedirectStandardInput = disc is not null, UseShellExecute = false,
+            CreateNoWindow = true,
         };
         foreach (var arg in args) psi.ArgumentList.Add(arg);
         using var process = Process.Start(psi.Utf8()) ?? throw new RemuxException("Could not start ffmpeg.");
         try { process.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
         _ = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
+        if (disc is not null) _ = Task.Run(() => Remuxer.PipeDiscAsync(process, disc, request, logger), CancellationToken.None);
         var errors = new Queue<string>();
         var lastProgress = Stopwatch.StartNew();
         var duration = job.Source.Duration;
@@ -366,7 +374,7 @@ public sealed partial class DownloadConversions(
                 {
                     foreach (var part in Directory.EnumerateFiles(_dir, "*.part")) System.IO.File.Delete(part);
                     // Whole MP4s from before downloads were fragmented ("{id}.mp4", no attempt): the app can't take them.
-                    foreach (var old in Directory.EnumerateFiles(_dir, "*.mp4").Where(f => Path.GetFileName(f).Count(c => c == '.') == 1))
+                    foreach (var old in Directory.EnumerateFiles(_dir, "*.mp4").Where(f => IsId(Path.GetFileNameWithoutExtension(f))))
                         System.IO.File.Delete(old);
                 }
             }
