@@ -21,8 +21,9 @@
 - **ffmpeg's arguments** are the stream's (`Remuxer.Arguments`, `TranscodePlan.Arguments`) with `RemuxRequest.Whole`:
   every audio track mapped (`Remuxer.AudioMaps`), each copied or converted to AAC (stereo 192k, mono 128k): converted
   when asked or when MP4 can't hold it (`DownloadTarget.CanCopy`: AAC, MP3, Opus, FLAC, AC-3, E-AC-3; not DTS, TrueHD or
-  PCM). Chapters and the tracks' languages stay (`-map_metadata:g -1` drops only the file's own tags; `-map_metadata -1`
-  took the languages too); subtitles don't (the app fetches text ones as WebVTT). Written to a `.part` file, then renamed.
+  PCM). The tracks' languages stay (`-map_metadata:g -1` drops only the file's own tags; `-map_metadata -1` took the
+  languages too). Chapters don't: the MP4 muxer writes them as a text track, and Media3 doesn't seek in a file that has
+  one (the app keeps them from the playback info). Subtitles don't either (the app fetches text ones as WebVTT). Written to a `.part` file, then renamed.
 - **One at a time**, in the order asked, below normal priority. A transcode takes a `TranscodeSlots` slot only while
   another stays free for people watching (`TryTake(MaxTranscodes - 1)`; with one slot, only when it's free), looking
   again every 5 s; a copy needs none. A GPU that fails a conversion (other than being full) has it done on the CPU.
@@ -44,7 +45,7 @@
 
 ## Verified (2026-12-12)
 
-`DownloadArgumentsTests` (every track mapped, per-track codecs, faststart, chapters, ADTS per track from MPEG-TS, the
+`DownloadArgumentsTests` (every track mapped, per-track codecs, faststart, no chapters, ADTS per track from MPEG-TS, the
 transcode's maps and maxrate; ids and their pattern) and `DownloadConversionsTests` with the portable ffmpeg on a generated
 1080p film with AC-3 and MP2 tracks: a 720 conversion is 720 high with AC-3 copied, MP2 converted and the languages kept,
 `moov` in front; asked twice it's one conversion, found again by a new instance, removed by `RemoveAsync`; a copy converts

@@ -29,7 +29,7 @@ public sealed class DownloadArgumentsTests
         Assert.Equal(["-map", "0:0", "-map", "0:1", "-map", "0:2", "-c:v", "copy"], args.Skip(args.IndexOf("-map")).Take(8));
         Assert.Equal(["-c:a:0", "aac", "-b:a:0", "192k", "-ac:a:0", "2", "-c:a:1", "copy"], args.Skip(args.IndexOf("-c:a:0")).Take(8));
         Assert.Equal("+faststart", args[args.IndexOf("-movflags") + 1]);
-        Assert.Equal("0", args[args.IndexOf("-map_chapters") + 1]);
+        Assert.Equal("-1", args[args.IndexOf("-map_chapters") + 1]); // a chapter text track stops Media3 seeking
         Assert.Contains("-map_metadata:g", args); // the tracks' languages stay
         Assert.Equal("file:/data/cache/downloads/x.part", args[^1]);
         Assert.DoesNotContain("pipe:1", args);
@@ -123,8 +123,13 @@ public sealed class DownloadConversionsTests : IDisposable
     private async Task<PlaybackSource> FilmAsync()
     {
         var path = Path.Combine(_dir, "Made Up Film (2001).mkv");
+        // Two chapters: a download leaves them out (an MP4 chapter track stops Media3 seeking), so no third kind of stream.
+        var chapters = Path.Combine(_dir, "chapters.txt");
+        await File.WriteAllTextAsync(chapters,
+            ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=1500\ntitle=One\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=1500\nEND=3000\ntitle=Two\n");
         await RunAsync("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=25", "-f", "lavfi", "-i", "sine=f=440",
-            "-f", "lavfi", "-i", "sine=f=660", "-t", "3", "-map", "0", "-map", "1", "-map", "2", "-c:v", "libx264", "-preset", "ultrafast",
+            "-f", "lavfi", "-i", "sine=f=660", "-i", chapters, "-t", "3", "-map", "0", "-map", "1", "-map", "2", "-map_chapters", "3",
+            "-c:v", "libx264", "-preset", "ultrafast",
             "-c:a:0", "ac3", "-c:a:1", "mp2", "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=nld", path);
         var info = new FileInfo(path);
         var file = new MediaFile

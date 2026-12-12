@@ -18,7 +18,7 @@ namespace StroopwafelCast.Core.Playback;
 /// </remarks>
 /// <remarks>
 /// <paramref name="Whole"/>: a whole file for a download instead of a stream (<see cref="DownloadConversions"/>): every
-/// audio track, chapters kept, an MP4 with its index in front written to a file.
+/// audio track, no chapters (the app has them from the playback info), an MP4 with its index in front written to a file.
 /// </remarks>
 public sealed record RemuxRequest(PlaybackSource Source, double Start, ProbeStream Audio, bool ConvertAudio, TranscodeRequest? Transcode = null,
     double DiscSkip = 0, WholeFile? Whole = null);
@@ -146,7 +146,8 @@ public sealed class Remuxer(FfmpegLocator locator, TranscodeHardware hardware, T
 
     /// <summary>
     /// A download's audio and output: each track copied or converted to AAC (stereo 192k, mono 128k) in the order they
-    /// were mapped, chapters and track languages kept, an MP4 with its index in front (a player seeks in it at once).
+    /// were mapped, track languages kept, an MP4 with its index in front (a player seeks in it at once). No chapters: the
+    /// MP4 muxer writes them as a text track, and Media3 can't seek in a file with one (the app has them anyway).
     /// Copied AAC from MPEG-TS goes through aac_adtstoasc, as for streams, per track.
     /// </summary>
     private static void AddWholeFileAudioAndOutput(List<string> args, RemuxRequest r, WholeFile whole)
@@ -168,7 +169,7 @@ public sealed class Remuxer(FfmpegLocator locator, TranscodeHardware hardware, T
         }
         args.AddRange([
             // Only the file's own tags go: "-map_metadata -1" took the tracks' languages too, which the player lists.
-            "-sn", "-dn", "-map_metadata:g", "-1", "-map_chapters", "0",
+            "-sn", "-dn", "-map_metadata:g", "-1", "-map_chapters", "-1",
             "-max_muxing_queue_size", "4096", "-avoid_negative_ts", "make_zero",
             "-f", "mp4", "-movflags", "+faststart",
             "-progress", "pipe:2", "-stats_period", "2",
