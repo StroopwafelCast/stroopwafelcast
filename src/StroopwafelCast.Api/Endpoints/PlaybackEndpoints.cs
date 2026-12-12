@@ -119,7 +119,8 @@ public static class PlaybackEndpoints
                 .Select(c => new PlaybackChapter(c.Start, c.Title)).ToList(),
             recording,
             source.Disc is { } disc ? new PlaybackDisc(disc.Title.ToString(), disc.IsMain, disc.Angle, disc.Angles) : null,
-            showSubtitles));
+            showSubtitles,
+            FileVersion.Of(source.File.Id, source.File.Size, source.File.ModifiedAt)));
     }
 
     private static SubtitleChoice? ReadChoice(string? json)

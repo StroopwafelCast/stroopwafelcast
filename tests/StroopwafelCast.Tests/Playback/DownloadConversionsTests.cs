@@ -23,12 +23,15 @@ public sealed class DownloadArgumentsTests
     }
 
     [Fact]
-    public void A_copy_keeps_every_audio_track_and_writes_an_mp4_with_its_index_in_front()
+    public void A_copy_keeps_every_audio_track_and_writes_a_fragmented_mp4()
     {
         var args = Remuxer.Arguments(Whole("mkv", convertFirst: true));
         Assert.Equal(["-map", "0:0", "-map", "0:1", "-map", "0:2", "-c:v", "copy"], args.Skip(args.IndexOf("-map")).Take(8));
         Assert.Equal(["-c:a:0", "aac", "-b:a:0", "192k", "-ac:a:0", "2", "-c:a:1", "copy"], args.Skip(args.IndexOf("-c:a:0")).Take(8));
-        Assert.Equal("+faststart", args[args.IndexOf("-movflags") + 1]);
+        // Fragments that start on keyframes, written as ffmpeg goes (the app downloads the file while it grows).
+        // The header waits for the first fragment, which tells it copied AC-3's settings.
+        Assert.Equal("frag_keyframe+empty_moov+default_base_moof+delay_moov", args[args.IndexOf("-movflags") + 1]);
+        Assert.DoesNotContain("-frag_duration", args); // a fragment cut between keyframes would break the app's index
         Assert.Equal("-1", args[args.IndexOf("-map_chapters") + 1]); // a chapter text track stops Media3 seeking
         Assert.Contains("-map_metadata:g", args); // the tracks' languages stay
         Assert.Equal("file:/data/cache/downloads/x.part", args[^1]);
@@ -53,6 +56,17 @@ public sealed class DownloadArgumentsTests
         Assert.Equal(["-c:a:0", "copy", "-c:a:1", "copy"], args.Skip(args.IndexOf("-c:a:0")).Take(4));
         Assert.Equal((1280, 720), (output.Width, output.Height));
         Assert.Equal("5000k", args[args.IndexOf("-maxrate") + 1]);
+    }
+
+    [Fact]
+    public void A_file_changed_on_disk_has_another_version_and_a_conversion_says_its_own()
+    {
+        var id = Guid.Parse("0c0ffee0-0000-4000-8000-000000000001");
+        var when = new DateTime(2026, 3, 4, 5, 6, 7, DateTimeKind.Utc);
+        var version = FileVersion.Of(id, 1000, when);
+        Assert.NotEqual(version, FileVersion.Of(id, 1000, when.AddSeconds(1))); // touched
+        Assert.NotEqual(version, FileVersion.Of(id, 1001, when)); // replaced
+        Assert.Equal(version, DownloadConversions.VersionOf(DownloadConversions.IdOf(new MediaFileState(id, 1000, when), new DownloadTarget(720, [1, 2]))));
     }
 
     [Fact]
@@ -162,14 +176,15 @@ public sealed class DownloadConversionsTests : IDisposable
         {
             var status = conversions.Status(id);
             Assert.NotNull(status);
-            if (status.State is DownloadState.Ready or DownloadState.Failed) return status;
+            Assert.True(status.State != DownloadState.Failed, status.Message);
+            if (status.State is DownloadState.Ready) return status;
             await Task.Delay(100);
         }
         throw new TimeoutException("The conversion didn't finish in a minute.");
     }
 
     [Fact]
-    public async Task A_smaller_size_is_a_whole_mp4_with_every_audio_track_and_its_index_in_front()
+    public async Task A_smaller_size_is_a_fragmented_mp4_with_every_audio_track_its_attempt_and_version()
     {
         NeedFfmpeg();
         await using var conversions = Conversions();
@@ -179,24 +194,36 @@ public sealed class DownloadConversionsTests : IDisposable
 
         var done = await ReadyAsync(conversions, first.Id);
         Assert.Equal(DownloadState.Ready, done.State);
-        var path = conversions.PathOf(first.Id);
+        var path = conversions.ReadyPath(first.Id)!;
         Assert.Equal(new FileInfo(path).Length, done.Bytes);
+        Assert.Matches("^[0-9a-f]{12}$", done.Attempt);
+        Assert.Equal($"{first.Id}.{done.Attempt}.mp4", Path.GetFileName(path));
+        Assert.Equal(FileVersion.Of(source.File.Id, source.File.Size, source.File.ModifiedAt), done.Version);
+        Assert.StartsWith(done.Version + "-", first.Id);
 
         using var probe = JsonDocument.Parse(await RunAsync("ffprobe", "-v", "error", "-show_streams", "-of", "json", path));
         var streams = probe.RootElement.GetProperty("streams").EnumerateArray().ToList();
         Assert.Equal(720, streams[0].GetProperty("height").GetInt32());
         Assert.Equal(["h264", "ac3", "aac"], streams.Select(s => s.GetProperty("codec_name").GetString()));
         Assert.Equal("nld", streams[2].GetProperty("tags").GetProperty("language").GetString());
-        var head = new byte[64];
-        await using (var file = File.OpenRead(path)) await file.ReadExactlyAsync(head);
-        Assert.Contains("moov", System.Text.Encoding.ASCII.GetString(head)); // the index right after ftyp
+        var boxes = Boxes(path);
+        Assert.Equal(["ftyp", "moov", "moof", "mdat"], boxes.Take(4)); // the header, then fragments: readable while it grows
+        Assert.True(boxes.Count(b => b == "moof") >= 2);
 
-        // After a restart the file is found again, and removing it takes it away.
+        // After a restart the file is found again, with its attempt, and removing it takes it away.
         await using var restarted = Conversions();
-        Assert.Equal(DownloadState.Ready, restarted.Request(source, new DownloadTarget(720, [])).State);
+        var again = restarted.Request(source, new DownloadTarget(720, []));
+        Assert.Equal((DownloadState.Ready, done.Attempt), (again.State, again.Attempt));
+        Assert.Equal(path, restarted.File(first.Id)!.Path);
         Assert.True(await restarted.RemoveAsync(first.Id));
         Assert.False(File.Exists(path));
         Assert.Null(restarted.Status(first.Id));
+        Assert.Null(restarted.File(first.Id));
+
+        // Made again, it's another attempt: the app drops what it had of the first.
+        var remade = await ReadyAsync(restarted, restarted.Request(source, new DownloadTarget(720, [])).Id);
+        Assert.Equal(DownloadState.Ready, remade.State);
+        Assert.NotEqual(done.Attempt, remade.Attempt);
     }
 
     [Fact]
@@ -207,7 +234,7 @@ public sealed class DownloadConversionsTests : IDisposable
         var source = await FilmAsync();
         var status = await ReadyAsync(conversions, conversions.Request(source, new DownloadTarget(null, [1])).Id);
         Assert.Equal(DownloadState.Ready, status.State);
-        using var probe = JsonDocument.Parse(await RunAsync("ffprobe", "-v", "error", "-show_streams", "-of", "json", conversions.PathOf(status.Id)));
+        using var probe = JsonDocument.Parse(await RunAsync("ffprobe", "-v", "error", "-show_streams", "-of", "json", conversions.ReadyPath(status.Id)!));
         var streams = probe.RootElement.GetProperty("streams").EnumerateArray().ToList();
         Assert.Equal(1080, streams[0].GetProperty("height").GetInt32());
         Assert.Equal(["h264", "aac", "aac"], streams.Select(s => s.GetProperty("codec_name").GetString())); // ac3 asked, mp2 can't stay
@@ -225,6 +252,8 @@ public sealed class DownloadConversionsTests : IDisposable
         var id = conversions.Request(source, new DownloadTarget(480, [])).Id;
         await Task.Delay(500);
         Assert.Equal(DownloadState.Queued, conversions.Status(id)!.State);
+        Assert.Null(conversions.Status(id)!.Attempt); // no run yet
+        Assert.Null(conversions.File(id)!.Path);
         watching.Dispose();
         Assert.Equal(DownloadState.Ready, (await ReadyAsync(conversions, id)).State);
         Assert.Equal(0, slots.Running);
@@ -238,9 +267,45 @@ public sealed class DownloadConversionsTests : IDisposable
         var source = await FilmAsync();
         var id = (await ReadyAsync(conversions, conversions.Request(source, new DownloadTarget(null, [])).Id)).Id;
         conversions.Trim();
-        Assert.True(File.Exists(conversions.PathOf(id)));
-        File.SetLastWriteTimeUtc(conversions.PathOf(id), DateTime.UtcNow - TimeSpan.FromDays(4));
+        var path = conversions.ReadyPath(id)!;
+        Assert.True(File.Exists(path));
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow - TimeSpan.FromDays(4));
         conversions.Trim();
-        Assert.False(File.Exists(conversions.PathOf(id)));
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task Whole_mp4s_from_before_fragments_go_on_first_use()
+    {
+        NeedFfmpeg();
+        var dir = Path.Combine(_dir, "data", "cache", "downloads");
+        Directory.CreateDirectory(dir);
+        var old = Path.Combine(dir, $"{new string('a', 32)}-1f-2e-720.mp4");
+        await File.WriteAllTextAsync(old, "a faststart MP4 the app can't take");
+        await using var conversions = Conversions();
+        conversions.Request(await FilmAsync(), new DownloadTarget(null, []));
+        Assert.False(File.Exists(old));
+    }
+
+    /// <summary>The top-level boxes of an MP4, in order.</summary>
+    private static List<string> Boxes(string path)
+    {
+        using var file = File.OpenRead(path);
+        var types = new List<string>();
+        var head = new byte[16];
+        while (file.Position < file.Length)
+        {
+            var start = file.Position;
+            file.ReadExactly(head, 0, 8);
+            long size = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(head);
+            if (size == 1)
+            {
+                file.ReadExactly(head, 8, 8);
+                size = (long)System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(head.AsSpan(8));
+            }
+            types.Add(System.Text.Encoding.ASCII.GetString(head, 4, 4));
+            file.Position = start + size;
+        }
+        return types;
     }
 }

@@ -18,7 +18,7 @@ namespace StroopwafelCast.Core.Playback;
 /// </remarks>
 /// <remarks>
 /// <paramref name="Whole"/>: a whole file for a download instead of a stream (<see cref="DownloadConversions"/>): every
-/// audio track, no chapters (the app has them from the playback info), an MP4 with its index in front written to a file.
+/// audio track, no chapters (the app has them from the playback info), a fragmented MP4 written to a file.
 /// </remarks>
 public sealed record RemuxRequest(PlaybackSource Source, double Start, ProbeStream Audio, bool ConvertAudio, TranscodeRequest? Transcode = null,
     double DiscSkip = 0, WholeFile? Whole = null);
@@ -146,7 +146,8 @@ public sealed class Remuxer(FfmpegLocator locator, TranscodeHardware hardware, T
 
     /// <summary>
     /// A download's audio and output: each track copied or converted to AAC (stereo 192k, mono 128k) in the order they
-    /// were mapped, track languages kept, an MP4 with its index in front (a player seeks in it at once). No chapters: the
+    /// were mapped, track languages kept, a fragmented MP4 written as ffmpeg goes (the app downloads it while it grows, and
+    /// writes the seek index into it at the end, docs/downloads.md). No chapters: the
     /// MP4 muxer writes them as a text track, and Media3 can't seek in a file with one (the app has them anyway).
     /// Copied AAC from MPEG-TS goes through aac_adtstoasc, as for streams, per track.
     /// </summary>
@@ -171,7 +172,10 @@ public sealed class Remuxer(FfmpegLocator locator, TranscodeHardware hardware, T
             // Only the file's own tags go: "-map_metadata -1" took the tracks' languages too, which the player lists.
             "-sn", "-dn", "-map_metadata:g", "-1", "-map_chapters", "-1",
             "-max_muxing_queue_size", "4096", "-avoid_negative_ts", "make_zero",
-            "-f", "mp4", "-movflags", "+faststart",
+            // Fragments that each start on a keyframe (the app's index says so), written as ffmpeg goes, so the app downloads
+            // the file while it grows. The header waits for the first fragment: copied AC-3, and ADTS audio from MPEG-TS,
+            // only say their settings in their first packets (nothing waits for a download's first bytes).
+            "-f", "mp4", "-movflags", "frag_keyframe+empty_moov+default_base_moof+delay_moov",
             "-progress", "pipe:2", "-stats_period", "2",
             "file:" + whole.Output,
         ]);

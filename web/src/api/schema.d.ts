@@ -408,6 +408,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/files/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["FileVersionsRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FileVersionInfo"][];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/navigation": {
         parameters: {
             query?: never;
@@ -7797,6 +7836,8 @@ export interface components {
             /** Format: int64 */
             bytes: null | number;
             message: null | string;
+            attempt: null | string;
+            version: string;
         };
         DvdMenuButton: {
             /** Format: int32 */
@@ -8080,6 +8121,14 @@ export interface components {
             probeError: null | string;
             isMissing: boolean;
             disc: boolean;
+        };
+        FileVersionInfo: {
+            /** Format: uuid */
+            id: string;
+            version: null | string;
+        };
+        FileVersionsRequest: {
+            ids: null | string[];
         };
         /** @enum {unknown} */
         FolderWatchState: "Off" | "LibraryOff" | "Starting" | "Watching" | "NetworkShare" | "Unavailable";
@@ -8798,6 +8847,7 @@ export interface components {
             recording: null | components["schemas"]["PlaybackRecording"];
             disc: null | components["schemas"]["PlaybackDisc"];
             showSubtitles: null | components["schemas"]["SubtitleChoice"];
+            version: string;
         };
         PlaybackNext: {
             /** Format: uuid */

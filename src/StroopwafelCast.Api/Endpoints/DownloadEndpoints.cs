@@ -1,19 +1,23 @@
+using System.Diagnostics;
+using System.Globalization;
+using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.IO;
 using StroopwafelCast.Core.Playback;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.Net.Http.Headers;
+using Microsoft.EntityFrameworkCore;
 
 namespace StroopwafelCast.Api.Endpoints;
 
 /// <summary>
-/// Whole files for the phone app to download (docs/downloads.md): asked for per file and target, converted on the server
-/// (<see cref="DownloadConversions"/>), then fetched with range requests and removed by the app.
+/// Files for the phone app to download (docs/downloads.md): asked for per file and target, converted on the server
+/// (<see cref="DownloadConversions"/>) into a fragmented MP4 the app fetches while it grows, then removed by the app.
 /// </summary>
 public static class DownloadEndpoints
 {
     public static void MapDownloadEndpoints(this IEndpointRouteBuilder api)
     {
         api.MapPost("/files/{id:guid}/downloads", RequestAsync).WithTags("Downloads").RequireAuthorization();
+        api.MapPost("/files/versions", VersionsAsync).WithTags("Downloads").RequireAuthorization();
         var downloads = api.MapGroup("/downloads/{download}").WithTags("Downloads").RequireAuthorization();
         downloads.MapGet("", Status);
         downloads.MapGet("/file", FileOf).ExcludeFromDescription();
@@ -58,25 +62,115 @@ public static class DownloadEndpoints
     private static Results<Ok<DownloadStatus>, NotFound> Status(string download, DownloadConversions downloads) =>
         DownloadConversions.IsId(download) && downloads.Status(download) is { } status ? TypedResults.Ok(status) : TypedResults.NotFound();
 
+    /// <summary>How long a read of a growing file waits for ffmpeg to write more before it ends (the app asks again).</summary>
+    public static TimeSpan GrowingWait { get; set; } = TimeSpan.FromSeconds(20);
+
+    public const string StateHeader = "X-StroopwafelCast-Download-State";
+    public const string AttemptHeader = "X-StroopwafelCast-Download-Attempt";
+    public const string LengthHeader = "X-StroopwafelCast-Download-Length";
+
     /// <summary>
-    /// The finished MP4, with range requests and an ETag: Android's DownloadManager carries on after a dropped connection
-    /// only with one (its id: a conversion's content never changes).
+    /// The conversion's bytes from <paramref name="from"/>: to the end when it's ready (with its length in
+    /// <see cref="LengthHeader"/>); while it converts, what ffmpeg has written so far and what it writes next, until
+    /// nothing new came for <see cref="GrowingWait"/> (or it's done): the app then asks again from where it got to. Every
+    /// answer says the state and the attempt (<see cref="DownloadStatus.Attempt"/>): bytes of another attempt don't belong
+    /// together. 404: no such conversion (ask for it again); 409: it failed.
     /// </summary>
-    private static IResult FileOf(string download, DownloadConversions downloads)
+    private static async Task FileOf(string download, long? from, DownloadConversions downloads, HttpContext http, CancellationToken ct)
     {
-        if (!DownloadConversions.IsId(download) || downloads.Status(download) is not { State: DownloadState.Ready }) return TypedResults.NotFound();
+        var response = http.Response;
+        var offset = from ?? 0;
+        if (!DownloadConversions.IsId(download) || offset < 0)
+        {
+            response.StatusCode = offset < 0 ? StatusCodes.Status400BadRequest : StatusCodes.Status404NotFound;
+            return;
+        }
+        // Nothing to read yet (queued, or ffmpeg starting): wait a while for it, as for new bytes.
+        var waited = Stopwatch.StartNew();
+        var file = downloads.File(download);
+        while (file is { Path: null, Status.State: DownloadState.Queued or DownloadState.Converting } && waited.Elapsed < GrowingWait)
+        {
+            await Task.Delay(Poll, ct);
+            file = downloads.File(download);
+        }
+        if (file is null)
+        {
+            response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+        var status = file.Status;
+        response.Headers[StateHeader] = status.State.ToString();
+        if (status.Attempt is { } attempt) response.Headers[AttemptHeader] = attempt;
+        response.Headers.CacheControl = "no-store";
+        if (status.State == DownloadState.Failed)
+        {
+            response.StatusCode = StatusCodes.Status409Conflict;
+            response.ContentType = "text/plain; charset=utf-8";
+            await response.WriteAsync(status.Message ?? "The conversion failed.", ct);
+            return;
+        }
+        if (file.Path is null)
+        {
+            response.StatusCode = StatusCodes.Status204NoContent; // still nothing to read: ask again
+            return;
+        }
         FileStream stream;
         try
         {
-            stream = SharedFile.OpenRead(downloads.PathOf(download), async: true);
+            stream = SharedFile.OpenRead(file.Path, async: true);
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
-            return TypedResults.NotFound();
+            // Renamed just now (it finished): it's the ready file. Else it was removed.
+            if (downloads.File(download) is not { Path: { } path, Status.State: DownloadState.Ready } now || now.Status.Attempt != status.Attempt)
+            {
+                response.StatusCode = StatusCodes.Status404NotFound;
+                return;
+            }
+            (status, stream) = (now.Status, SharedFile.OpenRead(path, async: true));
+            response.Headers[StateHeader] = status.State.ToString();
         }
-        var modified = new DateTimeOffset(File.GetLastWriteTimeUtc(stream.SafeFileHandle));
-        return TypedResults.File(stream, "video/mp4", lastModified: modified, entityTag: new EntityTagHeaderValue($"\"{download}\""),
-            enableRangeProcessing: true);
+        await using (stream)
+        {
+            var ready = status.State == DownloadState.Ready;
+            if (ready)
+            {
+                if (offset > stream.Length)
+                {
+                    response.StatusCode = StatusCodes.Status416RangeNotSatisfiable;
+                    return;
+                }
+                response.Headers[LengthHeader] = stream.Length.ToString(CultureInfo.InvariantCulture);
+                response.ContentLength = stream.Length - offset;
+            }
+            response.ContentType = "video/mp4";
+            stream.Seek(offset, SeekOrigin.Begin);
+            // The file ffmpeg writes is the ready one once it's done (renamed): its last bytes come through this stream.
+            await GrowingFile.CopyAsync(stream, response.Body, ready ? () => Growth.Finished : () => downloads.Status(download) switch
+            {
+                { State: DownloadState.Converting } now when now.Attempt == status.Attempt => Growth.Growing,
+                { State: DownloadState.Ready } now when now.Attempt == status.Attempt => Growth.Finished,
+                _ => Growth.Stopped,
+            }, GrowingWait, Poll, ct);
+        }
+    }
+
+    private static readonly TimeSpan Poll = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>
+    /// The versions of files (<see cref="FileVersion"/>): the app's downloads compare theirs to see whether the server's
+    /// copy changed since. Null for a file that's gone (removed from the library or missing on disk); a file in an
+    /// offline folder keeps the version it had.
+    /// </summary>
+    private static async Task<Results<Ok<List<FileVersionInfo>>, ProblemHttpResult>> VersionsAsync(
+        FileVersionsRequest request, StroopwafelCastDbContext db, CancellationToken ct)
+    {
+        var ids = request.Ids?.Distinct().ToList() ?? [];
+        if (ids.Count > 2000) return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, title: "At most 2000 ids.");
+        var found = await db.MediaFiles.AsNoTracking().Where(f => ids.Contains(f.Id) && f.MissingSince == null)
+            .Select(f => new { f.Id, f.Size, f.ModifiedAt }).ToListAsync(ct);
+        var versions = found.ToDictionary(f => f.Id, f => FileVersion.Of(f.Id, f.Size, f.ModifiedAt));
+        return TypedResults.Ok(ids.Select(id => new FileVersionInfo(id, versions.GetValueOrDefault(id))).ToList());
     }
 
     /// <summary>The app has the file, or doesn't want it: the conversion stops or the file goes.</summary>
@@ -87,3 +181,8 @@ public static class DownloadEndpoints
 /// <param name="Height">1440, 1080, 720 or 480 to transcode the video to that size; null to copy it.</param>
 /// <param name="AacTracks">Audio tracks (stream indexes) the device can't play, converted to AAC.</param>
 public sealed record DownloadRequest(int? Height, List<int>? AacTracks);
+
+public sealed record FileVersionsRequest(List<Guid>? Ids);
+
+/// <param name="Version">Null: the file is gone.</param>
+public sealed record FileVersionInfo(Guid Id, string? Version);

@@ -322,6 +322,38 @@
         }
       }
     },
+    "/api/files/versions": {
+      "post": {
+        "tags": [
+          "Downloads"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileVersionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FileVersionInfo"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/navigation": {
       "get": {
         "tags": [
@@ -7664,7 +7696,9 @@
           "state",
           "progress",
           "bytes",
-          "message"
+          "message",
+          "attempt",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -7690,6 +7724,15 @@
               "null",
               "string"
             ]
+          },
+          "attempt": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -8754,6 +8797,43 @@
           },
           "disc": {
             "type": "boolean"
+          }
+        }
+      },
+      "FileVersionInfo": {
+        "required": [
+          "id",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "FileVersionsRequest": {
+        "required": [
+          "ids"
+        ],
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },
@@ -11652,7 +11732,8 @@
           "chapters",
           "recording",
           "disc",
-          "showSubtitles"
+          "showSubtitles",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -11816,6 +11897,9 @@
                 "$ref": "#/components/schemas/SubtitleChoice"
               }
             ]
+          },
+          "version": {
+            "type": "string"
           }
         }
       },

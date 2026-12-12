@@ -21,6 +21,8 @@
 ## Downloads
 
 - **In the app** (the user's choices, 2026-12-12): a film, an episode, a season or a whole series, at a quality picked each time; the pick is a ceiling for the next download (1080p picked: a 4K film is 1080p, a 720p one its original). Every audio track and every text subtitle; Wi-Fi only unless the app allows mobile data. The server converts what the phone can't take as it is: [Downloads](downloads.md) (feature `downloads`).
+- **While it converts** (the user's choice, 2026-12-12): the app downloads the conversion as ffmpeg writes it, with its own downloader (not Android's DownloadManager), and shows one progress bar: minutes of the film on the phone ÷ its duration, with the time left. It writes the seek index into the file at the end.
+- **Versions** (the user's idea, 2026-12-12): each download keeps its file's version. A download whose version matches the server's is played instead of streaming, online too (Up next and seek previews still come from the server); an outdated one says "Newer version on the server" and offers Update, and the player streams the newer file while the server can be reached. Without a connection the download always plays.
 
 ## Its user agent
 

@@ -348,7 +348,8 @@ public sealed record PersonDetail(
 /// For a DVD, <c>Disc</c> says which title; its duration, streams and chapters are that title's.
 /// <c>Network</c> is where the request came from, coarsely (<c>ClientNetwork</c>): the player remembers its speed per
 /// network, to know when to test the connection before a film starts on Auto. <c>ShowSubtitles</c>: for an episode,
-/// the subtitles this user last picked in its show.
+/// the subtitles this user last picked in its show. <c>Version</c> is the file's (its id, size and modification time,
+/// <c>FileVersion</c>): the phone app compares a download's with it to know whether the server's copy changed since.
 /// </summary>
 public sealed record PlaybackInfo(
     Guid ItemId,
@@ -375,7 +376,8 @@ public sealed record PlaybackInfo(
     IReadOnlyList<PlaybackChapter> Chapters,
     PlaybackRecording? Recording,
     PlaybackDisc? Disc,
-    SubtitleChoice? ShowSubtitles);
+    SubtitleChoice? ShowSubtitles,
+    string Version);
 
 /// <summary>
 /// The file is a DVD (an ISO image or a VIDEO_TS folder): <c>Title</c> is the title playing ("1:1", title set and PGC),
