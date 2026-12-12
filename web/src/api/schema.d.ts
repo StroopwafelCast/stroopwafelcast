@@ -447,6 +447,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/downloads/sizes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DownloadSizesRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ItemDownloadSizes"][];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/navigation": {
         parameters: {
             query?: never;
@@ -7826,6 +7865,16 @@ export interface components {
             height: null | number;
             aacTracks: null | number[];
         };
+        DownloadSize: {
+            /** Format: int32 */
+            height: number;
+            /** Format: int64 */
+            bytes: number;
+        };
+        DownloadSizesRequest: {
+            itemIds: null | string[];
+            playableAudio: null | string[];
+        };
         /** @enum {unknown} */
         DownloadState: "Queued" | "Converting" | "Ready" | "Failed";
         DownloadStatus: {
@@ -8461,6 +8510,21 @@ export interface components {
             playNext: null | components["schemas"]["ItemSummary"];
             collections: components["schemas"]["CollectionRef"][];
             recording: null | components["schemas"]["RecordingInfo"];
+        };
+        ItemDownloadSizes: {
+            /** Format: uuid */
+            itemId: string;
+            /** Format: uuid */
+            fileId: null | string;
+            /** Format: int64 */
+            original: null | number;
+            /** Format: int32 */
+            width: null | number;
+            /** Format: int32 */
+            height: null | number;
+            /** Format: int64 */
+            copy: null | number;
+            sizes: components["schemas"]["DownloadSize"][];
         };
         /** @enum {unknown} */
         ItemKind: "Movie" | "Series" | "Season" | "Episode" | "Extra" | "Recording" | "Artist" | "Album" | "Track";
