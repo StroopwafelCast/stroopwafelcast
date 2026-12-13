@@ -16,6 +16,8 @@ service on Windows, and plays in the browser: on a computer, a phone or a TV.
 - **Radio:** internet stations, and FM and DAB+ with an RTL-SDR stick.
 - **Music:** artists, albums and songs from your files' tags, artist pictures and bios, synced lyrics, playlists, even
   loudness between songs, and the OpenSubsonic API for phone music apps (Amperfy, Symfonium, …).
+- **On your phone:** an Android app, coming soon. Download films and episodes to watch offline; where you got to and
+  what you marked played is synced when the server's back.
 - **On the TV:** an [Xbox app](https://apps.microsoft.com/detail/9PP75K0WPTL7) in the Microsoft Store, and a TV layout for a controller or remote on any TV's browser.
 - **Several people,** each with their own watch history, favourites and playlists.
 - **Import from Jellyfin, Emby or Plex:** bring along what everyone watched, where they were, and their favourites.

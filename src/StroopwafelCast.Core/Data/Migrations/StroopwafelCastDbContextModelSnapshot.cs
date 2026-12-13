@@ -1971,6 +1971,9 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("WatchChangedAt")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("UserId", "ItemId");
 
                     b.HasIndex("ItemId");

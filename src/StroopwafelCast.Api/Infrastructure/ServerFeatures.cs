@@ -20,6 +20,12 @@ public static class ServerFeatures
     /// <summary>A client's report that a disc's menu failed (and the film played instead), for the server's log (docs/dvd-discs.md).</summary>
     public const string DiscProblems = "disc-problems";
 
+    /// <summary>
+    /// Watch changes an app sends late (watched or marked offline) say how long ago they happened, and lose to a newer
+    /// change (docs/playback.md, "Progress").
+    /// </summary>
+    public const string WatchSync = "watch-sync";
+
     /// <summary>Every feature this server has.</summary>
-    public static IReadOnlyList<string> All { get; } = [SignInCodes, Downloads, DvdDownloads, DiscProblems];
+    public static IReadOnlyList<string> All { get; } = [SignInCodes, Downloads, DvdDownloads, DiscProblems, WatchSync];
 }

@@ -16,6 +16,12 @@ public sealed class UserItemData
     /// <summary>Resume position (M4). Reset when the item is marked played or unplayed.</summary>
     public long PositionTicks { get; set; }
 
+    /// <summary>
+    /// When the watch state (played, unplayed, the resume point) last changed, by the server's clock: a phone's late
+    /// report of something older is ignored (docs/playback.md, "Progress"). Favourites and music plays leave it.
+    /// </summary>
+    public DateTime? WatchChangedAt { get; set; }
+
     public bool IsFavorite { get; set; }
 
     /// <summary>
