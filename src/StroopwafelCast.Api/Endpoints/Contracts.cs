@@ -444,15 +444,23 @@ public sealed record KeyframeResponse(double Time);
 
 public sealed record SubtitleStatusResponse(SubtitleState State, string? Message);
 
-/// <summary>Where playback is. <paramref name="Ended"/>: the video reached its end.</summary>
-public sealed record ProgressRequest(Guid ItemId, long PositionTicks, bool Ended);
+/// <summary>
+/// Where playback is. <paramref name="Ended"/>: the video reached its end. <paramref name="SecondsAgo"/>: an app's
+/// report sent late (watched offline): how long ago it was there. It's ignored when the item's watch state changed
+/// since (watch-sync, docs/playback.md).
+/// </summary>
+public sealed record ProgressRequest(Guid ItemId, long PositionTicks, bool Ended, double? SecondsAgo = null);
 
 public sealed record ProgressResponse(bool Played, long? PositionTicks, double? Progress, int PlayCount);
 
 // ---- User data -----------------------------------------------------------------------------------
 
-/// <summary>Sets played and/or favourite; a field left out stays as it is. Played on a series or season sets all its episodes.</summary>
-public sealed record UserDataRequest(bool? Played, bool? IsFavorite);
+/// <summary>
+/// Sets played and/or favourite; a field left out stays as it is. Played on a series or season sets all its episodes.
+/// <paramref name="SecondsAgo"/>: an app's played or unplayed sent late (marked offline): how long ago; it's ignored for
+/// an episode or film whose watch state changed since (watch-sync, docs/playback.md).
+/// </summary>
+public sealed record UserDataRequest(bool? Played, bool? IsFavorite, double? SecondsAgo = null);
 
 /// <summary>
 /// One user's state for an item. For a series or season, Played and the counts are derived from its episodes that have a

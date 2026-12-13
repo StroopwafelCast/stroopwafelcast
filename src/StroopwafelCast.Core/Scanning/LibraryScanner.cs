@@ -620,8 +620,8 @@ public sealed partial class LibraryScanner(
     public async Task CarryOverUserDataAsync(CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        const string insert = "INSERT INTO UserItemData (UserId, ItemId, Played, PlayCount, LastPlayedAt, PositionTicks, IsFavorite, SubtitleChoice, UpdatedAt) "
-            + "SELECT u.UserId, t.Id, u.Played, u.PlayCount, u.LastPlayedAt, u.PositionTicks, u.IsFavorite, u.SubtitleChoice, u.UpdatedAt "
+        const string insert = "INSERT INTO UserItemData (UserId, ItemId, Played, PlayCount, LastPlayedAt, PositionTicks, IsFavorite, SubtitleChoice, WatchChangedAt, UpdatedAt) "
+            + "SELECT u.UserId, t.Id, u.Played, u.PlayCount, u.LastPlayedAt, u.PositionTicks, u.IsFavorite, u.SubtitleChoice, u.WatchChangedAt, u.UpdatedAt "
             + "FROM UserItemData u JOIN Items o ON o.Id = u.ItemId ";
         const string merge = """
 
@@ -631,7 +631,8 @@ public sealed partial class LibraryScanner(
                 PlayCount = max(PlayCount, excluded.PlayCount),
                 LastPlayedAt = CASE WHEN LastPlayedAt IS NULL OR excluded.LastPlayedAt > LastPlayedAt THEN excluded.LastPlayedAt ELSE LastPlayedAt END,
                 PositionTicks = CASE WHEN PositionTicks > 0 THEN PositionTicks ELSE excluded.PositionTicks END,
-                SubtitleChoice = coalesce(SubtitleChoice, excluded.SubtitleChoice)
+                SubtitleChoice = coalesce(SubtitleChoice, excluded.SubtitleChoice),
+                WatchChangedAt = CASE WHEN WatchChangedAt IS NULL OR excluded.WatchChangedAt > WatchChangedAt THEN excluded.WatchChangedAt ELSE WatchChangedAt END
             """;
         const string present = "EXISTS (SELECT 1 FROM MediaFiles f WHERE f.ItemId = t.Id AND f.MissingSince IS NULL)";
         const string gone = "NOT EXISTS (SELECT 1 FROM MediaFiles f WHERE f.ItemId = o.Id)";

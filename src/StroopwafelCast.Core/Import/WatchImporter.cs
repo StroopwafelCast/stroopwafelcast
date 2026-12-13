@@ -360,13 +360,16 @@ public sealed class WatchImporter : IDisposable
             {
                 var json = JsonSerializer.Serialize(rows);
                 await db.Database.ExecuteSqlAsync($"""
-                    INSERT INTO UserItemData (UserId, ItemId, Played, PlayCount, LastPlayedAt, PositionTicks, IsFavorite, UpdatedAt)
+                    INSERT INTO UserItemData (UserId, ItemId, Played, PlayCount, LastPlayedAt, PositionTicks, IsFavorite, WatchChangedAt, UpdatedAt)
                     SELECT {plan.TargetId}, json_extract(value, '$.i'), json_extract(value, '$.p'), json_extract(value, '$.c'),
-                           json_extract(value, '$.l'), json_extract(value, '$.t'), json_extract(value, '$.f'), {now}
+                           json_extract(value, '$.l'), json_extract(value, '$.t'), json_extract(value, '$.f'), {now}, {now}
                     FROM json_each({json}) WHERE true
                     ON CONFLICT (UserId, ItemId) DO UPDATE SET
                         Played = excluded.Played, PlayCount = excluded.PlayCount, LastPlayedAt = excluded.LastPlayedAt,
-                        PositionTicks = excluded.PositionTicks, IsFavorite = excluded.IsFavorite, UpdatedAt = excluded.UpdatedAt
+                        PositionTicks = excluded.PositionTicks, IsFavorite = excluded.IsFavorite,
+                        WatchChangedAt = CASE WHEN Played <> excluded.Played OR PositionTicks <> excluded.PositionTicks
+                            THEN excluded.WatchChangedAt ELSE WatchChangedAt END,
+                        UpdatedAt = excluded.UpdatedAt
                     """, ct);
             }
             // Their picture there, unless someone chose one here meanwhile.

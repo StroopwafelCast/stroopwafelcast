@@ -13100,6 +13100,13 @@
           },
           "ended": {
             "type": "boolean"
+          },
+          "secondsAgo": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
@@ -16356,6 +16363,13 @@
               "null",
               "boolean"
             ]
+          },
+          "secondsAgo": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },

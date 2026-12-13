@@ -16,13 +16,17 @@
 ## Older and newer servers
 
 - **The floor** (the user's call, 2026-12-11): every server whose `/api/health` lists `features` (0.9.9 on). The app reads health when connecting, when it starts and when it comes back to the front; without `features` it says the server is too old, and a `minAppVersion` above its own version asks for a newer app.
-- **Each server feature the app uses** has a name in `ServerFeatures`, and the app shows it only when listed: `sign-in-codes` for Sign in another device, `downloads` for downloading. The rules: [API conventions](api-conventions.md), "Apps and older servers".
+- **Each server feature the app uses** has a name in `ServerFeatures`, and the app shows it only when listed: `sign-in-codes` for Sign in another device, `downloads` for downloading, `watch-sync` for watch changes sent late. The rules: [API conventions](api-conventions.md), "Apps and older servers".
 
 ## Downloads
 
 - **In the app** (the user's choices, 2026-12-12): a film, an episode, a season or a whole series, at a quality picked each time; the pick is a ceiling for the next download (1080p picked: a 4K film is 1080p, a 720p one its original). Every audio track and every text subtitle; Wi-Fi only unless the app allows mobile data. The server converts what the phone can't take as it is: [Downloads](downloads.md) (feature `downloads`).
 - **While it converts** (the user's choice, 2026-12-12): the app downloads the conversion as ffmpeg writes it, with its own downloader (not Android's DownloadManager), and shows one progress bar: minutes of the film on the phone ÷ its duration, with the time left. It writes the seek index into the file at the end.
 - **Versions** (the user's idea, 2026-12-12): each download keeps its file's version. A download whose version matches the server's is played instead of streaming, online too (Up next and seek previews still come from the server); an outdated one says "Newer version on the server" and offers Update, and the player streams the newer file while the server can be reached. Without a connection the download always plays.
+
+## Watching offline
+
+- **Watch state kept on the phone** (the user's idea, 2026-12-13): progress the app couldn't send (a download watched offline, a stream whose connection dropped) and played or unplayed marked on a download in the Downloads tab without the server are queued on the phone, and sent when the server answers again. Each says how long ago it happened, and a change made elsewhere since wins: [Playback](playback.md), "Watched offline". Behind `watch-sync`; an older server gets them without an age, and they overwrite as before.
 
 ## Its user agent
 
