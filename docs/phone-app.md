@@ -20,9 +20,15 @@
 
 ## Downloads
 
-- **In the app** (the user's choices, 2026-12-12): a film, an episode, a season or a whole series, at a quality picked each time; the pick is a ceiling for the next download (1080p picked: a 4K film is 1080p, a 720p one its original). Every audio track and every text subtitle; Wi-Fi only unless the app allows mobile data. The server converts what the phone can't take as it is: [Downloads](downloads.md) (feature `downloads`).
+- **In the app** (the user's choices, 2026-12-12): a film, an episode, a season or a whole series, at a quality picked each time; the pick is a ceiling for the next download (1080p picked: a 4K film is 1080p, a 720p one its original). Every audio track and every text subtitle. On mobile data the app asks each time (the user's call, 2026-12-13): download now, or wait for Wi-Fi; on Wi-Fi it doesn't ask, and a download waits if the phone leaves it. The server converts what the phone can't take as it is: [Downloads](downloads.md) (feature `downloads`).
 - **While it converts** (the user's choice, 2026-12-12): the app downloads the conversion as ffmpeg writes it, with its own downloader (not Android's DownloadManager), and shows one progress bar: minutes of the film on the phone ÷ its duration, with the time left. It writes the seek index into the file at the end.
 - **Versions** (the user's idea, 2026-12-12): each download keeps its file's version. A download whose version matches the server's is played instead of streaming, online too (Up next and seek previews still come from the server); an outdated one says "Newer version on the server" and offers Update, and the player streams the newer file while the server can be reached. Without a connection the download always plays.
+
+## Quality
+
+- **Auto follows the connection** (2026-12-13), with the web's rules ([Auto quality](auto-quality.md)): the speed test (`/api/playback/speedtest`) before a film unless the speed remembered for this network (`PlaybackInfo.network`) already says the top fits, down on a stall or a buffer running low, up after a speed test once the buffer stays full. Two differences: expo-video doesn't show the app the bytes, so it judges from the player's buffer (`bufferedPosition`); and a switch restarts the stream at the playhead, as a seek does.
+- **On mobile data** (the user's choices, 2026-12-13): Auto keeps to a limit set in the app's Account (No limit, 1080p, 720p or 480p; 720p unless changed), at once when the phone leaves Wi-Fi. A film no larger than the limit plays as it is. A size picked in the Quality menu plays as picked, on mobile data too. Downloads and DVD titles are left alone.
+- No server change: the speed test and `network` were there before the app's floor.
 
 ## Watching offline
 
