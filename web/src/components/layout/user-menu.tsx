@@ -97,7 +97,7 @@ export function UserMenu() {
           {offersMusicApps && (
             <DropdownMenuItem onClick={() => setMusicApps(true)}>
               <Icon icon={MusicAppsIcon} />
-              Music apps…
+              Subsonic API…
             </DropdownMenuItem>
           )}
           {!tv && (

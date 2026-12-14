@@ -78,7 +78,7 @@ function CopyField({
   )
 }
 
-/** The user menu's Music apps…: what a music app needs to sign in (offered while an admin allows music apps). */
+/** The user menu's Subsonic API…: what a music app needs to sign in (offered while an admin allows music apps). */
 export function MusicAppsDialog({
   open,
   onOpenChange,
@@ -90,7 +90,7 @@ export function MusicAppsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle>Music apps</DialogTitle>
+          <DialogTitle>Subsonic API</DialogTitle>
         </DialogHeader>
         {open && <MusicApps />}
       </DialogContent>
