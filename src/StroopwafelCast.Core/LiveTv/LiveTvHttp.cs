@@ -30,17 +30,36 @@ public static partial class LiveTvHttp
     public const string DefaultUserAgent = "StroopwafelCast/0.1";
     public const int MaxRedirects = 5;
 
-    /// <summary>Sends a GET, following up to 5 redirects; returns the last response (headers only) and its URL.</summary>
+    /// <summary>
+    /// Sends a GET, following up to 5 redirects; returns the last response (headers only) and its URL. With a
+    /// <paramref name="login"/>, a 401 from the first URL's host is answered once (<see cref="HttpChallenge"/>); another
+    /// host never gets it.
+    /// </summary>
     public static async Task<(HttpResponseMessage Response, Uri FinalUri)> GetAsync(
-        HttpClient client, Uri url, string? userAgent, string? referrer, CancellationToken ct, Action<HttpRequestMessage>? configure = null)
+        HttpClient client, Uri url, string? userAgent, string? referrer, CancellationToken ct, Action<HttpRequestMessage>? configure = null,
+        HttpLogin? login = null)
     {
+        var origin = url.GetLeftPart(UriPartial.Authority);
+        string? authorization = null;
+        var answered = false;
         for (var hop = 0; ; hop++)
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
             request.Headers.TryAddWithoutValidation("User-Agent", string.IsNullOrWhiteSpace(userAgent) ? DefaultUserAgent : userAgent);
             if (!string.IsNullOrWhiteSpace(referrer)) request.Headers.TryAddWithoutValidation("Referer", referrer);
+            if (authorization is not null) HttpChallenge.Apply(request, authorization);
             configure?.Invoke(request);
             var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            if (response.StatusCode == HttpStatusCode.Unauthorized && login is not null && !answered
+                && url.GetLeftPart(UriPartial.Authority) == origin && HttpChallenge.Answer(response, login, url) is { } answer)
+            {
+                response.Dispose();
+                authorization = answer;
+                answered = true;
+                hop--; // the same request again, with the answer
+                continue;
+            }
+            authorization = null;
             if (IsRedirect(response.StatusCode) && response.Headers.Location is { } location)
             {
                 var next = location.IsAbsoluteUri ? location : new Uri(url, location);

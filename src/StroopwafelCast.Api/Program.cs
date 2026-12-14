@@ -16,6 +16,7 @@ using StroopwafelCast.Core.Import.Jellyfin;
 using StroopwafelCast.Core.Import.Plex;
 using StroopwafelCast.Core.LiveTv;
 using StroopwafelCast.Core.LiveTv.Tuners;
+using StroopwafelCast.Core.LiveTv.Tvheadend;
 using StroopwafelCast.Core.Radio;
 using StroopwafelCast.Core.Recordings;
 using StroopwafelCast.Core.Radio.Dab;
@@ -228,6 +229,8 @@ builder.Services.AddHttpClient(ImageStore.RemoteHttpClientName, c =>
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All, ConnectTimeout = TimeSpan.FromSeconds(10) })
     .RemoveAllLoggers();
 builder.Services.AddSingleton<ISecretProtector, DataProtectionSecrets>();
+builder.Services.AddSingleton<TvheadendImageLogins>();
+builder.Services.AddSingleton<IRemoteImageLogins>(sp => sp.GetRequiredService<TvheadendImageLogins>());
 builder.Services.AddSingleton<LiveTvQueue>();
 builder.Services.AddSingleton<LiveTvRefresher>();
 builder.Services.AddSingleton<LiveProxyTokens>();

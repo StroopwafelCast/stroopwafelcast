@@ -7124,6 +7124,16 @@
                 "$ref": "#/components/schemas/XtreamAccountResponse"
               }
             ]
+          },
+          "server": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TvheadendServerResponse"
+              }
+            ]
           }
         }
       },
@@ -11175,7 +11185,8 @@
         "enum": [
           "Playlist",
           "Guide",
-          "Xtream"
+          "Xtream",
+          "Tvheadend"
         ]
       },
       "LiveTvSourcesResponse": {
@@ -12342,7 +12353,8 @@
       "PlaylistKind": {
         "enum": [
           "M3u",
-          "Xtream"
+          "Xtream",
+          "Tvheadend"
         ]
       },
       "PlaylistOrderRequest": {
@@ -12610,6 +12622,16 @@
             "items": {
               "type": "string"
             }
+          },
+          "server": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TvheadendServerResponse"
+              }
+            ]
           }
         }
       },
@@ -16108,6 +16130,26 @@
                 "$ref": "#/components/schemas/SignalLevel"
               }
             ]
+          }
+        }
+      },
+      "TvheadendServerResponse": {
+        "required": [
+          "name",
+          "version",
+          "checkedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

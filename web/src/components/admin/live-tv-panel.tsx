@@ -108,6 +108,10 @@ import {
   XtreamDialog,
 } from "@/components/admin/xtream-dialog"
 import {
+  serverSummary,
+  TvheadendDialog,
+} from "@/components/admin/tvheadend-dialog"
+import {
   firstSentence,
   formatBytes,
   formatRelative,
@@ -125,6 +129,7 @@ import {
 import { isAbsolutePath, lastSegment } from "@/lib/paths"
 import { usePlatform } from "@/lib/use-platform"
 import { cn } from "@/lib/utils"
+import tvheadendMark from "@/assets/tvheadend.png"
 
 type Kind = "Playlist" | "Guide" | "Tuner"
 /** What the playlist/guide dialog edits. */
@@ -189,6 +194,9 @@ export function LiveTvPanel() {
     null
   )
   const [xtreamDialog, setXtreamDialog] = useState<{
+    source?: LivePlaylist
+  } | null>(null)
+  const [tvheadendDialog, setTvheadendDialog] = useState<{
     source?: LivePlaylist
   } | null>(null)
 
@@ -267,8 +275,8 @@ export function LiveTvPanel() {
       <section className="flex flex-col gap-2" aria-label="Channel sources">
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">
-            Channels come from M3U playlists and TV tuners. Playlists refresh
-            daily, guides twice a day.
+            Channels come from M3U playlists, tvheadend and TV tuners. Playlists
+            refresh daily, guides twice a day.
           </p>
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -287,6 +295,10 @@ export function LiveTvPanel() {
                 <Icon icon={GuideIcon} />
                 Xtream Codes
               </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setTvheadendDialog({})}>
+                <img src={tvheadendMark} alt="" className="size-3.5 shrink-0" />
+                tvheadend
+              </DropdownMenuItem>
               {platform?.tvTuners && (
                 <DropdownMenuItem onClick={() => setTunerDialog({})}>
                   <Icon icon={TunerIcon} />
@@ -302,6 +314,7 @@ export function LiveTvPanel() {
           rows={[
             ...playlists.map((p): SourceRow => {
               const xtream = p.kind === "Xtream"
+              const tvheadend = p.kind === "Tvheadend"
               const days = expiresSoon(p.account)
               return {
                 id: p.id,
@@ -310,10 +323,14 @@ export function LiveTvPanel() {
                   <span className="font-sans text-xs">
                     Xtream · {hostOf(p.location)}
                   </span>
+                ) : tvheadend ? (
+                  <span className="font-sans text-xs">
+                    tvheadend · {hostOf(p.location)}
+                  </span>
                 ) : (
                   p.location
                 ),
-                locationTitle: xtream ? p.location : undefined,
+                locationTitle: xtream || tvheadend ? p.location : undefined,
                 count: channelCount(
                   p.channelCount,
                   p.groups,
@@ -322,6 +339,7 @@ export function LiveTvPanel() {
                 extra:
                   [
                     xtream && p.account ? accountSummary(p.account) : null,
+                    tvheadend && p.server ? serverSummary(p.server) : null,
                     p.newGroups.length
                       ? plural(p.newGroups.length, "new group")
                       : null,
@@ -342,7 +360,9 @@ export function LiveTvPanel() {
                 onEdit: () =>
                   xtream
                     ? setXtreamDialog({ source: p })
-                    : setDialog({ kind: "Playlist", source: p }),
+                    : tvheadend
+                      ? setTvheadendDialog({ source: p })
+                      : setDialog({ kind: "Playlist", source: p }),
                 onRemove: () =>
                   setRemoving({ kind: "Playlist", id: p.id, name: p.name }),
               }
@@ -430,15 +450,20 @@ export function LiveTvPanel() {
           loading={sources.isPending}
           rows={guides.map((g): SourceRow => {
             const air = g.kind === "OverTheAir"
-            // A guide from the air goes with its tuner, an Xtream account's with the account.
+            // A guide from the air goes with its tuner, an Xtream account's or tvheadend server's with it.
             const owned = air || !!g.playlistId
+            const fromTvheadend = playlists.some(
+              (p) => p.id === g.playlistId && p.kind === "Tvheadend"
+            )
             return {
               id: g.id,
               name: g.name,
               location: air ? (
                 <span className="font-sans text-xs">From the broadcast</span>
               ) : g.playlistId ? (
-                <span className="font-sans text-xs">From the provider</span>
+                <span className="font-sans text-xs">
+                  {fromTvheadend ? "From tvheadend" : "From the provider"}
+                </span>
               ) : (
                 g.location
               ),
@@ -480,6 +505,16 @@ export function LiveTvPanel() {
         source={xtreamDialog?.source}
         onSaved={() => {
           setXtreamDialog(null)
+          invalidateLiveTv(queryClient)
+        }}
+      />
+
+      <TvheadendDialog
+        open={!!tvheadendDialog}
+        onOpenChange={(open) => !open && setTvheadendDialog(null)}
+        source={tvheadendDialog?.source}
+        onSaved={() => {
+          setTvheadendDialog(null)
           invalidateLiveTv(queryClient)
         }}
       />

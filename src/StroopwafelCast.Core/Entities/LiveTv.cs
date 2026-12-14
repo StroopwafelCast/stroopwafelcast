@@ -29,16 +29,17 @@ public enum GuideMatch
     Manual,
 }
 
-/// <summary>Where a playlist's channels come from: an M3U file or URL, or an Xtream Codes account.</summary>
+/// <summary>Where a playlist's channels come from: an M3U file or URL, an Xtream Codes account or a tvheadend server.</summary>
 public enum PlaylistKind
 {
     M3u,
     Xtream,
+    Tvheadend,
 }
 
 /// <summary>
-/// An M3U playlist (a URL or a file on the server) that lists live channels or radio stations, or an Xtream Codes
-/// account (<see cref="Kind"/>; then <see cref="Location"/> is the server).
+/// An M3U playlist (a URL or a file on the server) that lists live channels or radio stations, an Xtream Codes
+/// account or a tvheadend server (<see cref="Kind"/>; then <see cref="Location"/> is the server).
 /// </summary>
 public sealed class M3uSource
 {
@@ -77,16 +78,19 @@ public sealed class M3uSource
 
     public PlaylistKind Kind { get; set; }
 
-    /// <summary>An Xtream account's username.</summary>
+    /// <summary>An Xtream account's username; a tvheadend server's user, null when it asks for no login.</summary>
     public string? Username { get; set; }
 
-    /// <summary>An Xtream account's password, encrypted (<see cref="Configuration.ISecretProtector"/>); never sent to a browser.</summary>
+    /// <summary>An Xtream account's or tvheadend user's password, encrypted (<see cref="Configuration.ISecretProtector"/>); never sent to a browser.</summary>
     public string? ProtectedPassword { get; set; }
 
     /// <summary>An Xtream account's channels as MPEG-TS links even when it offers HLS.</summary>
     public bool PreferTs { get; set; }
 
-    /// <summary>What the provider said about the account at the last refresh (<see cref="LiveTv.Xtream.XtreamAccount"/>), JSON.</summary>
+    /// <summary>
+    /// What the provider said about the account at the last refresh (<see cref="LiveTv.Xtream.XtreamAccount"/>), or a
+    /// tvheadend server about itself (<see cref="LiveTv.Tvheadend.TvheadendServer"/>), JSON.
+    /// </summary>
     public string? AccountJson { get; set; }
 
     /// <summary>Every group the playlist had at the last refresh, with its channel count (<see cref="LiveTv.GroupCount"/>), JSON.</summary>
@@ -122,7 +126,10 @@ public sealed class EpgSource
     public EpgSourceKind Kind { get; set; }
     public Guid? TunerSourceId { get; set; }
 
-    /// <summary>The Xtream account whose guide (<c>xmltv.php</c>) this is (<c>Location = xtream:{id}</c>); it goes with it.</summary>
+    /// <summary>
+    /// The Xtream account (<c>xmltv.php</c>, <c>Location = xtream:{id}</c>) or tvheadend server (<c>/xmltv/channels</c>,
+    /// <c>Location = tvh:{id}</c>) whose guide this is; it goes with it.
+    /// </summary>
     public Guid? M3uSourceId { get; set; }
     public int RefreshHours { get; set; } = 12;
 

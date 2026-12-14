@@ -7748,6 +7748,7 @@ export interface components {
             guideUrls: string[];
             groups: components["schemas"]["GroupCount"][];
             account: null | components["schemas"]["XtreamAccountResponse"];
+            server?: null | components["schemas"]["TvheadendServerResponse"];
         };
         ChooseLyricsRequest: {
             /** Format: int64 */
@@ -8744,7 +8745,7 @@ export interface components {
             signal: null | components["schemas"]["SignalLevel"];
         };
         /** @enum {unknown} */
-        LiveSourceKind: "Playlist" | "Guide" | "Xtream";
+        LiveSourceKind: "Playlist" | "Guide" | "Xtream" | "Tvheadend";
         LiveTvSourcesResponse: {
             playlists: components["schemas"]["PlaylistResponse"][];
             guides: components["schemas"]["GuideSourceResponse"][];
@@ -9028,7 +9029,7 @@ export interface components {
             track: components["schemas"]["TrackSummary"];
         };
         /** @enum {unknown} */
-        PlaylistKind: "M3u" | "Xtream";
+        PlaylistKind: "M3u" | "Xtream" | "Tvheadend";
         PlaylistOrderRequest: {
             entryIds: string[];
         };
@@ -9081,6 +9082,7 @@ export interface components {
             groups: components["schemas"]["GroupCount"][];
             includedGroups: null | string[];
             newGroups: string[];
+            server?: null | components["schemas"]["TvheadendServerResponse"];
         };
         PlaylistSummary: {
             /** Format: uuid */
@@ -9965,6 +9967,12 @@ export interface components {
             state: string;
             multiplex: null | string;
             signal: null | components["schemas"]["SignalLevel"];
+        };
+        TvheadendServerResponse: {
+            name: string;
+            version: string;
+            /** Format: date-time */
+            checkedAt: string;
         };
         UnpauseRequest: {
             key: string;

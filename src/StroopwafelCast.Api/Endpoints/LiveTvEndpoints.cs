@@ -8,6 +8,7 @@ using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.LiveTv;
 using StroopwafelCast.Core.LiveTv.Tuners;
+using StroopwafelCast.Core.LiveTv.Tvheadend;
 using StroopwafelCast.Core.LiveTv.Xtream;
 using StroopwafelCast.Core.Playback;
 using StroopwafelCast.Core.Radio;
@@ -346,10 +347,14 @@ public static class LiveTvEndpoints
         return new PlaylistResponse(
             s.Id, s.Name, s.Location, s.UserAgent, s.Referrer, s.RefreshHours, s.CreatedAt, s.LastAttemptAt, s.LastRefreshAt,
             s.LastError, s.ChannelCount, s.Purpose == SourcePurpose.Tv ? GuideUrls(s.GuideUrlsJson) : [], queue.IsBusy(s.Id), s.Purpose, s.MaxStreams,
-            s.Kind, s.Username, s.ProtectedPassword is not null, s.PreferTs, AccountResponse(XtreamSources.Account(s.AccountJson)),
+            s.Kind, s.Username, s.ProtectedPassword is not null, s.PreferTs,
+            s.Kind == PlaylistKind.Xtream ? AccountResponse(XtreamSources.Account(s.AccountJson)) : null,
             groups, included?.ToList(),
-            included is null || known is null ? [] : groups.Select(g => g.Name).Where(g => !known.Contains(g) && !included.Contains(g)).ToList());
+            included is null || known is null ? [] : groups.Select(g => g.Name).Where(g => !known.Contains(g) && !included.Contains(g)).ToList(),
+            s.Kind == PlaylistKind.Tvheadend ? ServerResponse(TvheadendSources.Server(s.AccountJson)) : null);
     }
+
+    private static TvheadendServerResponse? ServerResponse(TvheadendServer? s) => s is null ? null : new TvheadendServerResponse(s.Name, s.Version, s.CheckedAt);
 
     private static XtreamAccountResponse? AccountResponse(XtreamAccount? a) =>
         a is null ? null : new XtreamAccountResponse(a.Status, a.ExpiresAt, a.MaxConnections, a.ActiveConnections, a.CheckedAt);
@@ -372,7 +377,8 @@ public static class LiveTvEndpoints
     }
 
     private static async Task<Results<Created<PlaylistResponse>, ValidationProblem>> CreatePlaylist(
-        PlaylistRequest request, StroopwafelCastDbContext db, LiveTvQueue queue, ISecretProtector secrets, IOptions<StroopwafelCastOptions> options, CancellationToken ct)
+        PlaylistRequest request, StroopwafelCastDbContext db, LiveTvQueue queue, ISecretProtector secrets, IOptions<StroopwafelCastOptions> options,
+        TvheadendImageLogins logos, CancellationToken ct)
     {
         var errors = new Dictionary<string, string[]>();
         var source = new M3uSource
@@ -381,16 +387,19 @@ public static class LiveTvEndpoints
             Kind = request.Kind ?? PlaylistKind.M3u,
         };
         if (source is { Kind: PlaylistKind.Xtream, Purpose: SourcePurpose.Radio }) errors["kind"] = ["An Xtream account is added in Live TV."];
+        if (source is { Kind: PlaylistKind.Tvheadend, Purpose: SourcePurpose.Radio }) errors["kind"] = ["A tvheadend server is added in Live TV."];
         ApplyPlaylist(request, source, secrets, errors);
         if (errors.Count > 0) return TypedResults.ValidationProblem(errors);
         db.M3uSources.Add(source);
         await db.SaveChangesAsync(ct);
+        logos.Invalidate();
         queue.Enqueue(new LiveTvJob(LiveTvJobKind.RefreshPlaylist, source.Id));
         return TypedResults.Created($"/api/livetv/playlists/{source.Id}", ToResponse(source, queue));
     }
 
     private static async Task<Results<Ok<PlaylistResponse>, NotFound, ValidationProblem>> UpdatePlaylist(
-        Guid id, PlaylistRequest request, StroopwafelCastDbContext db, LiveTvQueue queue, ISecretProtector secrets, CancellationToken ct)
+        Guid id, PlaylistRequest request, StroopwafelCastDbContext db, LiveTvQueue queue, ISecretProtector secrets, TvheadendImageLogins logos,
+        CancellationToken ct)
     {
         var source = await db.M3uSources.FirstOrDefaultAsync(s => s.Id == id, ct);
         if (source is null) return TypedResults.NotFound();
@@ -399,12 +408,14 @@ public static class LiveTvEndpoints
         if (request.Purpose is { } purpose && purpose != source.Purpose)
             errors["purpose"] = ["A playlist can't move between Live TV and Radio; add it again there."];
         if (request.Kind is { } kind && kind != source.Kind)
-            errors["kind"] = ["A playlist can't become an Xtream account or the other way round; add it again."];
+            errors["kind"] = ["A source can't change between a playlist, an Xtream account and a tvheadend server; add it again."];
         ApplyPlaylist(request, source, secrets, errors);
         if (errors.Count > 0) return TypedResults.ValidationProblem(errors);
-        // An Xtream account's own guide is named after it.
-        await db.EpgSources.Where(g => g.M3uSourceId == id).ExecuteUpdateAsync(u => u.SetProperty(g => g.Name, $"Provider · {source.Name}"), ct);
+        // An Xtream account's or tvheadend server's own guide is named after it.
+        var guideName = LiveTvRefresher.OwnedGuideName(source);
+        await db.EpgSources.Where(g => g.M3uSourceId == id).ExecuteUpdateAsync(u => u.SetProperty(g => g.Name, guideName), ct);
         await db.SaveChangesAsync(ct);
+        logos.Invalidate();
         if (before != (source.Location, source.UserAgent, source.Referrer, source.Username, source.ProtectedPassword, source.PreferTs, source.IncludedGroupsJson))
             queue.Enqueue(new LiveTvJob(LiveTvJobKind.RefreshPlaylist, source.Id));
         return TypedResults.Ok(ToResponse(source, queue));
@@ -425,9 +436,28 @@ public static class LiveTvEndpoints
             else if (source.ProtectedPassword is null) errors["password"] = ["Enter the password."];
             source.PreferTs = request.PreferTs ?? false;
         }
+        else if (source.Kind == PlaylistKind.Tvheadend)
+        {
+            if (TvheadendClient.Server(request.Location ?? "") is { } server) source.Location = server.AbsoluteUri;
+            else errors["location"] = ["Enter the server's address, like http://tvheadend.example:9981."];
+            // No user name: tvheadend lets anyone in (its default access entry); a user name keeps its stored password.
+            var username = request.Username?.Trim() ?? "";
+            if (username.Length > 256) errors["username"] = ["At most 256 characters."];
+            else if (username.Length == 0)
+            {
+                source.Username = null;
+                source.ProtectedPassword = null;
+            }
+            else
+            {
+                if (!string.IsNullOrEmpty(request.Password)) source.ProtectedPassword = secrets.Protect(request.Password);
+                else if (source.ProtectedPassword is null || source.Username != username) errors["password"] = ["Enter the password."];
+                source.Username = username;
+            }
+        }
         else source.Location = ValidateLocation(request.Location, errors);
         source.UserAgent = Optional(request.UserAgent, 512, "userAgent", errors);
-        source.Referrer = source.Kind == PlaylistKind.Xtream ? null : Optional(request.Referrer, 2048, "referrer", errors);
+        source.Referrer = source.Kind is PlaylistKind.Xtream or PlaylistKind.Tvheadend ? null : Optional(request.Referrer, 2048, "referrer", errors);
         // The groups to import (null: all). The groups there are now are the ones the admin saw: any other is new, and stays out.
         var included = request.IncludedGroups?.Select(g => g.Trim()).Distinct(StringComparer.Ordinal).ToList();
         if (included is { Count: 0 }) errors["includedGroups"] = ["Pick at least one group."];
@@ -448,16 +478,18 @@ public static class LiveTvEndpoints
     }
 
     private static async Task<Results<NoContent, NotFound>> DeletePlaylist(
-        Guid id, StroopwafelCastDbContext db, LiveTvQueue queue, RadioHub radio, PlaylistHub playlists, LiveTvRefresher refresher, CancellationToken ct)
+        Guid id, StroopwafelCastDbContext db, LiveTvQueue queue, RadioHub radio, PlaylistHub playlists, LiveTvRefresher refresher,
+        TvheadendImageLogins logos, CancellationToken ct)
     {
         await queue.CancelAsync(id); // a running refresh mustn't write channels for a playlist that's gone
         await radio.StopAsync(await db.RadioStations.Where(r => r.M3uSourceId == id).Select(r => r.Id).ToListAsync(ct), "its playlist was removed");
         await playlists.StopAsync(await db.TvChannels.Where(c => c.M3uSourceId == id).Select(c => c.Id).ToListAsync(ct), "its playlist was removed");
         var guides = await db.EpgSources.Where(g => g.M3uSourceId == id).Select(g => g.Id).ToListAsync(ct);
         foreach (var guide in guides) await queue.CancelAsync(guide);
-        // Channels, their logo rows and an Xtream account's guide go with it through database cascades.
+        // Channels, their logo rows and an Xtream account's or tvheadend server's guide go with it through database cascades.
         var deleted = await db.M3uSources.Where(s => s.Id == id).ExecuteDeleteAsync(ct);
         if (deleted == 0) return TypedResults.NotFound();
+        logos.Invalidate();
         foreach (var guide in guides) refresher.DeleteGuideFile(guide);
         queue.Enqueue(new LiveTvJob(LiveTvJobKind.Remap)); // numbers its channels held are free; other channels may have used its guide
         return TypedResults.NoContent();
@@ -485,7 +517,7 @@ public static class LiveTvEndpoints
         var source = await db.EpgSources.FirstOrDefaultAsync(s => s.Id == id, ct);
         if (source is null) return TypedResults.NotFound();
         if (source.Kind == EpgSourceKind.OverTheAir) return TunerGuide();
-        if (source.M3uSourceId is not null) return AccountGuide();
+        if (source.M3uSourceId is { } owner) return await OwnedGuideAsync(db, owner, ct);
         var (location, order) = (source.Location, source.SortOrder);
         var errors = new Dictionary<string, string[]>();
         ApplyGuide(request, source, errors);
@@ -512,7 +544,8 @@ public static class LiveTvEndpoints
         Guid id, StroopwafelCastDbContext db, LiveTvQueue queue, LiveTvRefresher refresher, CancellationToken ct)
     {
         if (await db.EpgSources.AnyAsync(s => s.Id == id && s.Kind == EpgSourceKind.OverTheAir, ct)) return TunerGuide();
-        if (await db.EpgSources.AnyAsync(s => s.Id == id && s.M3uSourceId != null, ct)) return AccountGuide();
+        if (await db.EpgSources.Where(s => s.Id == id).Select(s => s.M3uSourceId).FirstOrDefaultAsync(ct) is { } owner)
+            return await OwnedGuideAsync(db, owner, ct);
         await queue.CancelAsync(id);
         // Channels the admin pinned to this guide go back to automatic; the mapping columns are nulled by the FK.
         await db.TvChannels.Where(c => c.OverrideEpgSourceId == id).ExecuteUpdateAsync(u => u
@@ -528,8 +561,11 @@ public static class LiveTvEndpoints
     private static ProblemHttpResult TunerGuide() => TypedResults.Problem(statusCode: StatusCodes.Status409Conflict,
         title: "This guide comes from a TV tuner; it goes when the tuner is removed.");
 
-    private static ProblemHttpResult AccountGuide() => TypedResults.Problem(statusCode: StatusCodes.Status409Conflict,
-        title: "This guide comes with its Xtream account; it goes when the account is removed.");
+    private static async Task<ProblemHttpResult> OwnedGuideAsync(StroopwafelCastDbContext db, Guid owner, CancellationToken ct) =>
+        TypedResults.Problem(statusCode: StatusCodes.Status409Conflict,
+            title: await db.M3uSources.AnyAsync(s => s.Id == owner && s.Kind == PlaylistKind.Tvheadend, ct)
+                ? "This guide comes with its tvheadend server; it goes when the server is removed."
+                : "This guide comes with its Xtream account; it goes when the account is removed.");
 
     private static async Task<CheckSourceResponse> CheckSource(
         CheckSourceRequest request, LiveTvRefresher refresher, StroopwafelCastDbContext db, ISecretProtector secrets, CancellationToken ct)
@@ -547,13 +583,32 @@ public static class LiveTvEndpoints
                 return new CheckSourceResponse(false, "Enter the username and password.", 0, [], [], null);
             check = await refresher.CheckXtreamAsync(new XtreamCredentials(server, request.Username.Trim(), password), NullIfBlank(request.UserAgent), ct);
         }
+        else if (request.Kind == LiveSourceKind.Tvheadend)
+        {
+            if (TvheadendClient.Server(request.Location ?? "") is not { } server)
+                return new CheckSourceResponse(false, "Enter the server's address, like http://tvheadend.example:9981.", 0, [], [], null);
+            HttpLogin? login = null;
+            if (!string.IsNullOrWhiteSpace(request.Username))
+            {
+                var username = request.Username.Trim();
+                var password = request.Password;
+                if (string.IsNullOrEmpty(password) && request.SourceId is { } sourceId
+                    && await db.M3uSources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == sourceId, ct) is { ProtectedPassword: { } stored } source
+                    && source.Username == username)
+                    password = secrets.Unprotect(stored);
+                if (string.IsNullOrEmpty(password)) return new CheckSourceResponse(false, "Enter the password.", 0, [], [], null);
+                login = new HttpLogin(username, password);
+            }
+            check = await refresher.CheckTvheadendAsync(new TvheadendCredentials(server, login), NullIfBlank(request.UserAgent), ct);
+        }
         else
         {
             if (LiveTvHttp.ValidateLocation(request.Location) is { } error) return new CheckSourceResponse(false, error, 0, [], [], null);
             check = await refresher.CheckAsync(request.Kind == LiveSourceKind.Guide, request.Location!.Trim(),
                 NullIfBlank(request.UserAgent), NullIfBlank(request.Referrer), ct);
         }
-        return new CheckSourceResponse(check.Ok, check.Error, check.ChannelCount, check.GuideUrls, check.Groups ?? [], AccountResponse(check.Account));
+        return new CheckSourceResponse(check.Ok, check.Error, check.ChannelCount, check.GuideUrls, check.Groups ?? [], AccountResponse(check.Account),
+            ServerResponse(check.Server));
     }
 
     // ---- Channels (admin) ---------------------------------------------------------------------------------------------
