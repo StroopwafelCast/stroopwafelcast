@@ -129,6 +129,7 @@ import {
 import { isAbsolutePath, lastSegment } from "@/lib/paths"
 import { usePlatform } from "@/lib/use-platform"
 import { cn } from "@/lib/utils"
+import tvheadendMark from "@/assets/tvheadend.png"
 
 type Kind = "Playlist" | "Guide" | "Tuner"
 /** What the playlist/guide dialog edits. */
@@ -295,7 +296,7 @@ export function LiveTvPanel() {
                 Xtream Codes
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setTvheadendDialog({})}>
-                <Icon icon={TunerIcon} />
+                <img src={tvheadendMark} alt="" className="size-3.5 shrink-0" />
                 tvheadend
               </DropdownMenuItem>
               {platform?.tvTuners && (
