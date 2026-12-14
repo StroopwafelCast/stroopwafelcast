@@ -5,6 +5,7 @@ using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.Images;
+using StroopwafelCast.Core.LiveTv.Tvheadend;
 using StroopwafelCast.Core.LiveTv.Xtream;
 using StroopwafelCast.Core.Radio;
 using StroopwafelCast.Core.Scanning;
@@ -14,9 +15,9 @@ using StroopwafelCast.Core.IO;
 
 namespace StroopwafelCast.Core.LiveTv;
 
-/// <summary>What a check of a playlist, Xtream account or guide found, before it's added.</summary>
+/// <summary>What a check of a playlist, Xtream account, tvheadend server or guide found, before it's added.</summary>
 public sealed record SourceCheck(bool Ok, string? Error, int ChannelCount, IReadOnlyList<string> GuideUrls,
-    IReadOnlyList<GroupCount>? Groups = null, XtreamAccount? Account = null);
+    IReadOnlyList<GroupCount>? Groups = null, XtreamAccount? Account = null, TvheadendServer? Server = null);
 
 /// <summary>
 /// Refreshes playlists and guides and keeps channels mapped to guide channels. Runs on <see cref="LiveTvQueue"/>.
@@ -130,6 +131,47 @@ public sealed class LiveTvRefresher(
         }
     }
 
+    /// <summary>A tvheadend server: its login and version, its TV channels and their groups.</summary>
+    public async Task<SourceCheck> CheckTvheadendAsync(TvheadendCredentials credentials, string? userAgent, CancellationToken ct)
+    {
+        TvheadendServer? server = null;
+        try
+        {
+            using var timeout = Timeout(ct);
+            server = await TvheadendClient.GetServerAsync(http.CreateClient(LiveTvHttp.ClientName), credentials, userAgent, Now, timeout.Token);
+            var playlist = await LoadTvheadendChannelsAsync(credentials, userAgent, timeout.Token);
+            return playlist.Entries.Count == 0
+                ? new SourceCheck(false, "tvheadend has no TV channels this user may watch.", 0, [], [], Server: server)
+                : new SourceCheck(true, null, playlist.Entries.Count, [], PlaylistGroups.Count(playlist.Entries), Server: server);
+        }
+        catch (Exception ex) when (IsSourceError(ex, ct))
+        {
+            return new SourceCheck(false, LiveTvHttp.Describe(ex), 0, [], null, Server: server);
+        }
+    }
+
+    /// <summary>
+    /// A tvheadend server's TV channels as playlist entries (<c>tvh:{uuid}</c> links, MPEG-TS, so always converted;
+    /// tvg-id = the uuid, which is the channel's id in tvheadend's XMLTV), in number order.
+    /// </summary>
+    private async Task<M3uPlaylist> LoadTvheadendChannelsAsync(TvheadendCredentials credentials, string? userAgent, CancellationToken ct)
+    {
+        var client = http.CreateClient(LiveTvHttp.ClientName);
+        var tags = await TvheadendClient.GetTagsAsync(client, credentials, userAgent, ct);
+        var channels = await TvheadendClient.GetChannelsAsync(client, credentials, userAgent, ct);
+        var entries = TvheadendClient.TvChannels(channels, tags)
+            .Select(c =>
+            {
+                var attributes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["tvg-id"] = c.Channel.Id };
+                if (TvheadendClient.IconUrl(credentials.Server, c.Channel.Icon) is { } icon) attributes["tvg-logo"] = icon;
+                if (c.Channel.Number is { } number) attributes["tvg-chno"] = number;
+                if (c.Group is { } group) attributes["group-title"] = group;
+                return new M3uEntry(c.Channel.Name, TvheadendSources.Link(c.Channel.Id), attributes, null, null) { KnownKind = ChannelKind.Ts };
+            })
+            .ToList();
+        return new M3uPlaylist([], entries);
+    }
+
     /// <summary>An Xtream account's live channels as playlist entries (<c>xtream:{id}</c> links), in its category order.</summary>
     private async Task<M3uPlaylist> LoadXtreamChannelsAsync(XtreamCredentials credentials, string? userAgent, bool ts, CancellationToken ct)
     {
@@ -178,6 +220,16 @@ public sealed class LiveTvRefresher(
                 if (!account.IsActive) throw new LiveTvException($"The account is {account.Status.ToLowerInvariant()}; the previous channels were kept.");
                 playlist = await LoadXtreamChannelsAsync(credentials, source.UserAgent, source.PreferTs || !account.OffersHls, timeout.Token);
                 if (playlist.Entries.Count == 0) throw new LiveTvException("The account has no live channels; the previous channels were kept.");
+            }
+            else if (source.Kind == PlaylistKind.Tvheadend)
+            {
+                var credentials = TvheadendSources.Credentials(source, secrets)
+                                  ?? throw new LiveTvException("The tvheadend password can't be read any more: enter it again.");
+                using var timeout = Timeout(ct);
+                var server = await TvheadendClient.GetServerAsync(http.CreateClient(LiveTvHttp.ClientName), credentials, source.UserAgent, Now, timeout.Token);
+                source.AccountJson = TvheadendSources.Serialize(server);
+                playlist = await LoadTvheadendChannelsAsync(credentials, source.UserAgent, timeout.Token);
+                if (playlist.Entries.Count == 0) throw new LiveTvException("tvheadend has no TV channels this user may watch; the previous channels were kept.");
             }
             else
             {
@@ -260,14 +312,16 @@ public sealed class LiveTvRefresher(
         source.GuideUrlsJson = playlist.GuideUrls.Count == 0 ? null : JsonSerializer.Serialize(playlist.GuideUrls.Take(20));
         source.LastRefreshAt = Now;
         source.LastError = null;
-        // An Xtream account comes with its guide (xmltv.php), a guide of its own that goes with it.
+        // An Xtream account comes with its guide (xmltv.php), a tvheadend server with its own (/xmltv/channels): a guide
+        // of its own that goes with it.
         EpgSource? newGuide = null;
-        if (source.Kind == PlaylistKind.Xtream && !await db.EpgSources.AnyAsync(g => g.M3uSourceId == sourceId, ct))
+        if (source.Kind is PlaylistKind.Xtream or PlaylistKind.Tvheadend && !await db.EpgSources.AnyAsync(g => g.M3uSourceId == sourceId, ct))
         {
             var next = await db.EpgSources.Select(g => (int?)g.SortOrder).MaxAsync(ct) is { } max ? max + 1 : 0;
             newGuide = new EpgSource
             {
-                Name = Limit($"Provider · {source.Name}", 128)!, Location = XtreamSources.GuideLocation(sourceId), M3uSourceId = sourceId, SortOrder = next,
+                Name = Limit(OwnedGuideName(source), 128)!, M3uSourceId = sourceId, SortOrder = next,
+                Location = source.Kind == PlaylistKind.Tvheadend ? TvheadendSources.GuideLocation(sourceId) : XtreamSources.GuideLocation(sourceId),
             };
             db.EpgSources.Add(newGuide);
         }
@@ -278,6 +332,10 @@ public sealed class LiveTvRefresher(
         if (newGuide is not null) await RefreshGuideAsync(newGuide.Id, ct);
         await images.SweepAsync(ct);
     }
+
+    /// <summary>The name of the guide an Xtream account or tvheadend server comes with.</summary>
+    public static string OwnedGuideName(M3uSource source) =>
+        source.Kind == PlaylistKind.Tvheadend ? $"tvheadend · {source.Name}" : $"Provider · {source.Name}";
 
     private async Task<M3uPlaylist> LoadPlaylistAsync(string location, string? userAgent, string? referrer, CancellationToken ct)
     {
@@ -313,10 +371,18 @@ public sealed class LiveTvRefresher(
         source.LastAttemptAt = Now;
         try
         {
-            if (source.M3uSourceId is { } accountId)
+            if (source.M3uSourceId is { } accountId
+                && await db.M3uSources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == accountId, ct) is { Kind: PlaylistKind.Tvheadend } server)
+            {
+                // A tvheadend server's guide: on its current address, with its login.
+                var credentials = TvheadendSources.Credentials(server, secrets)
+                                  ?? throw new LiveTvException("The tvheadend password can't be read any more: enter it again.");
+                await DownloadGuideAsync(source, TvheadendClient.GuideUrl(credentials), server.UserAgent, ct, credentials.Login);
+            }
+            else if (source.M3uSourceId is { } xtreamId)
             {
                 // An Xtream account's guide: its URL holds the password, so it's made here and never stored.
-                var account = await db.M3uSources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == accountId, ct);
+                var account = await db.M3uSources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == xtreamId, ct);
                 var credentials = account is null ? null : XtreamSources.Credentials(account, secrets);
                 if (credentials is null) throw new LiveTvException("The account's password can't be read any more: enter it again.");
                 await DownloadGuideAsync(source, XtreamClient.GuideUrl(credentials), account!.UserAgent, ct);
@@ -355,7 +421,7 @@ public sealed class LiveTvRefresher(
     }
 
     /// <summary>Streams the guide into a temp file next to its cached copy, then swaps it in; the old copy stays on failure.</summary>
-    private async Task DownloadGuideAsync(EpgSource source, Uri url, string? userAgent, CancellationToken ct)
+    private async Task DownloadGuideAsync(EpgSource source, Uri url, string? userAgent, CancellationToken ct, HttpLogin? login = null)
     {
         Directory.CreateDirectory(_epgDir);
         var destination = Path.Combine(_epgDir, source.Id.ToString("N"));
@@ -364,7 +430,7 @@ public sealed class LiveTvRefresher(
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
-            var (response, _) = await LiveTvHttp.GetAsync(http.CreateClient(LiveTvHttp.ClientName), url, userAgent, null, linked.Token);
+            var (response, _) = await LiveTvHttp.GetAsync(http.CreateClient(LiveTvHttp.ClientName), url, userAgent, null, linked.Token, login: login);
             using (response)
             {
                 response.EnsureSuccessStatusCode();

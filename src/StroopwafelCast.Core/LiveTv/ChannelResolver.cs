@@ -2,6 +2,7 @@ using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.LiveTv.Tuners;
+using StroopwafelCast.Core.LiveTv.Tvheadend;
 using StroopwafelCast.Core.LiveTv.Xtream;
 using Microsoft.EntityFrameworkCore;
 
@@ -57,6 +58,16 @@ public static class ChannelResolver
 
         var source = await db.M3uSources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == row.M3uSourceId, ct);
         if (source is null) return new ResolvedChannel.Missing();
+        if (source.Kind == PlaylistKind.Tvheadend)
+        {
+            // A tvheadend channel's link becomes a stream URL on the server's current address, sent with its login.
+            if (TvheadendSources.Credentials(source, secrets) is not { } credentials)
+                return new ResolvedChannel.Conflict("The tvheadend password can't be read any more: enter it again in Administration.");
+            if (TvheadendSources.ChannelId(row.StreamUrl) is not { } channelId) return new ResolvedChannel.Missing();
+            return new ResolvedChannel.Playlist(new PlaylistChannel(id, row.Name, source.Id, source.Name, source.MaxStreams,
+                TvheadendClient.StreamUrl(credentials.Server, channelId).AbsoluteUri, row.UserAgent ?? source.UserAgent, null, PlaylistPlayMode.ConvertTs,
+                Login: credentials.Login, SourceKind: PlaylistKind.Tvheadend), row.StreamUrl, ChannelKind.Ts, row.Convert);
+        }
         // An Xtream channel's link becomes the account's stream URL only now (the password is in one row).
         if (XtreamSources.StreamUrl(source, row.StreamUrl, row.Kind, secrets) is not { } streamUrl)
             return new ResolvedChannel.Conflict("The account's password can't be read any more: enter it again in Administration.");

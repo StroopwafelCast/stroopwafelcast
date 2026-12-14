@@ -501,6 +501,9 @@ Brainstormed after LG and Samsung TV apps (no such TV here to try one on). The u
 - **Server, part 1** (2026-12-10): `POST /api/auth/token`, the Bearer scheme next to the cookie, tokens stored as hashes that follow the database and end after 30 days unused, the app's user agent in Activity. A list of signed-in phones is for later (the user's call).
 - **Downloads** (2026-12-12): films, episodes, seasons and series to watch offline, at a quality picked each time and remembered as a ceiling; every audio track and the text subtitles; Wi-Fi only unless allowed. The server converts one at a time, leaving a transcode slot for people watching, into a fragmented MP4 the app downloads while it's written (one progress bar) and indexes at the end; each download knows its file's version, so a matching one plays instead of streaming and a changed one can be updated. Details in [downloads.md](downloads.md).
 
+### M27 tvheadend servers (planned and built 2026-12-14)
+The user wanted tvheadend as another TV backend: an external tvheadend server as a channel source next to playlists, Xtream accounts and the built-in tuner. Their choices: **TV channels and the guide**, recorded by StroopwafelCast's own recorder like any channel ("just a video and guide source like the others"); radio channels, tvheadend's own recordings and its DVR later. Built like an Xtream account (a playlist kind with a login, `tvh:` links, a guide that goes with it), with Digest login answered by `LiveTvHttp`, tags as groups and logos behind the login. Details in [tvheadend.md](tvheadend.md).
+
 ## Verification
 
 - **`dotnet build` + `dotnet test`:**

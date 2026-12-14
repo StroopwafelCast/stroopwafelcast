@@ -89,9 +89,12 @@ public sealed record LivePlayInfo(LiveChannel Channel, string? Url, bool Convert
 /// <summary>An Xtream account as its provider described it at the last refresh or check.</summary>
 public sealed record XtreamAccountResponse(string Status, DateTime? ExpiresAt, int? MaxConnections, int? ActiveConnections, DateTime CheckedAt);
 
+/// <summary>A tvheadend server as it described itself at the last refresh or check.</summary>
+public sealed record TvheadendServerResponse(string Name, string Version, DateTime CheckedAt);
+
 /// <summary>
-/// A playlist or an Xtream account (<c>Kind</c>; then <c>Location</c> is the server and the password is never sent,
-/// only whether there is one). <c>Groups</c>: every group at the last refresh with its channel count;
+/// A playlist, an Xtream account or a tvheadend server (<c>Kind</c>; then <c>Location</c> is the server and the
+/// password is never sent, only whether there is one; <c>Server</c>: what a tvheadend server said about itself). <c>Groups</c>: every group at the last refresh with its channel count;
 /// <c>IncludedGroups</c>: the chosen ones (null: all); <c>NewGroups</c>: groups that appeared since the choice (left out).
 /// </summary>
 public sealed record PlaylistResponse(
@@ -117,7 +120,8 @@ public sealed record PlaylistResponse(
     XtreamAccountResponse? Account,
     IReadOnlyList<GroupCount> Groups,
     IReadOnlyList<string>? IncludedGroups,
-    IReadOnlyList<string> NewGroups);
+    IReadOnlyList<string> NewGroups,
+    TvheadendServerResponse? Server = null);
 
 public sealed record GuideSourceResponse(
     Guid Id,
@@ -199,18 +203,23 @@ public enum LiveSourceKind
     Playlist,
     Guide,
     Xtream,
+    Tvheadend,
 }
 
 /// <summary>
-/// A source to check before it's added. An Xtream account: <c>Location</c> is the server, the login is
-/// <c>Username</c> and <c>Password</c>, or the stored password of <c>SourceId</c> when the password is left empty.
+/// A source to check before it's added. An Xtream account or a tvheadend server: <c>Location</c> is the server, the
+/// login is <c>Username</c> and <c>Password</c>, or the stored password of <c>SourceId</c> when the password is left
+/// empty (a tvheadend server without a user name: no login).
 /// </summary>
 public sealed record CheckSourceRequest(LiveSourceKind Kind, string? Location, string? UserAgent, string? Referrer, string? Username = null,
     string? Password = null, Guid? SourceId = null);
 
-/// <summary><c>Groups</c>: a playlist's or account's groups with their channel counts; <c>Account</c>: an Xtream account's status.</summary>
+/// <summary>
+/// <c>Groups</c>: a playlist's or account's groups with their channel counts; <c>Account</c>: an Xtream account's
+/// status; <c>Server</c>: a tvheadend server's name and version.
+/// </summary>
 public sealed record CheckSourceResponse(bool Ok, string? Error, int ChannelCount, IReadOnlyList<string> GuideUrls, IReadOnlyList<GroupCount> Groups,
-    XtreamAccountResponse? Account);
+    XtreamAccountResponse? Account, TvheadendServerResponse? Server = null);
 
 public sealed record AdminChannel(
     Guid Id,

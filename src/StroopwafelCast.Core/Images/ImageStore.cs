@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Data;
+using StroopwafelCast.Core.LiveTv;
 using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.Metadata;
 using StroopwafelCast.Core.Metadata.Tmdb;
@@ -53,7 +54,8 @@ public sealed class ImageStore(
     TmdbClient tmdb,
     IHttpClientFactory http,
     TimeProvider time,
-    ILogger<ImageStore> logger)
+    ILogger<ImageStore> logger,
+    IRemoteImageLogins? logins = null)
 {
     /// <summary>Remote images (channel logos); no loggers, sends a User-Agent (Wikimedia refuses requests without one).</summary>
     public const string RemoteHttpClientName = "images-remote";
@@ -299,7 +301,13 @@ public sealed class ImageStore(
             try
             {
                 using var timeout = new CancellationTokenSource(RemoteTimeout);
-                using var response = await http.CreateClient(RemoteHttpClientName).GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+                var client = http.CreateClient(RemoteHttpClientName);
+                var uri = new Uri(url);
+                // A tvheadend server's logos are behind its login, which only that server gets.
+                var login = logins is null ? null : await logins.FindAsync(uri, timeout.Token);
+                using var response = login is null
+                    ? await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, timeout.Token)
+                    : (await LiveTvHttp.GetAsync(client, uri, null, null, timeout.Token, login: login)).Response;
                 response.EnsureSuccessStatusCode();
                 if (response.Content.Headers.ContentLength > MaxRemoteBytes) throw new IOException("larger than 10 MB");
                 await using var body = await response.Content.ReadAsStreamAsync(timeout.Token);
@@ -323,7 +331,7 @@ public sealed class ImageStore(
                 _remoteFailures.TryRemove(url, out _);
                 return true;
             }
-            catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or UriFormatException or InvalidOperationException)
+            catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or UriFormatException or InvalidOperationException or LiveTvException)
             {
                 logger.LogWarning("Could not download image {Host}: {Message}", Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Host : "?", ex.Message);
                 _remoteFailures[url] = time.GetUtcNow().UtcDateTime + RemoteRetryAfter;

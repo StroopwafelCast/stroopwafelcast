@@ -1,8 +1,10 @@
 using System.Collections.Concurrent;
 using System.Net;
 using StroopwafelCast.Core.Configuration;
+using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.LiveTv.Hls;
 using StroopwafelCast.Core.LiveTv.Tuners;
+using StroopwafelCast.Core.LiveTv.Tvheadend;
 using StroopwafelCast.Core.Playback;
 using StroopwafelCast.Core.Probing;
 using Microsoft.Extensions.Logging;
@@ -20,11 +22,12 @@ public enum PlaylistPlayMode
 
 /// <summary>
 /// A playlist channel as <see cref="PlaylistHub"/> needs it. <c>Refused</c>: what to say when the stream refuses the
-/// connection (an Xtream account at its connection limit), instead of the bare status.
+/// connection (an Xtream account at its connection limit), instead of the bare status. <c>Login</c>: answers the
+/// stream's 401 (a tvheadend server's user); <c>SourceKind</c>: a tvheadend stream's refusals are worded by status.
 /// </summary>
 public sealed record PlaylistChannel(
     Guid Id, string Name, Guid SourceId, string SourceName, int? MaxStreams, string StreamUrl, string? UserAgent, string? Referrer, PlaylistPlayMode Mode,
-    string? Refused = null);
+    string? Refused = null, HttpLogin? Login = null, PlaylistKind SourceKind = PlaylistKind.M3u);
 
 /// <summary>A converted playlist channel now, for the admin.</summary>
 public sealed record PlaylistStreamStatus(Guid ChannelId, string ChannelName, ConversionStatus Status, bool Recording);
@@ -315,7 +318,7 @@ public sealed class PlaylistHub(
             Uri finalUri;
             try
             {
-                (response, finalUri) = await LiveTvHttp.GetAsync(owner.Client, url, channel.UserAgent, channel.Referrer, timeout.Token);
+                (response, finalUri) = await LiveTvHttp.GetAsync(owner.Client, url, channel.UserAgent, channel.Referrer, timeout.Token, login: channel.Login);
             }
             catch (Exception ex) when (ex is HttpRequestException or LiveTvException || (ex is OperationCanceledException && !ct.IsCancellationRequested))
             {
@@ -325,6 +328,8 @@ public sealed class PlaylistHub(
             var status = (int)response.StatusCode;
             response.Dispose();
             Logger.LogWarning("Live TV: {Channel}: {Host} answered {Status}", channel.Name, url.Host, status);
+            if (channel.SourceKind == PlaylistKind.Tvheadend && TvheadendClient.Refusal(status) is { } tvheadend)
+                throw new StreamUnreachableException(tvheadend);
             throw new StreamUnreachableException(response.StatusCode switch
             {
                 HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests or (HttpStatusCode)509 or (HttpStatusCode)458
