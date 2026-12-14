@@ -557,18 +557,10 @@ public static class PlaybackEndpoints
 
         var userId = principal.GetUserId();
         var now = DateTime.UtcNow;
-        await db.Database.ExecuteSqlAsync($"""
-            INSERT INTO UserItemData (UserId, ItemId, Played, PlayCount, LastPlayedAt, PositionTicks, IsFavorite, UpdatedAt)
-            SELECT {userId}, Id, {played}, {(played ? 1 : 0)}, {now}, {resume}, 0, {now}
-            FROM Items
-            WHERE Id = {request.ItemId}
-            ON CONFLICT (UserId, ItemId) DO UPDATE SET
-                PlayCount = PlayCount + (excluded.Played AND (NOT Played OR PositionTicks > 0)),
-                Played = Played OR excluded.Played,
-                PositionTicks = excluded.PositionTicks,
-                LastPlayedAt = excluded.LastPlayedAt,
-                UpdatedAt = excluded.UpdatedAt
-            """, ct);
+        // A late report (an app that watched offline) is dated to when it was there, and changes nothing when the
+        // watch state changed since: marked played or unplayed, or watched on another device.
+        var at = UserDataWrites.HappenedAt(now, request.SecondsAgo);
+        await UserDataWrites.SaveProgressAsync(db, userId, request.ItemId, played, resume, at, now, ct);
 
         var row = await db.UserItemData.AsNoTracking().FirstAsync(u => u.UserId == userId && u.ItemId == request.ItemId, ct);
         return TypedResults.Ok(new ProgressResponse(row.Played, row.PositionTicks > 0 ? row.PositionTicks : null,

@@ -9198,6 +9198,8 @@ export interface components {
             /** Format: int64 */
             positionTicks: number;
             ended: boolean;
+            /** Format: double */
+            secondsAgo?: null | number;
         };
         ProgressResponse: {
             played: boolean;
@@ -10026,6 +10028,8 @@ export interface components {
         UserDataRequest: {
             played: null | boolean;
             isFavorite: null | boolean;
+            /** Format: double */
+            secondsAgo?: null | number;
         };
         UserDataResponse: {
             played: boolean;

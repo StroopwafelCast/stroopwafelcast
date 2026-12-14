@@ -229,19 +229,10 @@ public static class ItemEndpoints
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             if (request.Played is { } played)
             {
-                DateTime? playedAt = played ? now : null;
-                await db.Database.ExecuteSqlAsync($"""
-                    INSERT INTO UserItemData (UserId, ItemId, Played, PlayCount, LastPlayedAt, PositionTicks, IsFavorite, UpdatedAt)
-                    SELECT {userId}, Id, {played}, {(played ? 1 : 0)}, {playedAt}, 0, 0, {now}
-                    FROM Items
-                    WHERE (Id = {id} OR SeriesId = {id} OR ParentId = {id}) AND Kind IN ('Movie', 'Episode')
-                    ON CONFLICT (UserId, ItemId) DO UPDATE SET
-                        PlayCount = PlayCount + (excluded.Played AND NOT Played),
-                        Played = excluded.Played,
-                        LastPlayedAt = coalesce(excluded.LastPlayedAt, LastPlayedAt),
-                        PositionTicks = 0,
-                        UpdatedAt = excluded.UpdatedAt
-                    """, ct);
+                // An app's late mark (made offline) is dated to when it was made, and leaves each film or episode
+                // whose watch state changed since.
+                var at = UserDataWrites.HappenedAt(now, request.SecondsAgo);
+                await UserDataWrites.SetPlayedAsync(db, userId, id, played, at, now, ct);
             }
             if (request.IsFavorite is { } favorite)
                 await UserDataWrites.SetFavoriteAsync(db, userId, id, favorite, now, ct);
