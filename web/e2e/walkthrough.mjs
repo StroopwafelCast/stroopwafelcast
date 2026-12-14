@@ -2921,10 +2921,10 @@ step(
     .getByRole("button", { name: "Change password" })
     .click()
   await john.getByText("Password changed").waitFor()
-  // Music apps…, in the same menu: an app password of his own, which signs in to the Subsonic API (no cookie needed there).
+  // Subsonic API…, in the same menu: an app password of his own, which signs in to the Subsonic API (no cookie needed there).
   await john.getByRole("button", { name: "John" }).click()
-  await john.getByRole("menuitem", { name: "Music apps…" }).click()
-  const musicApps = john.getByRole("dialog", { name: "Music apps" })
+  await john.getByRole("menuitem", { name: "Subsonic API…" }).click()
+  const musicApps = john.getByRole("dialog", { name: "Subsonic API" })
   await musicApps.getByRole("button", { name: "Make an app password" }).click()
   const appPassword = await musicApps
     .getByRole("textbox", { name: "App password", exact: true })
@@ -2969,7 +2969,7 @@ step(
   await john.keyboard.press("Escape")
   await musicApps.waitFor({ state: "hidden" })
   step(
-    "music apps: an app password from Music apps… signs in to the Subsonic API, radio included"
+    "music apps: an app password from Subsonic API… signs in to the Subsonic API, radio included"
   )
 
   // Administration → Music turns music apps off: apps are refused, the radio link goes and the menu leaves them out.
@@ -2995,8 +2995,8 @@ step(
   await john.reload()
   await john.getByRole("button", { name: "John" }).click()
   await john.getByRole("menuitem", { name: "Profile…" }).waitFor()
-  if (await john.getByRole("menuitem", { name: "Music apps…" }).count())
-    throw new Error("the user menu offers Music apps… while they're off")
+  if (await john.getByRole("menuitem", { name: "Subsonic API…" }).count())
+    throw new Error("the user menu offers Subsonic API… while music apps are off")
   await john.keyboard.press("Escape")
   await musicAppsSwitch(false).click()
   await musicAppsSwitch(true).waitFor()

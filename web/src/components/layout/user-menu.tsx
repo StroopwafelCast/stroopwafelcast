@@ -64,7 +64,7 @@ export function UserMenu() {
           {me.imageHash ? <UserAvatar user={me} /> : <Icon icon={UserIcon} />}
           <span className="max-w-32 truncate">{me.displayName}</span>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-44 tv:w-auto">
+        <DropdownMenuContent align="end" className="w-52 tv:w-auto">
           <DropdownMenuGroup>
             <DropdownMenuLabel>
               {me.displayName}
@@ -97,7 +97,7 @@ export function UserMenu() {
           {offersMusicApps && (
             <DropdownMenuItem onClick={() => setMusicApps(true)}>
               <Icon icon={MusicAppsIcon} />
-              Music apps…
+              Subsonic API…
             </DropdownMenuItem>
           )}
           {!tv && (
