@@ -1,5 +1,5 @@
 // Writes a tiny PGS (Blu-ray) subtitle file for the walkthrough: one solid white box, shown from one time to another.
-// ffmpeg can't make picture subtitles from text (tests/StroopwafelCast.Tests/Playback/PgsWriter.cs does the same in C#).
+// ffmpeg can't make picture subtitles from text (tests/StroopwafelCast.Tests/Playback/PictureSubtitlesTests.cs has the same in C#).
 //   node e2e/make-pgs.mjs out.sup <canvasW> <canvasH> <x> <y> <w> <h> <from s> <to s>
 import { writeFileSync } from "node:fs"
 

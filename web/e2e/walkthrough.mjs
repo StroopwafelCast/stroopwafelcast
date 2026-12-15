@@ -835,27 +835,99 @@ await page.getByRole("button", { name: "Back", exact: true }).click()
 await page.getByRole("button", { name: /^Resume 0:1\d/ }).waitFor()
 step("direct play, sidecar subtitles, seek, resume point, controls hide")
 
-// Big Buck again: Quality 480p transcodes a file that plays directly, and its Blu-ray subtitle (a white box, 1–15 s,
-// authored on a 1920×1080 frame) is drawn into the picture. Both are stored per device, so they're undone after.
-await page.goto(filmPlayerUrl)
-// A page load isn't a click: Chrome may refuse to start it (whether depends on what came before; against the image it
-// did), and the player offers its Play button, as it does to anyone opening a player link.
-await page.waitForFunction(
-  () =>
-    document.querySelector("video")?.currentTime > 0.3 ||
-    document.querySelector("[data-testid=tap-to-play]")
-)
-if (await page.getByTestId("tap-to-play").isVisible())
-  await page.getByTestId("tap-to-play").click()
-await page.waitForFunction(
-  () => document.querySelector("video")?.currentTime > 0.3
-)
+// Big Buck again: its Blu-ray subtitle (a white box, 1–15 s, authored on a 1920×1080 frame) is drawn by the player over
+// the picture, without touching the stream. Where full screen is the system's (an iPhone, faked here with
+// e2e-system-fullscreen) it's drawn into the picture instead, so Quality 480p transcodes a file that plays directly with
+// it burned in. Both are stored per device, so they're undone after.
+await page.addInitScript(() => {
+  if (sessionStorage.getItem("e2e-system-fullscreen"))
+    Object.defineProperty(Document.prototype, "fullscreenEnabled", {
+      get: () => false,
+    })
+})
+const playFilm = async () => {
+  await page.goto(filmPlayerUrl)
+  // A page load isn't a click: Chrome may refuse to start it (whether depends on what came before; against the image
+  // it did), and the player offers its Play button, as it does to anyone opening a player link.
+  await page.waitForFunction(
+    () =>
+      document.querySelector("video")?.currentTime > 0.3 ||
+      document.querySelector("[data-testid=tap-to-play]")
+  )
+  if (await page.getByTestId("tap-to-play").isVisible())
+    await page.getByTestId("tap-to-play").click()
+  await page.waitForFunction(
+    () => document.querySelector("video")?.currentTime > 0.3
+  )
+}
 const pickFromMenu = async (button, item) => {
   await showControls()
   await page.getByRole("button", { name: button, exact: true }).click()
   await page.getByRole("menuitemradio", { name: item }).click()
   await page.getByRole("menu").waitFor({ state: "hidden" })
 }
+await playFilm()
+const directSrc = await video.evaluate((v) => v.dataset.src)
+await pickFromMenu("Subtitles", /Dutch/)
+await page.waitForFunction(
+  () => {
+    const v = document.querySelector("video")
+    return (
+      document.querySelector('[data-testid="picture-subtitle"]') &&
+      v.currentTime > 1 &&
+      v.currentTime < 14
+    )
+  },
+  null,
+  { timeout: 30_000 }
+)
+// The box lands where it was authored (660–1260 × 900–980 of 1920×1080), on the same stream.
+const placed = await page.evaluate(() => {
+  const v = document.querySelector("video")
+  const box = v.getBoundingClientRect()
+  const r = document
+    .querySelector('[data-testid="picture-subtitle"]')
+    .getBoundingClientRect()
+  const aspect = v.videoWidth / v.videoHeight
+  let w = box.width
+  let h = w / aspect
+  if (h > box.height) {
+    h = box.height
+    w = h * aspect
+  }
+  return {
+    x: (r.left - box.left - (box.width - w) / 2) / w,
+    y: (r.top - box.top - (box.height - h) / 2) / h,
+    width: r.width / w,
+    src: v.dataset.src,
+    method: v.dataset.method,
+  }
+})
+if (
+  Math.abs(placed.x - 660 / 1920) > 0.01 ||
+  Math.abs(placed.y - 900 / 1080) > 0.01 ||
+  Math.abs(placed.width - 600 / 1920) > 0.01
+)
+  throw new Error(
+    `the drawn subtitle isn't where it was authored: ${JSON.stringify(placed)}`
+  )
+if (placed.src !== directSrc || placed.method !== "direct")
+  throw new Error(
+    `picking a picture subtitle changed the stream: ${placed.method} ${placed.src}`
+  )
+await showControls()
+await page.waitForTimeout(200)
+await shot("15b-player-picture-subtitle")
+await pickFromMenu("Subtitles", "Off")
+await page
+  .locator('[data-testid="picture-subtitle"]')
+  .waitFor({ state: "detached" })
+step(
+  "a Blu-ray subtitle is drawn by the player where it was authored, on the same stream"
+)
+
+await page.evaluate(() => sessionStorage.setItem("e2e-system-fullscreen", "1"))
+await playFilm()
 await pickFromMenu("Quality", "480p")
 await page.waitForFunction(
   () => {
@@ -912,7 +984,7 @@ if (burned < 0.9)
   )
 await showControls()
 await page.waitForTimeout(200)
-await shot("15b-player-burn-in")
+await shot("15c-player-burn-in")
 await pickFromMenu("Subtitles", "Off")
 await pickFromMenu("Quality", /^Auto/)
 await page.waitForFunction(
@@ -920,11 +992,12 @@ await page.waitForFunction(
   null,
   { timeout: 30_000 }
 )
+await page.evaluate(() => sessionStorage.removeItem("e2e-system-fullscreen"))
 await showControls()
 await page.getByRole("button", { name: "Back", exact: true }).click()
 await page.getByRole("button", { name: /^Resume/ }).waitFor()
 step(
-  "quality 480p transcodes; a Blu-ray subtitle is burned in where it was authored"
+  "with the system's full screen: quality 480p transcodes; a Blu-ray subtitle is burned in where it was authored"
 )
 
 // Léon (the identified Second Movie, 120 s): AC-3 audio is converted and fed through MSE on the film's timeline. A

@@ -4116,6 +4116,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/files/{id}/subtitles/{key}/pictures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    offset?: number;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PictureSubtitlePage"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/downloads/{download}": {
         parameters: {
             query?: never;
@@ -8889,6 +8929,32 @@ export interface components {
             name: string;
             image: null | components["schemas"]["ImageRef"];
         };
+        PictureSubtitlePage: {
+            complete: boolean;
+            /** Format: int64 */
+            next: number;
+            /** Format: int32 */
+            width: number;
+            /** Format: int32 */
+            height: number;
+            units: components["schemas"]["PictureUnit"][];
+        };
+        PictureUnit: {
+            /** Format: double */
+            start: number;
+            /** Format: double */
+            end: null | number;
+            forced: boolean;
+            /** Format: int32 */
+            x: number;
+            /** Format: int32 */
+            y: number;
+            /** Format: int32 */
+            width: number;
+            /** Format: int32 */
+            height: number;
+            png: string;
+        };
         PlatformResponse: {
             os: string;
             separator: string;
@@ -8991,6 +9057,7 @@ export interface components {
             burnable: boolean;
             /** Format: int32 */
             discStream: null | number;
+            pictures: boolean;
         };
         PlaybackVideo: {
             /** Format: int32 */

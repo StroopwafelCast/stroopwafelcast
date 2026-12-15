@@ -407,8 +407,14 @@ public sealed record PlaybackAudio(
 /// A DVD title's logical subpicture stream: the player draws it (from <c>/api/discs/{file}/subtitles</c>), or where its
 /// full screen is the system's (the iPhone) has it drawn into the picture (<c>burn</c>).
 /// </param>
+/// <param name="Pictures">
+/// A picture subtitle the player draws itself (PGS and DVD, embedded or a sidecar), from
+/// <c>/api/files/{file}/subtitles/{key}/pictures</c>; where its full screen is the system's, it's still drawn into the
+/// picture (<c>burn</c>). Feature <c>picture-subtitles</c>.
+/// </param>
 public sealed record PlaybackSubtitle(
-    string Key, bool Text, bool External, string? Language, string Label, bool Forced, bool IsDefault, bool Burnable, int? DiscStream);
+    string Key, bool Text, bool External, string? Language, string Label, bool Forced, bool IsDefault, bool Burnable, int? DiscStream,
+    bool Pictures);
 
 /// <summary>
 /// The subtitles picked in a show, so its next episodes start with the same: <c>Off</c>, or a track as it's described

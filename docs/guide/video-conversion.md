@@ -8,7 +8,8 @@ graphics or the processor, and only as much as it has to.
 - **Repackaged:** the same video and sound in another container (MKV, AVI, TS). That costs almost nothing.
 - **Sound converted:** AC-3, E-AC-3, DTS and TrueHD become stereo AAC; the picture is copied. Also cheap.
 - **Picture converted** to H.264: video the browser can't decode (MPEG-2, VC-1, HEVC on older browsers), a
-  picture subtitle (Blu-ray and DVD subtitles are drawn into the picture), a smaller size from the Quality menu,
+  picture subtitle on an iPhone (Blu-ray and DVD subtitles are drawn into the picture there; elsewhere the player
+  draws them), a smaller size from the Quality menu,
   interlaced video (TV recordings, DVDs), and HDR on a screen that can't show it (it's turned into normal colours).
   This is the heavy kind.
 
