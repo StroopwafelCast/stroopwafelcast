@@ -14,6 +14,7 @@ const track = (key: string, over: Partial<Track> = {}): Track => ({
   isDefault: false,
   burnable: false,
   discStream: null,
+  pictures: false,
   ...over,
 })
 
@@ -90,5 +91,36 @@ describe("subtitle choice", () => {
     expect(startSubtitle(tracks, null, "off", "nld")).toBeUndefined()
     const french = choiceOf(track("a", { language: "fra", label: "French" }))
     expect(startSubtitle(tracks, french, "nld", "eng")?.key).toBe("nl")
+  })
+
+  it("starts pictures the player draws by themselves, after text, but not where they'd be drawn in", () => {
+    const pgs = track("pgs", {
+      text: false,
+      burnable: true,
+      pictures: true,
+      language: "nld",
+      label: "Dutch",
+    })
+    const forced = track("f", {
+      text: false,
+      burnable: true,
+      pictures: true,
+      forced: true,
+      label: "English (Forced)",
+    })
+    expect(startSubtitle([pgs], null, "nld", "eng")?.key).toBe("pgs")
+    expect(
+      startSubtitle(
+        [pgs, track("nl", { language: "nld", label: "Dutch" })],
+        null,
+        "nld",
+        "eng"
+      )?.key
+    ).toBe("nl")
+    expect(startSubtitle([pgs], null, "nld", "eng", true)).toBeUndefined()
+    // A forced picture track in the audio's language costs nothing now.
+    expect(startSubtitle([forced], null, "off", "eng")?.key).toBe("f")
+    expect(trackFor([forced], choiceOf(forced))?.key).toBe("f")
+    expect(trackFor([forced], choiceOf(forced), true)).toBeUndefined()
   })
 })

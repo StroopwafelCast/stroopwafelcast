@@ -35,6 +35,7 @@ public static class PlaybackEndpoints
         files.MapGet("/keyframe", KeyframeAsync);
         files.MapGet("/subtitles/{key}", SubtitleStatusAsync);
         files.MapGet("/subtitles/{key}.vtt", SubtitleVttAsync).ExcludeFromDescription();
+        files.MapGet("/subtitles/{key}/pictures", SubtitlePicturesAsync);
     }
 
     // ---- Info --------------------------------------------------------------------------------------
@@ -109,7 +110,7 @@ public static class PlaybackEndpoints
                 CodecStrings.CanCopyAudio(a.Codec))).ToList(),
             tracks.Select(t => new PlaybackSubtitle(t.Key, t.IsText, t.External, t.Language?.Code, t.Label, t.Forced, t.IsDefault,
                 remuxer.IsAvailable && (t.DiscStream is not null || (source.Disc is null && PlaybackService.CanBurn(source, t))),
-                t.DiscStream)).ToList(),
+                t.DiscStream, source.Disc is null && SubtitleService.Drawable(source, t))).ToList(),
             next,
             ItemQueries.Ref(item.PrimaryImageId, item.PrimaryImageHash) ?? ItemQueries.Ref(series?.PrimaryImageId, series?.PrimaryImageHash),
             ItemQueries.Ref(item.BackdropImageId, item.BackdropImageHash) ?? ItemQueries.Ref(series?.BackdropImageId, series?.BackdropImageHash),
@@ -515,6 +516,31 @@ public static class PlaybackEndpoints
             http.Response.Headers.CacheControl = "private, no-cache";
             http.Response.Headers["X-Subtitle-Complete"] = complete ? "true" : "false";
             return TypedResults.Text(vtt, "text/vtt; charset=utf-8");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return TypedResults.Problem(statusCode: StatusCodes.Status422UnprocessableEntity, title: ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// A picture track's subtitles for the player to draw (<c>Pictures</c> on the track), from <paramref name="offset"/>
+    /// on: PNGs placed on the frame they were authored for. An embedded track is read out of the video first (asking
+    /// keeps that going); until <c>complete</c>, ask again from <c>next</c> (at once when the page had units, else in a
+    /// few seconds).
+    /// </summary>
+    private static async Task<Results<Ok<PictureSubtitlePage>, ProblemHttpResult>> SubtitlePicturesAsync(
+        Guid id, string key, long? offset, HttpContext http, PlaybackService playback, SubtitleService subtitles, CancellationToken ct)
+    {
+        var (source, track, problem) = await TrackAsync(id, key, playback, subtitles, ct);
+        if (problem is not null) return problem;
+        if (!SubtitleService.Drawable(source!, track!))
+            return TypedResults.Problem(statusCode: StatusCodes.Status422UnprocessableEntity, title: "These subtitles aren't drawn by the player.");
+        try
+        {
+            var page = await subtitles.PicturesAsync(source!, track!, Math.Max(0, offset ?? 0), ct);
+            http.Response.Headers.CacheControl = "private, no-cache";
+            return TypedResults.Ok(page);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

@@ -28,9 +28,10 @@ Every person has their own history. See [People](users.md), also for bringing yo
 | < / > | Slower or faster (0.5–2×) |
 
 - **Subtitles:** the ones inside the file and the subtitle files next to it (see
-  [Libraries](libraries.md#subtitle-files)). Text subtitles are drawn by the player; Blu-ray and DVD picture subtitles
-  are drawn into the picture, which converts the film. In a series, the subtitles you pick stay on for the next
-  episodes of that show, on every device.
+  [Libraries](libraries.md#subtitle-files)). The player draws them itself, text and Blu-ray and DVD picture subtitles
+  alike, so switching them doesn't restart the film. In the iPhone's full screen player, picture subtitles are drawn
+  into the picture instead, which converts the film. In a series, the subtitles you pick stay on for the next episodes
+  of that show, on every device.
 - **Audio:** pick another sound track; one the browser can't play is converted.
 - **Chapters:** marks on the seek bar and a Chapters menu, when the file has them.
 - **Seek previews:** hover over or drag the seek bar to see a thumbnail of that moment, once the library has made them.

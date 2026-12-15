@@ -26,6 +26,12 @@ public static class ServerFeatures
     /// </summary>
     public const string WatchSync = "watch-sync";
 
+    /// <summary>
+    /// Picture subtitles (PGS, DVD) the player draws itself, from <c>/api/files/{file}/subtitles/{key}/pictures</c>
+    /// (<c>PlaybackSubtitle.Pictures</c>), instead of having them drawn into the video (docs/subtitles.md).
+    /// </summary>
+    public const string PictureSubtitles = "picture-subtitles";
+
     /// <summary>Every feature this server has.</summary>
-    public static IReadOnlyList<string> All { get; } = [SignInCodes, Downloads, DvdDownloads, DiscProblems, WatchSync];
+    public static IReadOnlyList<string> All { get; } = [SignInCodes, Downloads, DvdDownloads, DiscProblems, WatchSync, PictureSubtitles];
 }
