@@ -10,6 +10,8 @@ StroopwafelCast makes it play: see [Video conversion](video-conversion.md).
 - Home's **Continue watching** has what you're in the middle of, and **Next up** the next episode of the shows you
   watch. A show's Play button plays that next episode too.
 - Right-click (or long-press) any poster or episode to mark it played or unplayed, or add it to your favourites.
+- Watching something again that was played keeps it played, with its own resume point. **Mark played** drops that
+  resume point, and it leaves Continue watching.
 
 Every person has their own history. See [People](users.md), also for bringing yours from Jellyfin, Emby or Plex.
 

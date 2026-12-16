@@ -16,10 +16,8 @@ import { CollectionsDialog } from "@/components/collections/collections"
 import { IdentifyDialog } from "@/components/metadata/identify-dialog"
 import { useRefreshItem } from "@/components/metadata/use-refresh-item"
 import { EpisodeRow } from "@/components/media/episode-row"
-import {
-  ItemContextMenu,
-  partlyWatched,
-} from "@/components/media/item-context-menu"
+import { ItemContextMenu } from "@/components/media/item-context-menu"
+import { markablePlayed, partlyWatched } from "@/components/media/played-state"
 import { PlaceholderArt } from "@/components/media/placeholder-art"
 import { PlayabilityBadge } from "@/components/media/playability-badge"
 import { PosterCard, posterState } from "@/components/media/poster-card"
@@ -402,7 +400,7 @@ function Hero({ item }: { item: ItemDetail }) {
                     {refresh.isPending ? <Spinner /> : <Icon icon={MoreIcon} />}
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" className="w-48">
-                    {playable && !item.played && (
+                    {playable && markablePlayed(item) && (
                       <DropdownMenuItem
                         onClick={() => userData.mutate({ played: true })}
                       >
