@@ -70,7 +70,12 @@ jobs:
           git fetch --quiet --depth=1 origin dev
           git show FETCH_HEAD:web/openapi.json > "$RUNNER_TEMP/base.json"
           cp web/openapi.json "$RUNNER_TEMP/revision.json"
-          docker run --rm -v "$RUNNER_TEMP:/w" -w /w tufin/oasdiff:v1.43.0 breaking --fail-on ERR base.json revision.json || {
+          # From its GitHub release, checked against its checksum (Docker Hub turns GitHub's runners away at times).
+          curl -fsSL -o "$RUNNER_TEMP/oasdiff.tar.gz" \
+            https://github.com/oasdiff/oasdiff/releases/download/v1.43.0/oasdiff_1.43.0_linux_amd64.tar.gz
+          echo "bbea2c3c731e5f68fca65d459a239cc8cd55b2e9a0b67322c001c0c2d1ffb4c5  $RUNNER_TEMP/oasdiff.tar.gz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/oasdiff.tar.gz" -C "$RUNNER_TEMP" oasdiff
+          "$RUNNER_TEMP/oasdiff" breaking --fail-on ERR "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/revision.json" || {
             echo "::error::A breaking API change: add instead (docs/api-conventions.md), or label the pull request api-breaking if no app uses it."
             exit 1
           }
