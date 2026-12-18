@@ -1,38 +1,39 @@
 # Recording TV
 
-Record a programme from the guide: click it (or right-click it) → **Record**. **Record series** records every episode
-of a show, each once. The live player's ● button records what's on. Recordings work for tuner channels and playlist
-channels alike.
+To record a programme from the guide, click it (or right-click it) → **Record**. **Record series** records every episode
+of a show one time. The ● button in the live player records the current programme. You can record tuner channels and
+playlist channels.
 
-- **Live TV → Recordings** lists what's recording now, what's coming, the series you record, and what's recorded,
-  grouped by title.
-- Recordings play like films, with a resume point and played state per person.
-- It's one recorder for the house: everyone sees every recording. Whoever scheduled one, or an administrator, cancels,
-  stops or deletes it.
-- When every tuner (or every connection a provider allows) is busy, a recording that starts takes one from someone
-  watching. In Administration → **Recorder** you can have it wait for a free one instead.
+- **Live TV → Recordings** shows the current recordings, the planned recordings, the series that you record, and the
+  completed recordings. The page groups them by title.
+- Recordings play like films. Each person has their own resume point and played state.
+- All people share one recorder, so everyone sees every recording. Only the person who planned a recording, or an
+  administrator, can cancel, stop or delete it.
+- Sometimes all tuners, or all connections that a provider allows, are in use. A recording that starts then takes one
+  from a person who watches. In Administration → **Recorder**, you can make the recording wait for a free one instead.
 
 ## Settings
 
-Administration → **Recorder**:
+Administration → **Recorder** has these settings:
 
-- **Recordings folder:** where recordings go. Without one, they go in `./config/recordings`, next to the database.
-- **Start early / end late:** so a programme that starts or runs late isn't cut off.
+- **Recordings folder:** the folder for the recordings. The default is `./config/recordings`, next to the database.
+- **Start early / end late:** extra time, so that the recording is complete if a programme starts or ends late.
 - **Keep free (GB):** stops recordings before the disk is full.
-- **Recording format:** **Encoded to H.264 (mp4)** plays everywhere, iPhones included. **Original broadcast** keeps
-  every picture, sound and subtitle stream as it was sent, unconverted.
+- **Recording format:** **Encoded to H.264 (mp4)** plays on all devices, also on iPhones. **Original broadcast** keeps all
+  picture, sound and subtitle streams of the broadcast, without conversion.
 
 ## A disk of its own
 
-An hour of TV takes 1–4 GB, so on a small system disk give recordings a disk of their own:
+One hour of TV uses 1–4 GB. If the system disk is small, use a separate disk for the recordings:
 
-1. Make the folder on the host, owned by your user (the `PUID`): `mkdir /mnt/big/recordings`. Docker would create a
-   missing one itself, but owned by root, and StroopwafelCast couldn't write in it.
-2. In `compose.yaml`, add a line under `volumes:` with that folder (no `:ro`):
+1. Make the folder on the host: `mkdir /mnt/big/recordings`. Make sure that your user (the `PUID`) owns it. If the folder
+   does not exist, Docker creates it as root, and StroopwafelCast cannot write to it.
+2. In `compose.yaml`, add a line under `volumes:` with that folder. Do not add `:ro`:
    ```yaml
    - /mnt/big/recordings:/recordings
    ```
-3. `docker compose up -d`, then Administration → Recorder → **Recordings folder**: `/recordings`.
+3. Run `docker compose up -d`.
+4. In Administration → Recorder, set **Recordings folder** to `/recordings`.
 
-Recordings made before the change stay where they are and keep playing. The folder can't be one of your library
-folders or contain one. On TrueNAS, see [TrueNAS SCALE](truenas.md).
+Recordings from before the change stay in the old folder, and you can still play them. The recordings folder must not be a
+library folder or contain one. On TrueNAS, see [TrueNAS SCALE](truenas.md).

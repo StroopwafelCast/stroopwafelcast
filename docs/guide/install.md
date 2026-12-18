@@ -1,17 +1,17 @@
 # Install
 
-StroopwafelCast is a self-hosted media server: your films and series with posters and descriptions, your music, and
-live TV and radio if you want them, played in the browser on a computer, a phone or a TV. It runs as one Docker
+StroopwafelCast is a self-hosted media server. It shows your films and series with posters and descriptions. It also
+plays your music, live TV and radio. You use it in the browser on a computer, a phone or a TV. It runs as one Docker
 container, or as a service on [Windows](windows.md).
 
 ## What you need
 
-- A computer that stays on (a PC, mini PC or x86 NAS) with **Docker** and **Docker Compose**. Linux works best;
-  Docker Desktop on a Mac works too, without the TV and radio sticks. On Windows, use the [installer](windows.md).
-- Your media in folders. StroopwafelCast only reads them: it never writes next to your files.
-- An x86-64 (Intel/AMD) processor. ARM (Raspberry Pi, Apple Silicon) isn't supported yet.
+- A computer that stays on (a PC, mini PC or x86 NAS) with **Docker** and **Docker Compose**. Linux works best.
+  Docker Desktop on a Mac also works, but without the TV and radio sticks. On Windows, use the [installer](windows.md).
+- Your media in folders. StroopwafelCast only reads them. It never writes next to your files.
+- An x86-64 (Intel/AMD) processor. StroopwafelCast does not support ARM (Raspberry Pi, Apple Silicon) yet.
 
-On a TrueNAS SCALE system, follow [TrueNAS SCALE](truenas.md) instead; on Windows, [Windows](windows.md).
+On a TrueNAS SCALE system, follow [TrueNAS SCALE](truenas.md) instead. On Windows, follow [Windows](windows.md).
 
 ## Start
 
@@ -20,34 +20,35 @@ On a TrueNAS SCALE system, follow [TrueNAS SCALE](truenas.md) instead; on Window
    mkdir ~/stroopwafelcast && cd ~/stroopwafelcast
    curl -O https://stroopwafelcast.org/compose.yaml
    ```
-2. In `compose.yaml`, uncomment the media lines and point them at your folders:
+2. In `compose.yaml`, uncomment the media lines. Change the paths to your folders:
    ```yaml
    - /home/you/Videos/Films:/media/films:ro
    - /home/you/Videos/Series:/media/series:ro
    - /home/you/Music:/media/music:ro
    ```
-3. In that folder: `docker compose up -d`
-4. Open `http://<that computer's address>:8097` and create your account: the first one is the administrator. (From
-   outside your network, setup asks for a code from the log: see [On a server of its own](away-from-home.md#on-a-server-of-its-own).)
-5. Add libraries with the folders as StroopwafelCast sees them: `/media/films` (Movies), `/media/series` (TV shows)
-   and `/media/music` (Music). **Browse** next to the folder field shows what's there.
+3. Run this command in that folder: `docker compose up -d`
+4. Open `http://<that computer's address>:8097` and create your account. The first account is the administrator. (From
+   outside your network, setup asks for a code from the log. See
+   [On a server of its own](away-from-home.md#on-a-server-of-its-own).)
+5. Add libraries. Use the folders as StroopwafelCast sees them: `/media/films` (Movies), `/media/series` (TV shows)
+   and `/media/music` (Music). **Browse** next to the folder field shows the available folders.
 
 ## The first scan
 
-The first scan reads every file and fetches posters and descriptions from TMDB; a few hundred films take a few minutes.
-You can start watching while it runs.
+The first scan reads every file and gets posters and descriptions from TMDB. For a few hundred films, this takes a few
+minutes. You can start to watch during the scan.
 
-Films and episodes you copy in later show up by themselves. [Libraries and file names](libraries.md) has when, and how
-to name things so they're found.
+Films and episodes that you copy into the folders later appear automatically. [Libraries and file names](libraries.md)
+tells you when they appear, and how to name files so that StroopwafelCast finds them.
 
 ## Where things are kept
 
-Everything StroopwafelCast keeps (database, settings, artwork, caches, logs) lives in `./config`, next to
-`compose.yaml`. Back up that folder and you have everything; your media folders are never changed.
+StroopwafelCast keeps all its data (database, settings, artwork, caches, logs) in `./config`, next to `compose.yaml`.
+To back up all this data, back up that folder. StroopwafelCast never changes your media folders.
 
 ## Optional settings
 
-Most people need none of these. They go in an `environment:` list in the service in `compose.yaml`:
+Most people do not need these settings. Put them in an `environment:` list in the service in `compose.yaml`:
 
 ```yaml
 services:
@@ -58,25 +59,27 @@ services:
       - PGID=1001
 ```
 
-- `PUID` and `PGID`: the user and group StroopwafelCast runs as, 1000 (the first user on most Linux systems) unless
-  you set them. `./config` belongs to that user, and your media must be readable by it. `id` shows your numbers.
-- `TZ`: the time zone, such as `Europe/Amsterdam`, for recordings' file names and the logs. Without it,
-  StroopwafelCast uses the time zone of the browser you created your account in.
+- `PUID` and `PGID`: the user and group that StroopwafelCast runs as. The default is 1000, the first user on most Linux
+  systems. `./config` belongs to that user, and that user must be able to read your media. The command `id` shows your
+  numbers.
+- `TZ`: the time zone, such as `Europe/Amsterdam`, for the logs and the file names of recordings. Without it,
+  StroopwafelCast uses the time zone of the browser in which you created your account.
 - `StroopwafelCast__KnownProxies`: see [Away from home](away-from-home.md#a-reverse-proxy-with-https).
-- `StroopwafelCast__HomeNetworks`: what counts as your network; see [What works only at home](away-from-home.md#what-works-only-at-home).
+- `StroopwafelCast__HomeNetworks`: the networks that are your home network. See
+  [What works only at home](away-from-home.md#what-works-only-at-home).
 
-Run `docker compose up -d` again after a change.
+After a change, run `docker compose up -d` again.
 
 ## Logs
 
-- Administration → System → **Logs**: read them as they're written. **Download** gives a day, or every day zipped:
-  handy to send along with a question.
-- `docker compose logs -f` in the folder with `compose.yaml`.
-- Daily files in `./config/logs`.
+- Administration → System → **Logs** shows the logs live. **Download** gives you the log of one day, or a zip file with
+  all days. You can send this file with a question.
+- `docker compose logs -f` shows the logs in a terminal. Run it in the folder with `compose.yaml`.
+- `./config/logs` contains one log file for each day.
 
 ## Next
 
 - [Updating](updating.md): how to get a new version, and how to go back.
-- [Video conversion](video-conversion.md): NVIDIA, Intel or AMD graphics make converting films fast and light.
-- [Away from home](away-from-home.md): StroopwafelCast isn't on the internet by itself.
+- [Video conversion](video-conversion.md): how to use NVIDIA, Intel or AMD graphics to convert films quickly.
+- [Away from home](away-from-home.md): how to use StroopwafelCast from the internet. This is not possible by default.
 - [TV and radio sticks](tv-and-radio-sticks.md): antenna TV, FM and DAB+.

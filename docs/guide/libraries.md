@@ -1,13 +1,13 @@
 # Libraries and file names
 
-A library is one kind of media (**Movies**, **TV shows** or **Music**) from one or more folders. Add them in
-Administration → Libraries → **Add library**, with the folders as StroopwafelCast sees them in the container
-(`/media/films`, …); **Browse** shows what's there. StroopwafelCast only reads your folders: nothing is ever written
+A library contains one type of media (**Movies**, **TV shows** or **Music**) from one or more folders. To add a library,
+go to Administration → Libraries → **Add library**. Use the folders as StroopwafelCast sees them in the container
+(`/media/films`, …). **Browse** shows the available folders. StroopwafelCast only reads your folders. It never writes
 next to your files.
 
 ## Naming films
 
-A folder per film, named after the film and its year, is the surest:
+The safest method is one folder for each film. Give the folder the name and the year of the film:
 
 ```
 Films/
@@ -18,19 +18,19 @@ Films/
     Sintel.2010.1080p.BluRay.x264.mkv
 ```
 
-- The **folder name** wins over the file name, since folders are usually named by a person and files often aren't.
-  A loose file in the library folder is named after itself.
-- Release-style names are cleaned up: `Night.of.the.Living.Dead.1968.1080p.x264.mkv` is "Night of the Living Dead"
-  (1968).
-- To pin a film to the right one, put its TMDB or IMDb id in the folder name: `Tears of Steel (2012) [tmdbid-133701]`
-  or `[imdbid-tt2285752]`.
-- An `.nfo` file next to the film (from Kodi, Jellyfin or a ripper) is read first, ids included.
-- Two copies of a film in its folder (4K and 1080p, or a DVD and a rip) are versions of one film. The largest plays
-  unless you pick another.
+- StroopwafelCast uses the **folder name** before the file name, because a person usually writes the folder name. For a
+  file directly in the library folder, it uses the file name.
+- StroopwafelCast cleans up release names. `Night.of.the.Living.Dead.1968.1080p.x264.mkv` becomes "Night of the Living
+  Dead" (1968).
+- To set the exact film, put its TMDB or IMDb id in the folder name: `Tears of Steel (2012) [tmdbid-133701]` or
+  `[imdbid-tt2285752]`.
+- StroopwafelCast first reads an `.nfo` file next to the film (from Kodi, Jellyfin or a ripper), with its ids.
+- Two copies of a film in its folder (4K and 1080p, or a DVD and a rip) are versions of one film. The largest version
+  plays, unless you choose another one.
 
 ## Naming series
 
-A folder per show, a folder per season inside it, and the season and episode in each file name:
+Make one folder for each show, with one folder for each season in it. Put the season and the episode in each file name:
 
 ```
 Series/
@@ -42,78 +42,84 @@ Series/
     Specials/
 ```
 
-- Season folders can be called `Season 2`, `Seizoen 2`, `Staffel 2`, `S2` or just `2`; `Specials` is season 0.
-- Episode numbers come from `S01E02` in the file name, or from `1x02`, `Episode 2` or a leading `02` (with the
-  season from its folder).
-- A file without an episode number still shows, in its folder's season, and is listed under Needs attention.
-- Seasons and episodes get their titles from TMDB. If a show's seasons are numbered differently there (a DVD order,
-  an anime's absolute order), pick the right one in the show's ⋯ menu → **Episode order**.
+- A season folder can have the name `Season 2`, `Seizoen 2`, `Staffel 2`, `S2` or only `2`. `Specials` is season 0.
+- The episode number comes from `S01E02` in the file name, or from `1x02`, `Episode 2` or `02` at the start. In the
+  last two cases, the season comes from the folder.
+- A file without an episode number still appears in the season of its folder. It also appears under Needs attention.
+- Seasons and episodes get their titles from TMDB. Sometimes TMDB uses different season numbers for a show (a DVD order,
+  or the absolute order of an anime). Choose the correct order in the ⋯ menu of the show → **Episode order**.
 
 ## Extras
 
-Trailers, featurettes and the like show in Extras rows on their film, show or season page. They're found in folders
-named `Extras`, `Featurettes`, `Trailers`, `Behind the Scenes`, `Deleted Scenes`, `Interviews`, `Scenes`, `Shorts` or
-`Clips`, and from a suffix such as `Big Buck Bunny (2008)-trailer.mkv`.
+Trailers, featurettes and other extras appear in Extras rows on the page of their film, show or season.
+StroopwafelCast finds them in folders with these names: `Extras`, `Featurettes`, `Trailers`, `Behind the Scenes`,
+`Deleted Scenes`, `Interviews`, `Scenes`, `Shorts` or `Clips`. It also finds them by a suffix, such as
+`Big Buck Bunny (2008)-trailer.mkv`.
 
 ## Subtitle files
 
-Subtitle files next to a video, or in a `Subs` or `Subtitles` folder beside it, are offered in the player: SRT, ASS,
-SSA, VTT, and Blu-ray (`.sup`) and DVD (`.idx`/`.sub`) picture subtitles. The language and kind come from the name:
-`Film (2010).en.srt`, `Film (2010).nl.forced.srt`, `Film (2010).en.sdh.srt`.
+The player offers the subtitle files next to a video, or in a `Subs` or `Subtitles` folder next to it. It supports SRT,
+ASS, SSA and VTT, and the picture subtitles of Blu-ray (`.sup`) and DVD (`.idx`/`.sub`). The language and type come from
+the file name: `Film (2010).en.srt`, `Film (2010).nl.forced.srt`, `Film (2010).en.sdh.srt`.
 
 ## Leaving folders out
 
-A folder with a file called `.ignore` or `.stroopwafelcastignore` in it is skipped, with everything below it. NAS
-system folders (`@eaDir`, `#recycle`, …), hidden files and unfinished downloads are skipped by themselves.
+To skip a folder and all folders in it, put a file with the name `.ignore` or `.stroopwafelcastignore` in it.
+StroopwafelCast automatically skips NAS system folders (`@eaDir`, `#recycle`, …), hidden files and incomplete downloads.
 
 ## Needs attention
 
-Nothing disappears quietly: a file that can't be placed, a film TMDB doesn't know, or a file that can't be read shows
-under Administration → **Needs attention**. A film or show that got the wrong match: its ⋯ menu → **Identify…**, search
-for the right one, done. **Refresh metadata** in the same menu fetches its details again.
+StroopwafelCast does not hide problems. Administration → **Needs attention** shows:
+
+- A file that StroopwafelCast cannot match to a film, show or episode.
+- A film that TMDB does not know.
+- A file that StroopwafelCast cannot read.
+
+If a film or show has the wrong match, open its ⋯ menu → **Identify…**. Then search for the correct one and select it.
+**Refresh metadata** in the same menu gets the details again.
 
 ## When new files show up
 
-- Right after a library is added or its folders change.
-- **On a local disk:** a few seconds after a copy into the folder has finished.
-- **On a network share** (SMB, NFS): a share doesn't report what other computers copy onto it, so new files come in at
-  the next scheduled scan, or with **Scan now** in Administration → Libraries.
+- **After a library change:** immediately after you add a library or change its folders.
+- **On a local disk:** a few seconds after the copy into the folder is complete.
+- **On a network share** (SMB, NFS): at the next scheduled scan. A share does not report the files that other computers
+  copy to it. To scan immediately, use **Scan now** in Administration → Libraries.
 
 ## A library's settings
 
-Administration → Libraries → Edit opens a library's settings, on three tabs.
+Administration → Libraries → Edit opens the settings of a library. The settings have three tabs.
 
-**General:** the kind of content (it can't change once the library is added), the name and the folders.
+**General:** the type of content, the name and the folders. You cannot change the type after you add the library.
 
 **Metadata:**
 
 - **Metadata language:** the language of titles and descriptions.
-- **Fetch posters, descriptions and cast from TMDB** (films and shows). Off, nothing is fetched from the internet for
-  that library; what's there stays.
-- **Fetch artist pictures and info** and **Fetch lyrics** (music): the same, for artists' pictures, bios and album
-  covers, and for [lyrics](music.md#lyrics).
-- **Automatically add to collection** (films): puts each film in the collection TMDB says it belongs to (a film and its
-  sequels). A collection shows once two of its films are here. Admins also make their own on a library's Collections
-  page and add films by hand.
-- **Prefer artwork stored with the media** (`folder.jpg`, `fanart.jpg`) over TMDB's.
+- **Fetch posters, descriptions and cast from TMDB** (films and shows): turn this off to get nothing from the internet
+  for that library. The information that is already there stays.
+- **Fetch artist pictures and info** and **Fetch lyrics** (music): the same, for the pictures and bios of artists, album
+  covers, and [lyrics](music.md#lyrics).
+- **Automatically add to collection** (films): puts each film in its TMDB collection (a film and its sequels). A
+  collection appears when the library has two of its films. Administrators can also make their own collections on the
+  Collections page of a library, and add films to them.
+- **Prefer artwork stored with the media** (`folder.jpg`, `fanart.jpg`): uses this artwork before the artwork of TMDB.
 
 **Advanced:**
 
-- **Watch for library changes on supported filesystems:** the copy-in detection above.
-- **Make seek bar thumbnails** (films and shows): the previews over the seek bar.
-- **Find intros and credits** (shows): for **Skip intro**, and **Up next** at the end credits.
+- **Watch for library changes on supported filesystems:** finds new files on a local disk, as described above.
+- **Make seek bar thumbnails** (films and shows): makes the previews above the seek bar.
+- **Find intros and credits** (shows): for **Skip intro**, and for **Up next** at the end credits.
 - **Measure loudness for auto-gain** (music): for [even loudness](music.md#even-loudness).
 
 ## Metadata fetching
 
-Administration → **Metadata fetching** holds what goes for every library:
+Administration → **Metadata fetching** has the settings for all libraries:
 
 - **Default language for new libraries.**
-- **TMDB:** switch it off and nothing is asked of TMDB. StroopwafelCast has an API key built in; if Administration
-  ever says "TMDB rejected the API key", get your own free key at
-  [themoviedb.org](https://www.themoviedb.org/settings/api), switch on **Use my own API key** and enter it. A key is
-  tried before it's saved.
-- **Lyrics:** switch lookups off, or switch on **Use my own LRCLIB server** and enter the address of your own
-  [LRCLIB](https://github.com/tranxuanthang/lrclib) instead of lrclib.net.
+- **TMDB:** turn this off to send no requests to TMDB. StroopwafelCast has a built-in API key. If Administration says
+  "TMDB rejected the API key", get your own free key at [themoviedb.org](https://www.themoviedb.org/settings/api). Then
+  turn on **Use my own API key** and enter the key. StroopwafelCast does a test of the key before it saves it.
+- **Lyrics:** turn this off to stop the search for lyrics. To use your own
+  [LRCLIB](https://github.com/tranxuanthang/lrclib) instead of lrclib.net, turn on **Use my own LRCLIB server** and enter
+  its address.
 
-Administration → System → **Tasks** shows the background work and lets you run it now.
+Administration → System → **Tasks** shows the background tasks. You can also start a task there.
