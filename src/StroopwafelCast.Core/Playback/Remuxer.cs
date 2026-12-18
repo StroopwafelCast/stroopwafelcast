@@ -481,6 +481,9 @@ public sealed class RemuxProcess : IAsyncDisposable
         }
     }
 
+    /// <summary>Ended before its time (replaced, idle, the server stops), rather than at the end of the film.</summary>
+    internal bool Stopped => Volatile.Read(ref _disposed) == 1;
+
     internal async Task ReadFirstChunkAsync(CancellationToken ct)
     {
         var first = await _ahead.Reader.ReadAsync(ct);

@@ -367,6 +367,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/streams/{stream}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    stream: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/files/{id}/downloads": {
         parameters: {
             query?: never;
@@ -4034,6 +4069,54 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/{id}/hls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: {
+                    start?: number;
+                    audio?: number;
+                    aac?: boolean;
+                    session?: string;
+                    video?: string;
+                    quality?: string;
+                    box?: string;
+                    burn?: string;
+                    title?: string;
+                    angle?: number;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HlsStreamResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -8370,6 +8453,10 @@ export interface components {
             features: string[];
             minAppVersion: null | string;
         };
+        HlsStreamResponse: {
+            id: string;
+            url: string;
+        };
         HomeEntry: {
             item: components["schemas"]["ItemSummary"];
             thumb: null | components["schemas"]["ImageRef"];
@@ -9079,6 +9166,7 @@ export interface components {
             /** Format: int64 */
             bitrate: null | number;
             interlaced: boolean;
+            codecTag: null | string;
         };
         PlaylistAddResponse: {
             /** Format: int32 */

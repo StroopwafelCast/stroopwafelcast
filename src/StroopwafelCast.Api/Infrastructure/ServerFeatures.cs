@@ -32,6 +32,9 @@ public static class ServerFeatures
     /// </summary>
     public const string PictureSubtitles = "picture-subtitles";
 
+    /// <summary>Converted films as HLS (<c>POST /api/files/{file}/hls</c>), which the iPhone needs (docs/playback.md).</summary>
+    public const string HlsStreams = "hls-streams";
+
     /// <summary>Every feature this server has.</summary>
-    public static IReadOnlyList<string> All { get; } = [SignInCodes, Downloads, DvdDownloads, DiscProblems, WatchSync, PictureSubtitles];
+    public static IReadOnlyList<string> All { get; } = [SignInCodes, Downloads, DvdDownloads, DiscProblems, WatchSync, PictureSubtitles, HlsStreams];
 }

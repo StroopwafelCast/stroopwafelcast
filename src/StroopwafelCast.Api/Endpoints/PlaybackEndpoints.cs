@@ -8,6 +8,7 @@ using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.Discs;
 using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.Playback;
+using StroopwafelCast.Core.Playback.Hls;
 using StroopwafelCast.Core.Probing;
 using StroopwafelCast.Core.Segments;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -30,8 +31,10 @@ public static class PlaybackEndpoints
         var files = api.MapGroup("/files/{id:guid}").WithTags("Playback").RequireAuthorization();
         files.MapGet("/stream", StreamAsync).ExcludeFromDescription();
         files.MapGet("/remux", RemuxAsync).ExcludeFromDescription();
+        files.MapPost("/hls", StartHlsAsync);
+        api.MapGet("/streams/{stream}/hls/{file}", HlsFile).ExcludeFromDescription().RequireAuthorization();
         api.MapGet("/streams/{stream}", NextPartAsync).ExcludeFromDescription().RequireAuthorization();
-        api.MapDelete("/streams/{stream}", StopStreamAsync).ExcludeFromDescription().RequireAuthorization();
+        api.MapDelete("/streams/{stream}", StopStreamAsync).WithTags("Playback").RequireAuthorization();
         files.MapGet("/keyframe", KeyframeAsync);
         files.MapGet("/subtitles/{key}", SubtitleStatusAsync);
         files.MapGet("/subtitles/{key}.vtt", SubtitleVttAsync).ExcludeFromDescription();
@@ -104,7 +107,7 @@ public static class PlaybackEndpoints
             source.File.Container, MimeOf(source.File.Container), source.Duration,
             video is null ? null : new PlaybackVideo(video.Index, video.Codec ?? "unknown", video.Profile, video.BitDepth, video.Width, video.Height,
                 video.FrameRate, source.File.Hdr, video.DvProfile, CodecStrings.Video(video), source.File.Bitrate,
-                video.FieldOrder is "tt" or "bb" or "tb" or "bt"),
+                video.FieldOrder is "tt" or "bb" or "tb" or "bt", video.CodecTag),
             source.Audio.Select(a => new PlaybackAudio(a.Index, a.Codec ?? "unknown", a.Channels, Languages.FromCode(a.Language)?.Code,
                 AudioLabel(a), a.Index == source.DefaultAudio?.Index, CodecStrings.Audio(a), CodecStrings.IsBrowserSafeAudio(a.Codec),
                 CodecStrings.CanCopyAudio(a.Codec))).ToList(),
@@ -318,62 +321,23 @@ public static class PlaybackEndpoints
         string? title, int? angle, HttpContext http, ClaimsPrincipal principal, PlaybackService playback, SubtitleService subtitles, Remuxer remuxer,
         IHostApplicationLifetime lifetime)
     {
-        DvdTitleRef? discTitle = null;
-        if (!string.IsNullOrEmpty(title))
-        {
-            if (!DvdTitleRef.TryParse(title, out var parsed))
-                return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, title: "title must look like \"1:1\".");
-            discTitle = parsed;
-        }
         var range = http.Request.Headers.Range.ToString();
         if (range.Length > 0 && !range.StartsWith("bytes=0-", StringComparison.Ordinal))
             return TypedResults.StatusCode(StatusCodes.Status416RangeNotSatisfiable);
 
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(http.RequestAborted, lifetime.ApplicationStopping);
-        PlaybackSource source;
-        try
-        {
-            source = await playback.ForFileAsync(id, cancel.Token, discTitle, angle ?? 1);
-        }
-        catch (PlaybackException ex)
-        {
-            return Problem(ex);
-        }
-        if (source.Disc is not null && (video != "transcode" || (!string.IsNullOrEmpty(burn) && !burn.StartsWith("dvd:", StringComparison.Ordinal))))
-            return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, title: "A disc is always converted, with only its own subtitles drawn in.");
-        var track = audio is { } index ? source.Audio.FirstOrDefault(a => a.Index == index) : source.DefaultAudio;
-        if (track is null || source.Video is null)
-            return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, title: "No such audio track, or no video.");
-        var convert = aac == true || !CodecStrings.CanCopyAudio(track.Codec);
-        var from = Math.Clamp(start ?? 0, 0, Math.Max(0, source.Duration - 1));
-
-        TranscodeRequest? transcode = null;
-        if (video == "transcode")
-        {
-            int? qualityHeight = quality switch { "1440" => 1440, "1080" => 1080, "720" => 720, "480" => 480, _ => null };
-            var (boxWidth, boxHeight) = (qualityHeight is { } h ? TranscodePlan.QualityBox(h) : null) ?? Box(box) ?? (1920, 1080);
-            BurnIn? burnIn = null;
-            if (!string.IsNullOrEmpty(burn))
-            {
-                var picked = (await subtitles.ListAsync(source, cancel.Token)).FirstOrDefault(t => t.Key == burn);
-                burnIn = picked is null ? null : await playback.BurnInAsync(source, picked, cancel.Token);
-                if (burnIn is null)
-                    return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, title: "This subtitle can't be drawn into the video.");
-            }
-            transcode = new TranscodeRequest(boxWidth, boxHeight, qualityHeight, burnIn);
-        }
-        else if (video is not null)
-            return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, title: "video must be \"transcode\" or left out.");
+        var (request, problem) = await ConversionAsync(id, start, audio, aac, video, quality, box, burn, title, angle, playback, subtitles, cancel.Token);
+        if (request is null) return problem!;
 
         RemuxProcess process;
         try
         {
-            process = await remuxer.StartAsync(new RemuxRequest(source, from, track, convert, transcode), principal.GetUserId(),
+            process = await remuxer.StartAsync(request, principal.GetUserId(),
                 string.IsNullOrWhiteSpace(session) ? "default" : session, cancel.Token);
         }
         catch (RemuxException ex)
         {
-            return TypedResults.Problem(statusCode: ex.Busy ? StatusCodes.Status503ServiceUnavailable : StatusCodes.Status500InternalServerError, title: ex.Message);
+            return Problem(ex);
         }
         catch (OperationCanceledException)
         {
@@ -395,6 +359,92 @@ public static class PlaybackEndpoints
         return TypedResults.Empty;
     }
 
+    /// <summary>What a converted stream's query asks for (<see cref="RemuxAsync"/>), or what's wrong with it.</summary>
+    private static async Task<(RemuxRequest? Request, ProblemHttpResult? Problem)> ConversionAsync(
+        Guid id, double? start, int? audio, bool? aac, string? video, string? quality, string? box, string? burn, string? title, int? angle,
+        PlaybackService playback, SubtitleService subtitles, CancellationToken ct)
+    {
+        DvdTitleRef? discTitle = null;
+        if (!string.IsNullOrEmpty(title))
+        {
+            if (!DvdTitleRef.TryParse(title, out var parsed))
+                return (null, TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, title: "title must look like \"1:1\"."));
+            discTitle = parsed;
+        }
+        PlaybackSource source;
+        try
+        {
+            source = await playback.ForFileAsync(id, ct, discTitle, angle ?? 1);
+        }
+        catch (PlaybackException ex)
+        {
+            return (null, Problem(ex));
+        }
+        if (source.Disc is not null && (video != "transcode" || (!string.IsNullOrEmpty(burn) && !burn.StartsWith("dvd:", StringComparison.Ordinal))))
+            return (null, TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, title: "A disc is always converted, with only its own subtitles drawn in."));
+        var track = audio is { } index ? source.Audio.FirstOrDefault(a => a.Index == index) : source.DefaultAudio;
+        if (track is null || source.Video is null)
+            return (null, TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, title: "No such audio track, or no video."));
+        var convert = aac == true || !CodecStrings.CanCopyAudio(track.Codec);
+        var from = Math.Clamp(start ?? 0, 0, Math.Max(0, source.Duration - 1));
+
+        TranscodeRequest? transcode = null;
+        if (video == "transcode")
+        {
+            int? qualityHeight = quality switch { "1440" => 1440, "1080" => 1080, "720" => 720, "480" => 480, _ => null };
+            var (boxWidth, boxHeight) = (qualityHeight is { } h ? TranscodePlan.QualityBox(h) : null) ?? Box(box) ?? (1920, 1080);
+            BurnIn? burnIn = null;
+            if (!string.IsNullOrEmpty(burn))
+            {
+                var picked = (await subtitles.ListAsync(source, ct)).FirstOrDefault(t => t.Key == burn);
+                burnIn = picked is null ? null : await playback.BurnInAsync(source, picked, ct);
+                if (burnIn is null)
+                    return (null, TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, title: "This subtitle can't be drawn into the video."));
+            }
+            transcode = new TranscodeRequest(boxWidth, boxHeight, qualityHeight, burnIn);
+        }
+        else if (video is not null)
+            return (null, TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, title: "video must be \"transcode\" or left out."));
+        return (new RemuxRequest(source, from, track, convert, transcode), null);
+    }
+
+    private static ProblemHttpResult Problem(RemuxException ex) => TypedResults.Problem(
+        statusCode: ex.Busy ? StatusCodes.Status503ServiceUnavailable : StatusCodes.Status500InternalServerError, title: ex.Message);
+
+    /// <summary>
+    /// The same stream as <c>/remux</c>, with the same options, as HLS for a player that needs it (the iPhone app's): the
+    /// answer says where its playlist is. A request of its own, because a player may load a playlist's address more than
+    /// once. A seek is a new stream with the same <paramref name="session"/>, which ends the one before.
+    /// </summary>
+    private static async Task<Results<Ok<HlsStreamResponse>, ProblemHttpResult>> StartHlsAsync(
+        Guid id, double? start, int? audio, bool? aac, string? session, string? video, string? quality, string? box, string? burn,
+        string? title, int? angle, ClaimsPrincipal principal, PlaybackService playback, SubtitleService subtitles, FilmStreams films, CancellationToken ct)
+    {
+        var (request, problem) = await ConversionAsync(id, start, audio, aac, video, quality, box, burn, title, angle, playback, subtitles, ct);
+        if (request is null) return problem!;
+        try
+        {
+            var stream = await films.StartAsync(request, principal.GetUserId(), string.IsNullOrWhiteSpace(session) ? "default" : session, ct);
+            return TypedResults.Ok(new HlsStreamResponse(stream.Id, $"/api/streams/{stream.Id}/hls/{HlsPlaylist.Master}"));
+        }
+        catch (RemuxException ex)
+        {
+            return Problem(ex);
+        }
+    }
+
+    /// <summary>A playlist, the header or a segment of an HLS stream. 404 when it's gone: the player starts a new stream.</summary>
+    private static IResult HlsFile(string stream, string file, HttpContext http, ClaimsPrincipal principal, FilmStreams films)
+    {
+        if (films.Find(principal.GetUserId(), stream) is not { } film) return TypedResults.NotFound();
+        http.Response.Headers.CacheControl = "no-store";
+        if (film.Playlist(file) is { } text) return TypedResults.Text(text, "application/vnd.apple.mpegurl");
+        if (film.FileFor(file) is not { } path) return TypedResults.NotFound();
+        // A player with enough read ahead stops reading; don't let Kestrel's slow-reader limit break the segment off.
+        if (http.Features.Get<IHttpMinResponseDataRateFeature>() is { } rate) rate.MinDataRate = null;
+        return new SharedFileResult(path, "video/mp4", enableRangeProcessing: true);
+    }
+
     /// <summary>
     /// The next <paramref name="chunk"/> bytes of a stream started by <see cref="RemuxAsync"/>; fewer means the end. 404
     /// when it's gone (replaced by a seek, stopped, idle too long): the player starts a new one where it is.
@@ -410,9 +460,10 @@ public static class PlaybackEndpoints
     }
 
     /// <summary>The player is done with a stream (it left, or the stream it was reading was replaced).</summary>
-    private static async Task<NoContent> StopStreamAsync(string stream, ClaimsPrincipal principal, Remuxer remuxer)
+    private static async Task<NoContent> StopStreamAsync(string stream, ClaimsPrincipal principal, Remuxer remuxer, FilmStreams films)
     {
-        if (remuxer.Find(principal.GetUserId(), stream) is { } process) await process.DisposeAsync();
+        if (films.Find(principal.GetUserId(), stream) is { } film) await film.DisposeAsync();
+        else if (remuxer.Find(principal.GetUserId(), stream) is { } process) await process.DisposeAsync();
         return TypedResults.NoContent();
     }
 
