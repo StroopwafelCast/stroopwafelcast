@@ -1,29 +1,30 @@
 # Radio
 
-Radio plays internet stations, and FM and DAB+ from an RTL-SDR stick on the server. It appears in the sidebar once
-there's a station.
+Radio plays internet stations. It also plays FM and DAB+ stations from an RTL-SDR stick on the server. Radio appears in
+the sidebar when there is a station.
 
 ## Adding stations
 
-Administration → **Radio** → **Add**:
+Go to Administration → **Radio** → **Add** and choose a source:
 
 - **M3U playlist:** a link or a file on the server (M3U or PLS) with internet stations.
-- **Radio tuner:** an RTL-SDR stick for FM and DAB+. **Scan** finds the stations you can receive, with their names and
-  logos. See [TV and radio sticks](tv-and-radio-sticks.md) for the stick itself.
+- **Radio tuner:** an RTL-SDR stick for FM and DAB+. **Scan** finds the stations that you can receive, with their names
+  and logos. For the stick itself, see [TV and radio sticks](tv-and-radio-sticks.md).
 
-A station on both FM and DAB+ is one station: it plays DAB+ when that comes in well, else FM (or always FM, with
-**Prefer FM**). Drag stations into the order everyone sees, and hide the ones nobody listens to.
+If a station is on FM and DAB+, it appears as one station. It plays DAB+ if the reception is good, and FM if not. With
+**Prefer FM**, it always plays FM. You can drag the stations into the order that everyone sees, and hide stations.
 
 ## Listening
 
-- Click a station: it plays in the player bar at the bottom while you browse, and on a phone's lock screen.
-- The bar shows what's playing (the song, from the station or RDS) and a DAB+ station's pictures.
-- Pause and rewind up to half an hour.
-- Hearts make favourites; Home ends with a **Radio** row, favourites first.
-- [Music apps](music-apps.md) play your stations too.
+- Click a station to play it. It plays in the player bar at the bottom while you browse. On a phone, it is also on the
+  lock screen.
+- The bar shows the current song (from the station or RDS) and the pictures of a DAB+ station.
+- You can pause and rewind up to half an hour.
+- Hearts make favourites. The last row on Home is **Radio**, with your favourites first.
+- [Music apps](music-apps.md) also play your stations.
 
 ## One stick, one band
 
-An RTL-SDR stick hears about 2 MHz at a time: one DAB+ multiplex, or FM stations close together. People listening to
-stations in that window share it; someone wanting a station outside it gets "The radio tuner is busy" until the others
-stop. A second stick adds a second window.
+An RTL-SDR stick receives approximately 2 MHz at a time. This is one DAB+ multiplex, or a group of FM stations that are
+near each other. People who listen to stations in that range share the stick. A person who wants a station outside that
+range gets "The radio tuner is busy" until the others stop. A second stick adds a second range.

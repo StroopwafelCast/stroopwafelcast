@@ -1,35 +1,38 @@
 # TV and radio sticks
 
-Antenna or cable TV and FM/DAB+ radio need a USB stick on the server running StroopwafelCast. Internet TV and radio
-need nothing: see [Live TV](live-tv.md) and [Radio](radio.md). Sticks work on Linux, not with Docker Desktop on
-Windows or a Mac.
+For antenna or cable TV and FM/DAB+ radio, you need a USB stick on the server that runs StroopwafelCast. You do not need a
+stick for internet TV and radio. See [Live TV](live-tv.md) and [Radio](radio.md). Sticks work on Linux. They do not work
+with Docker Desktop on Windows or a Mac.
 
 ## A TV tuner stick (DVB-T/T2/C)
 
-For example a Hauppauge WinTV. Free-to-air channels only: encrypted channels need a card and aren't supported.
+An example is a Hauppauge WinTV stick. StroopwafelCast supports only free-to-air channels. Encrypted channels need a
+card, and StroopwafelCast does not support them.
 
-1. Install the stick's firmware on the host computer (`/lib/firmware`). Many need one; your distribution's
-   `linux-firmware` package usually has it, or the maker's site.
-2. In `compose.yaml`, remove the `#` in front of `devices:` and in front of the `/dev/dvb` line, and `docker compose up -d`.
-3. Administration → **Live TV** → **Add** → **TV tuner**, pick the stick, and **Scan**.
+1. Install the firmware of the stick on the host computer (`/lib/firmware`). Many sticks need firmware. The
+   `linux-firmware` package of your distribution usually has it. If not, look on the website of the manufacturer.
+2. In `compose.yaml`, remove the `#` in front of `devices:` and in front of the `/dev/dvb` line.
+3. Run `docker compose up -d`.
+4. Go to Administration → **Live TV** → **Add** → **TV tuner**, choose the stick, and select **Scan**.
 
-The scan finds the channels on the air, with their numbers, and the guide comes from the broadcast itself. A stick with
-two tuners shows two multiplexes at once; everyone watching channels of one multiplex shares a tuner.
+The scan finds the available channels with their numbers. The guide comes from the broadcast. A stick with two tuners
+can show two multiplexes at the same time. All people who watch channels of one multiplex share a tuner.
 
 ## An RTL-SDR stick (FM and DAB+)
 
-The cheap, generic radio sticks (RTL2832U).
+These are the low-cost, generic radio sticks (RTL2832U).
 
-1. Install the `rtl-sdr` package on the host (Debian/Ubuntu: `apt install rtl-sdr`) for its udev rules.
-2. In `compose.yaml`, remove the `#` in front of the `/dev/bus/usb` line under `volumes:` and the
-   `device_cgroup_rules:` lines, and `docker compose up -d`. A stick plugged in later is seen too.
-3. Administration → **Radio** → **Add** → **Radio tuner**, pick the stick, and **Scan**.
+1. Install the `rtl-sdr` package on the host for its udev rules (Debian/Ubuntu: `apt install rtl-sdr`).
+2. In `compose.yaml`, remove the `#` in front of the `/dev/bus/usb` line under `volumes:`. Also remove it in front of the
+   `device_cgroup_rules:` lines.
+3. Run `docker compose up -d`. StroopwafelCast also finds a stick that you connect later.
+4. Go to Administration → **Radio** → **Add** → **Radio tuner**, choose the stick, and select **Scan**.
 
-While a stick's channel or station plays, bars next to its name show the signal: point the antenna for more bars.
+While a channel or station of a stick plays, bars next to its name show the signal. Turn the antenna to get more bars.
 
-StroopwafelCast only opens a stick while someone uses it, so other programs can use it the rest of the time. An
-RTL-SDR stick is never used as a TV tuner.
+StroopwafelCast opens a stick only while a person uses it. Other programs can use the stick at all other times.
+StroopwafelCast never uses an RTL-SDR stick as a TV tuner.
 
 > [!NOTE]
-> Use the normal (bridge) network in `compose.yaml`, not `network_mode: host`: the DAB+ decoder inside has a small web
-> server that should stay inside the container.
+> In `compose.yaml`, use the normal (bridge) network, not `network_mode: host`. The DAB+ decoder has a small web server
+> that must stay in the container.

@@ -1,47 +1,49 @@
 # Live TV
 
-Live TV shows channels with a TV guide, from internet playlists, an IPTV subscription, a tvheadend server or a TV
-tuner stick on the server. It appears in the sidebar once there's something to watch.
+Live TV shows channels with a TV guide. The channels come from internet playlists, an IPTV subscription, a tvheadend
+server or a TV tuner stick on the server. Live TV appears in the sidebar when there is a channel to watch.
 
 ## Adding channels
 
-Administration → **Live TV** → **Add**:
+Go to Administration → **Live TV** → **Add** and choose a source:
 
-- **M3U playlist:** a link or a file on the server (`.m3u`, `.m3u8`). Many playlists name their own guide; the page
-  suggests it. Big playlists (over 1000 channels) ask which groups to bring in, and **Channels at once** is how many
-  streams your provider allows at the same time.
-- **Xtream Codes:** an IPTV subscription by its server, username and password (pasting the provider's `get.php?…`
-  link fills them in). Its guide comes with it, and the page shows until when the subscription runs.
-- **tvheadend:** a [tvheadend](https://tvheadend.org) server you already run, by its address (like
-  `http://192.0.2.10:9981`) and a tvheadend user with streaming rights (leave the username empty when tvheadend lets
-  anyone in). Its TV channels come with their numbers and logos, its channel tags become groups, and its guide comes
-  with it. Recording works as for any other channel: StroopwafelCast records it, not tvheadend.
+- **M3U playlist:** a link or a file on the server (`.m3u`, `.m3u8`).
+  - Many playlists contain the address of their own guide. The page then suggests that guide.
+  - For a large playlist (more than 1000 channels), the page asks which groups you want to add.
+  - **Channels at once** is the number of streams that your provider allows at the same time.
+- **Xtream Codes:** an IPTV subscription with a server, username and password. If you paste the `get.php?…` link of the
+  provider, the page fills them in. The guide is included. The page shows the end date of the subscription.
+- **tvheadend:** a [tvheadend](https://tvheadend.org) server that you already run.
+  - Enter its address (like `http://192.0.2.10:9981`) and a tvheadend user with streaming rights. If tvheadend does not
+    need a user, leave the username empty.
+  - The TV channels keep their numbers and logos. The channel tags become groups. The guide is included.
+  - Recording works as for all other channels. StroopwafelCast makes the recording, not tvheadend.
 - **TV tuner:** a DVB-T/T2/C stick for antenna or cable TV. See [TV and radio sticks](tv-and-radio-sticks.md).
 
 > [!TIP]
-> tvheadend asks for a Digest login by default. Keep its digest hash type on MD5 or SHA-256 (Configuration → General →
+> By default, tvheadend uses a Digest login. Keep its digest hash type on MD5 or SHA-256 (Configuration → General →
 > Base → HTTP server settings).
 
-**Guides** are XMLTV files, a link or a file on the server, plain or gzipped. Channels are matched to the guide by
-their id; for others, pick the guide channel in the channel's row. Tuner channels get their guide from the broadcast
-itself.
+**Guides** are XMLTV files. Use a link or a file on the server, plain or gzipped. StroopwafelCast matches channels to the
+guide by their id. If a channel has no match, choose the guide channel in the row of the channel. Tuner channels get
+their guide from the broadcast.
 
 ## Channels
 
-- In Administration → Live TV, drag channels into the order everyone sees, or hide the ones nobody watches.
-- Everyone gives their own channels a heart: **Favourites** is a group of its own, and favourites come first on
-  Home's **On now** row.
-- Channels a browser can't play as they are (MPEG-TS links, HEVC or AC-3 sound) are converted, like films. See
-  [Video conversion](video-conversion.md).
+- In Administration → Live TV, drag the channels into the order that everyone sees. You can also hide channels.
+- Each person can give channels a heart. **Favourites** is a separate group, and favourites come first in the **On now**
+  row on Home.
+- If a browser cannot play a channel (MPEG-TS links, HEVC or AC-3 sound), StroopwafelCast converts it, as it does for
+  films. See [Video conversion](video-conversion.md).
 
 ## Watching
 
-- **Live TV → Guide:** what's on now and next, a week ahead. Click a programme to watch it, record it or record the
-  series.
-- The live player zaps through the group it was opened from: ↑/↓ (or PageUp/PageDown), **G** for the guide, or type a
-  channel number.
-- Channels that are converted can be paused and rewound, up to half an hour.
-- Everyone watching a channel shares one stream from the provider, so a provider that allows one connection still
-  lets the whole house watch the same channel.
+- **Live TV → Guide** shows the current and next programmes, up to a week ahead. Click a programme to watch it, record it
+  or record the series.
+- The live player changes channels in the group from which you opened it. Use ↑/↓ (or PageUp/PageDown), press **G** for
+  the guide, or type a channel number.
+- You can pause and rewind converted channels, up to half an hour.
+- All people who watch the same channel share one stream from the provider. Thus, they can all watch that channel, even
+  if the provider allows only one connection.
 
 To record programmes and series, see [Recording TV](recording.md).

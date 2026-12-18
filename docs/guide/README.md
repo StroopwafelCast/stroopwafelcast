@@ -1,7 +1,7 @@
 # StroopwafelCast guide
 
-How to install StroopwafelCast and get the most out of it. These pages are also on
-[stroopwafelcast.org](https://stroopwafelcast.org/docs/install/), for the latest release.
+This guide tells you how to install and use StroopwafelCast. The pages for the latest release are also on
+[stroopwafelcast.org](https://stroopwafelcast.org/docs/install/).
 
 ## Getting started
 

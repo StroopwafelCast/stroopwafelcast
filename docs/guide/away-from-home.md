@@ -1,101 +1,108 @@
 # Away from home
 
-StroopwafelCast isn't on the internet by itself: port 8097 is plain HTTP, meant for your own network. To use it away
-from home, pick one of these.
+By default, you cannot open StroopwafelCast from the internet. Port 8097 uses plain HTTP, which is only for your own
+network. To use StroopwafelCast away from home, choose one of these methods.
 
 ## A VPN
 
-The simplest and safest: [Tailscale](https://tailscale.com/), WireGuard or your router's VPN. Your phone joins your
-home network and opens the same address as at home. Nothing is open to the internet.
+A VPN is the simplest and safest method. Use [Tailscale](https://tailscale.com/), WireGuard or the VPN of your router.
+Your phone connects to your home network and opens the same address as at home. Nothing is open to the internet.
 
 ## A reverse proxy with HTTPS
 
 > [!WARNING]
-> A VPN is the better choice. A reverse proxy puts StroopwafelCast on the internet, where anyone can reach its sign-in
-> page and try passwords, and a security hole in it, once found, can be used against your server. If you open it up
-> anyway, give every account a strong password and keep StroopwafelCast up to date. See also
+> A VPN is the better choice. A reverse proxy puts StroopwafelCast on the internet. Anyone can then open the sign-in page
+> and try passwords. An attacker can also use a security problem in StroopwafelCast against your server. If you use a
+> reverse proxy, give every account a strong password and keep StroopwafelCast up to date. See also
 > [What works only at home](#what-works-only-at-home).
 
-To open it from anywhere by name, put it behind a reverse proxy that does HTTPS, such as
-[Caddy](https://caddyserver.com/), Nginx Proxy Manager or Traefik, on a (sub)domain of its own:
-`media.example.com`, not a path like `example.com/media`. Caddy passes on what StroopwafelCast needs by itself. With
-another proxy:
+A reverse proxy lets you open StroopwafelCast by name from any location. Use a proxy that supports HTTPS, such as
+[Caddy](https://caddyserver.com/), Nginx Proxy Manager or Traefik. Give StroopwafelCast its own domain or subdomain, such
+as `media.example.com`. Do not use a path such as `example.com/media`.
 
-- pass on the `Host` header and `X-Forwarded-For` and `X-Forwarded-Proto` (music apps and radio links use them);
-- turn response buffering off for it (Nginx: `proxy_buffering off;`), so films start quickly and a paused one stops
-  reading;
-- allow uploads of a few MB (Nginx: `client_max_body_size 20m;`) for profile pictures and collection images.
+Caddy needs no more settings. For another proxy, do these steps:
 
-**Which proxies are believed:** StroopwafelCast takes the client's address and HTTPS from proxies on your own network
-(private addresses). To narrow that, set `StroopwafelCast__KnownProxies` under `environment:` in `compose.yaml`
-([Optional settings](install.md#optional-settings)) to a comma-separated list of addresses and networks, e.g.
+- Pass on the `Host` header, `X-Forwarded-For` and `X-Forwarded-Proto`. Music apps and radio links use them.
+- Turn off response buffering (Nginx: `proxy_buffering off;`). Films then start quickly, and a paused film stops
+  reading.
+- Allow uploads of a few MB (Nginx: `client_max_body_size 20m;`) for profile pictures and collection images.
+
+**Trusted proxies:** StroopwafelCast accepts the client address and HTTPS from proxies on your own network (private
+addresses). To trust fewer proxies, set `StroopwafelCast__KnownProxies` under `environment:` in `compose.yaml`
+([Optional settings](install.md#optional-settings)). Use a list of addresses and networks with commas between them, e.g.
 `- StroopwafelCast__KnownProxies=192.168.1.2,172.16.0.0/12`.
 
 > [!TIP]
-> On HTTPS, an Xbox opens StroopwafelCast in its TV layout at once. See [On the TV](on-the-tv.md).
+> On HTTPS, an Xbox opens StroopwafelCast in its TV layout immediately. See [On the TV](on-the-tv.md).
 
 ## What works only at home
 
-Open to the internet, StroopwafelCast keeps a few things for your own network:
+When StroopwafelCast is open to the internet, some functions work only on your own network:
 
-- **Setting up:** the first account is made at home. Away from home, setup asks for the **setup code** the server writes
-  to its log while it has no account yet (`docker compose logs stroopwafelcast`).
-- **Administrators** sign in with their password at home. Signed in there, they stay signed in when they leave.
-- **Sign in with a code:** a TV away from home signs in with a password.
-- **HTTPS:** away from home, signing in needs HTTPS ("Away from home, sign in over HTTPS.").
+- **Setup:** create the first account at home. Away from home, setup asks for the **setup code**. The server writes this
+  code to its log while it has no account (`docker compose logs stroopwafelcast`).
+- **Administrators:** administrators sign in with their password at home. They then stay signed in when they leave.
+- **Sign in with a code:** this works only at home. A TV away from home signs in with a password.
+- **HTTPS:** away from home, you must use HTTPS to sign in ("Away from home, sign in over HTTPS.").
 
-Administration → **Sign-in** lets administrators and codes in from anywhere. It also shows **This device** with the
-address StroopwafelCast sees: open it on a phone on mobile data. If that says **Your network**, the proxy doesn't pass on
-`X-Forwarded-For`, and everyone looks like they're at home.
+In Administration → **Sign-in**, you can allow administrators and codes from anywhere. The page also shows **This
+device** with the address that StroopwafelCast sees. To do a test of your proxy, open the page on a phone that uses
+mobile data. If the page says **Your network**, the proxy does not pass on `X-Forwarded-For`. StroopwafelCast then
+treats everyone as if they are at home.
 
-**Guessed passwords:** after several wrong passwords from outside, that account's password sign-in from outside pauses
-for a while, longer each time ("Too many wrong passwords for this account. Try again later."). It never pauses at home,
-or on a device that has signed in to that account before, so guessing can't lock you out. Administration → Sign-in
-lists paused accounts (with **Unpause**) and the last failed sign-ins.
+**Guessed passwords:** after several wrong passwords from outside, StroopwafelCast pauses password sign-in from outside
+for that account. The message is "Too many wrong passwords for this account. Try again later." Each pause is longer than
+the one before it. There is no pause at home, or on a device that signed in to that account before. Thus, another person
+cannot lock you out. Administration → Sign-in shows the paused accounts (with **Unpause**) and the last failed sign-ins.
 
 **Your network** means private addresses (`192.168.…`, `10.…`, `172.16–31.…`) and [Tailscale](https://tailscale.com/).
-To change that, set `StroopwafelCast__HomeNetworks` ([Optional settings](install.md#optional-settings)): `none` (no one
-is home), or a list such as `private,2a02:a46:1234::/64`.
+To change this, set `StroopwafelCast__HomeNetworks` ([Optional settings](install.md#optional-settings)). Use `none` if
+no address is at home, or use a list such as `private,2a02:a46:1234::/64`.
 
 > [!NOTE]
-> At home over IPv6, a device can reach StroopwafelCast from a public IPv6 address and count as away. Open it by its
-> IPv4 address at home (`http://192.168.1.10:8097`), or add your IPv6 network to `StroopwafelCast__HomeNetworks`.
+> At home, a device can connect to StroopwafelCast from a public IPv6 address. StroopwafelCast then treats the device as
+> away from home. To prevent this, open StroopwafelCast by its IPv4 address (`http://192.168.1.10:8097`). You can also
+> add your IPv6 network to `StroopwafelCast__HomeNetworks`.
 
 ## On a server of its own
 
-On a rented server (a VPS) there's no home network. With [Caddy](https://caddyserver.com/) on that server:
+A rented server (a VPS) has no home network. Use [Caddy](https://caddyserver.com/) on that server:
 
-1. In `compose.yaml`, let only Caddy reach StroopwafelCast, and tell it no one is home:
+1. In `compose.yaml`, let only Caddy connect to StroopwafelCast, and set the home network to `none`:
    ```yaml
        ports:
          - "127.0.0.1:8097:8097"
        environment:
          - StroopwafelCast__HomeNetworks=none
    ```
-2. Install Caddy on the server itself, not in Docker (Docker can hide visitors' addresses), with this `Caddyfile`:
+2. Install Caddy on the server itself, not in Docker, because Docker can hide the addresses of visitors. Use this
+   `Caddyfile`:
    ```
    media.example.com {
        reverse_proxy 127.0.0.1:8097
    }
    ```
-3. `docker compose up -d`, then find the setup code: `docker compose logs stroopwafelcast | grep "setup code"`.
-4. Open `https://media.example.com` and create the administrator with that code.
-5. Administration → **Sign-in**: set **Administrators** to **From anywhere** (there's no home to sign in from), and give
-   them a long password. **This device** should show your own address.
-6. Open only ports 22, 80 and 443 in the server's firewall.
+3. Run `docker compose up -d`.
+4. Find the setup code: `docker compose logs stroopwafelcast | grep "setup code"`.
+5. Open `https://media.example.com` and create the administrator with that code.
+6. In Administration → **Sign-in**, set **Administrators** to **From anywhere**, because this server has no home network.
+   Make sure that **This device** shows your own address.
+7. Give the administrators a long password.
+8. In the firewall of the server, open only ports 22, 80 and 443.
 
 ## Blocking addresses with fail2ban
 
-Every failed sign-in is logged with the address it came from, as `Sign-in failed for … from 203.0.113.7 (outside)`.
-[fail2ban](https://github.com/fail2ban/fail2ban) can block an address that keeps failing. With Docker's log going to the
-system journal (in `compose.yaml`, under the service):
+StroopwafelCast logs every failed sign-in with its address, as `Sign-in failed for … from 203.0.113.7 (outside)`.
+[fail2ban](https://github.com/fail2ban/fail2ban) can block an address after many failed sign-ins.
+
+First, send the Docker log to the system journal. Add this to `compose.yaml`, under the service:
 
 ```yaml
     logging:
       driver: journald
 ```
 
-`/etc/fail2ban/filter.d/stroopwafelcast.conf`:
+Then create `/etc/fail2ban/filter.d/stroopwafelcast.conf`:
 
 ```ini
 [Definition]
@@ -103,7 +110,7 @@ failregex = StroopwafelCast\.SignIn: (?:Music app s|S)ign-in failed for .* from 
             StroopwafelCast\.SignIn: Setup refused from <HOST>:
 ```
 
-`/etc/fail2ban/jail.d/stroopwafelcast.conf`:
+Also create `/etc/fail2ban/jail.d/stroopwafelcast.conf`:
 
 ```ini
 [stroopwafelcast]
@@ -117,10 +124,10 @@ findtime = 10m
 bantime = 1h
 ```
 
-This blocks addresses on the computer that runs Caddy, so it works with Caddy on the server itself (as above). Only
-failures from outside your network count.
+fail2ban blocks addresses on the computer that runs Caddy. Thus, Caddy must run on the server itself, as in the steps
+above. fail2ban counts only failed sign-ins from outside your network.
 
 ## Watching on a slow connection
 
-The player's **Quality** menu is on **Auto**: it picks a smaller size when the connection needs it. See
+The default in the **Quality** menu of the player is **Auto**. It selects a smaller size when the connection is slow. See
 [Watching](watching.md#quality).

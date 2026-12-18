@@ -1,52 +1,62 @@
 # Windows
 
-StroopwafelCast installs on Windows 10 or 11 (64-bit) or Windows Server 2019 and later, and runs there as a service:
-it starts with the computer, before anyone signs in.
+StroopwafelCast runs on Windows 10 or 11 (64-bit) and on Windows Server 2019 and later. It runs as a service, so it
+starts with the computer, before a person signs in.
 
 ## Install
 
 1. Download `StroopwafelCast-<version>-win-x64-setup.exe` from the
-   [latest release](https://github.com/StroopwafelCast/stroopwafelcast/releases/latest) and run it. Windows may say
-   "Windows protected your PC" because the installer isn't signed: choose **More info** → **Run anyway**.
-2. When it's done it opens `http://localhost:8097`. Create your account and add libraries with your folders as Windows
-   writes them, for example `D:\Films`, or use **Browse**.
-3. From other devices: `http://<this computer's name or address>:8097`. The installer lets StroopwafelCast through
-   the Windows firewall on private and domain networks. If Windows calls your network **Public**, other devices can't
-   reach it: in Settings → Network & internet, set the network to **Private**.
+   [latest release](https://github.com/StroopwafelCast/stroopwafelcast/releases/latest) and run it. The installer is not
+   signed, so Windows can say "Windows protected your PC". If it does, choose **More info** → **Run anyway**.
+2. After the installation, the installer opens `http://localhost:8097`. Create your account and add libraries. Write
+   your folders as Windows does, for example `D:\Films`, or use **Browse**.
+3. On other devices, open `http://<this computer's name or address>:8097`.
+
+The installer opens the Windows firewall for StroopwafelCast on private and domain networks. If Windows calls your
+network **Public**, other devices cannot connect. In Settings → Network & internet, set the network to **Private**.
 
 ## Folders on a NAS
 
-Use the share's address, `\\nas\films`, not a drive letter: letters you mapped belong to your own sign-in, and the
-service doesn't see them.
+Use the address of the share, `\\nas\films`, not a drive letter. Mapped drive letters belong to your own sign-in, so the
+service does not see them.
 
-The service runs as the computer's system account, so a share that wants a user name and password needs the service
-to run as you: in **Services** (Win+R, `services.msc`), StroopwafelCast → Properties → **Log On** → **This account**,
-your account and password, then restart the service. That account also needs the data folder: in an administrator's
-terminal, `icacls "C:\ProgramData\StroopwafelCast" /grant "%USERNAME%:(OI)(CI)F"`.
+The service runs as the system account of the computer. If a share needs a user name and password, the service must run
+as you:
+
+1. In **Services** (Win+R, `services.msc`), go to StroopwafelCast → Properties → **Log On** → **This account**.
+2. Enter your account and password.
+3. Give that account access to the data folder. Run this command in a terminal as administrator:
+   `icacls "C:\ProgramData\StroopwafelCast" /grant "%USERNAME%:(OI)(CI)F"`.
+4. Restart the service.
 
 ## Where things are kept
 
-- **Its data** (database, artwork, logs, backups) is in `C:\ProgramData\StroopwafelCast`, which only administrators can
-  open. The program is in `C:\Program Files\StroopwafelCast`.
-- **Settings** are in `C:\ProgramData\StroopwafelCast\settings.json`, with the common ones as examples (another port,
-  video conversion): remove the `//` in front of a line, save, and restart StroopwafelCast in
-  Services. Other settings have the same names as in the Docker version's [optional settings](install.md#optional-settings),
-  nested: `StroopwafelCast__Transcoding__Hardware` is `"StroopwafelCast": { "Transcoding": { "Hardware": "…" } }`.
-- **Logs:** Administration → System → **Logs**, or `C:\ProgramData\StroopwafelCast\logs`.
+- **Data:** the database, artwork, logs and backups are in `C:\ProgramData\StroopwafelCast`. Only administrators can
+  open this folder.
+- **Program:** the program is in `C:\Program Files\StroopwafelCast`.
+- **Settings:** the settings are in `C:\ProgramData\StroopwafelCast\settings.json`. The file has examples of the common
+  settings (another port, video conversion). To use one, remove the `//` in front of the line and save the file. Then
+  restart StroopwafelCast in Services.
+- **Other settings:** these have the same names as the [optional settings](install.md#optional-settings) of the Docker
+  version, but nested. For example, `StroopwafelCast__Transcoding__Hardware` is
+  `"StroopwafelCast": { "Transcoding": { "Hardware": "…" } }`.
+- **Logs:** go to Administration → System → **Logs**, or open `C:\ProgramData\StroopwafelCast\logs`.
 
 ## Video conversion
 
-StroopwafelCast uses an NVIDIA card when there is one (only its usual driver is needed), else the processor. See
-[Video conversion](video-conversion.md).
+If the computer has an NVIDIA card, StroopwafelCast uses it. The card needs only its usual driver. Without an NVIDIA
+card, StroopwafelCast uses the processor. See [Video conversion](video-conversion.md).
 
 ## Updating and uninstalling
 
-- **Updating:** download the new installer and run it. It stops StroopwafelCast, keeps your data and settings, and
-  starts it again; the database is backed up to `C:\ProgramData\StroopwafelCast\backups` first.
-- **Uninstalling** (Settings → Apps) asks whether to delete the data too. The answer is no unless you choose yes.
+- **Updating:** download the new installer and run it. The installer stops StroopwafelCast and backs up the database to
+  `C:\ProgramData\StroopwafelCast\backups`. It keeps your data and settings, and starts StroopwafelCast again.
+- **Uninstalling:** go to Settings → Apps. The uninstaller asks if you also want to delete the data. The default answer
+  is no.
 
 ## What Windows doesn't do
 
-- **TV tuner sticks and RTL-SDR radio sticks** need StroopwafelCast in Docker on Linux. Internet TV and radio work.
-- A Docker install can't be moved to Windows as it is: its database names folders as the container sees them
+- **TV tuner sticks and RTL-SDR radio sticks** need StroopwafelCast in Docker on Linux. Internet TV and radio work on
+  Windows.
+- You cannot move a Docker installation to Windows. The Docker database contains the folder names of the container
   (`/media/films`).

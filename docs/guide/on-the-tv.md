@@ -1,49 +1,58 @@
 # On the TV
 
-StroopwafelCast has a TV layout: big, for the couch, and used with a controller or a remote. It covers watching and
-listening: Home, libraries, films and shows, search, the players, Live TV, radio and music.
+StroopwafelCast has a TV layout with large text and controls. You use it with a controller or a remote. The TV layout has
+Home, libraries, films and shows, search, the players, Live TV, radio and music.
 
 ## On an Xbox
 
 Get [**StroopwafelCast** from the Microsoft Store](https://apps.microsoft.com/detail/9PP75K0WPTL7) on the Xbox.
 
-1. The first time it opens, it lists the servers it finds on your network. Choose yours, or type its address.
-2. Sign in (see below: no typing your password). From then on, the app opens your server by itself.
-3. To change server, hold the **View** button for two seconds, or choose **Change server…** in your name's menu.
+1. Open the app. The first time, it shows the servers on your network. Choose your server, or type its address.
+2. Sign in with a code (see [Signing in with a code](#signing-in-with-a-code)). After this, the app opens your server
+   automatically.
+3. To change the server, hold the **View** button for two seconds. You can also choose **Change server…** in the menu
+   under your name.
 
-The browser works too: open the server's address in Microsoft Edge on the Xbox and sign in. To use the controller
-instead of the cursor, hold the **≡** (Menu) button and choose **Use game controls** (hold it again to get the cursor
-back). StroopwafelCast switches to its TV layout by itself: at once when the address is HTTPS, else at the first button
-you press with game controls on.
+You can also use the browser. Open the address of the server in Microsoft Edge on the Xbox and sign in. To use the
+controller instead of the cursor, hold the **≡** (Menu) button and choose **Use game controls**. Hold the button again to
+get the cursor back.
+
+StroopwafelCast changes to its TV layout automatically. If the address uses HTTPS, this occurs immediately. If not, it
+occurs when you press the first button with game controls on.
 
 | Button | |
 |---|---|
-| D-pad or left stick | Move through what's on the page |
+| D-pad or left stick | Move through the items on the page |
 | A | Select |
 | B | Back |
-| X, or a short press of ≡ | The item's menu |
-| Y | Search (held while watching: skip the intro) |
-| Left stick click | The page's filters and sorting |
-| LB / RB | Switch tabs; chapters or channels while watching |
-| LT / RT | A screenful up or down |
+| X, or a short press of ≡ | The menu of the item |
+| Y | Search (hold it while you watch: skip the intro) |
+| Left stick click | The filters and sorting of the page |
+| LB / RB | Change tabs, or change chapters or channels while you watch |
+| LT / RT | One screen up or down |
 
-Clicking the left stick on Home (or pressing ↑ from a page's filters) reaches your name's menu.
+To open the menu under your name, click the left stick on Home. You can also press ↑ from the filters of a page.
 
 ## On another TV or box
 
-Any TV or box with a browser gets the same layout through **TV layout** in your name's menu (top right). That device
-remembers it.
+You can use the same layout on any TV or box with a browser. Choose **TV layout** in the menu under your name (top
+right). That device remembers your choice.
 
 ## Signing in with a code
 
-No typing your password with a controller: on the TV the sign-in page shows a code and a QR code.
+With a code, you do not need to type your password with a controller. The sign-in page on the TV shows a code and a QR
+code.
 
-1. Scan it with your phone (or open the address under it and type the code).
-2. Sign in there if you aren't already, and choose **Sign in as …**.
+1. Scan the QR code with your phone. You can also open the address under it and type the code.
+2. If you are not signed in on the phone, sign in there.
+3. Choose **Sign in as …**.
 
-The TV is signed in. On a computer or phone, **Sign in another device…** in your name's menu does the same.
+The TV is now signed in. On a computer or phone, you can also use **Sign in another device…** in the menu under your
+name.
 
-Codes work at home. A TV away from home (StroopwafelCast behind a [reverse proxy](away-from-home.md#what-works-only-at-home))
-opens on the password form instead, unless an administrator allows codes from anywhere in Administration → **Sign-in**.
-There, move between the fields with the D-pad and press **A** on one to type; **Enter** on the keyboard goes on to
-the password, and from there signs you in.
+Codes work at home. A TV away from home shows the password form instead (StroopwafelCast behind a
+[reverse proxy](away-from-home.md#what-works-only-at-home)). An administrator can allow codes from anywhere in
+Administration → **Sign-in**.
+
+To use the password form, move between the fields with the D-pad, and press **A** on a field to type. **Enter** on the
+keyboard goes to the password. Press **Enter** again to sign in.
