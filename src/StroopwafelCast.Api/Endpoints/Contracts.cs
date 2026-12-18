@@ -392,9 +392,10 @@ public sealed record PlaybackRecording(string? SubTitle, string ChannelName, Dat
 public sealed record PlaybackFile(Guid Id, string Label);
 
 /// <param name="Interlaced">The probe says the fields are interlaced (TV, a recording as broadcast): browsers show them combed, a transcode deinterlaces.</param>
+/// <param name="CodecTag">The codec's name in the container ("hvc1", "hev1"): Apple's players show no picture for HEVC tagged "hev1".</param>
 public sealed record PlaybackVideo(
     int Index, string Codec, string? Profile, int? BitDepth, int? Width, int? Height, double? FrameRate, string? Hdr, int? DvProfile,
-    string? CodecString, long? Bitrate, bool Interlaced);
+    string? CodecString, long? Bitrate, bool Interlaced, string? CodecTag);
 
 /// <param name="BrowserSafe">False for AC-3, E-AC-3, DTS, TrueHD…: always converted, whatever the browser says.</param>
 /// <param name="Copyable">Can be copied into fragmented MP4 as is (AAC, MP3, Opus, FLAC).</param>
@@ -447,6 +448,9 @@ public sealed record SegmentSpan(double Start, double End);
 public sealed record MediaSegmentsInfo(SegmentSpan? Intro, SegmentSpan? Credits, bool Complete);
 
 public sealed record KeyframeResponse(double Time);
+
+/// <summary>A converted stream as HLS: its <paramref name="Id"/> (to end it) and the path of its playlist.</summary>
+public sealed record HlsStreamResponse(string Id, string Url);
 
 public sealed record SubtitleStatusResponse(SubtitleState State, string? Message);
 

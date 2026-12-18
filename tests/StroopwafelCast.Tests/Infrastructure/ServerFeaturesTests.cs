@@ -36,4 +36,9 @@ public sealed class ServerFeaturesTests
     {
         Assert.Contains("picture-subtitles", ServerFeatures.All);
     }
+    [Fact]
+    public void Hls_streams_are_listed()
+    {
+        Assert.Contains("hls-streams", ServerFeatures.All);
+    }
 }

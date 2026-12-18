@@ -26,6 +26,7 @@
 
 ## Quality
 
+- **On the iPhone** (2026-12-18, the user's choice: each seek is a new stream, as on Android): converted streams play as HLS (feature `hls-streams`, [Playback](playback.md), "Converted streams as HLS"). AVPlayer plays only MP4 as it is, so MKV is always a copy. HEVC tagged `hev1` is a copy too (`PlaybackVideo.codecTag`), because AVPlayer plays its sound without a picture. With a server without the feature, the app plays only what needs no conversion and asks for an update of the server. The app ends its stream when the player closes.
 - **Auto follows the connection** (2026-12-13), with the web's rules ([Auto quality](auto-quality.md)): the speed test (`/api/playback/speedtest`) before a film unless the speed remembered for this network (`PlaybackInfo.network`) already says the top fits, down on a stall or a buffer running low, up after a speed test once the buffer stays full. Two differences: expo-video doesn't show the app the bytes, so it judges from the player's buffer (`bufferedPosition`); and a switch restarts the stream at the playhead, as a seek does.
 - **On mobile data** (the user's choices, 2026-12-13): Auto keeps to a limit set in the app's Account (No limit, 1080p, 720p or 480p; 720p unless changed), at once when the phone leaves Wi-Fi. A film no larger than the limit plays as it is. A size picked in the Quality menu plays as picked, on mobile data too. Downloads and DVD titles are left alone.
 - No server change: the speed test and `network` were there before the app's floor.

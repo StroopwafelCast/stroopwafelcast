@@ -194,6 +194,7 @@ builder.Services.AddSingleton<TranscodingSettingsStore>();
 builder.Services.AddSingleton<TranscodeHardware>();
 builder.Services.AddSingleton<TranscodeSlots>();
 builder.Services.AddSingleton<Remuxer>();
+builder.Services.AddSingleton<StroopwafelCast.Core.Playback.Hls.FilmStreams>();
 builder.Services.AddSingleton(sp => new DownloadConversions(sp.GetRequiredService<FfmpegLocator>(),
     ct => sp.GetRequiredService<TranscodeHardware>().GetAsync(ct), sp.GetRequiredService<TranscodeSlots>(),
     sp.GetRequiredService<StroopwafelCastPaths>(), sp.GetRequiredService<ILogger<DownloadConversions>>(), sp.GetRequiredService<DownloadSizes>()));
@@ -391,6 +392,7 @@ if (!isGeneratingOpenApi)
     app.Logger.LogInformation("StroopwafelCast {Version}{Commit}, data in {DataDir}", AppVersion.Version,
         AppVersion.Commit is { } commit ? $" ({commit})" : "", paths.DataDir);
     await DatabaseInitializer.InitializeAsync(app.Services);
+    app.Services.GetRequiredService<StroopwafelCast.Core.Playback.Hls.FilmStreams>().ClearCache();
     _ = app.Services.GetRequiredService<HomeNetwork>(); // a wrong StroopwafelCast:HomeNetworks stops the start, not a sign-in
     await LogSetupCodeAsync(app.Services);
     // The server's id, made now so health never writes (docs/discovery.md).
