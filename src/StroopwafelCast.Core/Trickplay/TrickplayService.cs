@@ -38,6 +38,7 @@ public sealed class TrickplayService(
     MediaWorkGate gate, ActivityTracker activity,
     TranscodeSlots slots,
     DvdCatalog discs,
+    BlurayCatalog blurays,
     IOptions<StroopwafelCastOptions> options,
     ILogger<TrickplayService> logger,
     TaskBoard? board = null)
@@ -222,6 +223,11 @@ public sealed class TrickplayService(
         DvdTitleRef? Title = null)
     {
         public (Guid, DvdTitleRef?) Key => (Id, Title);
+
+        public bool IsBluray => Container == "bluray";
+
+        /// <summary>Read by our own disc readers, which feed ffmpeg's stdin.</summary>
+        public bool Piped => Title is not null || IsBluray;
     }
 
     private enum Outcome { Made, Skipped, Failed, SetAside }
@@ -486,9 +492,9 @@ public sealed class TrickplayService(
     {
         var psi = new ProcessStartInfo(ffmpeg)
         {
-            RedirectStandardError = true, RedirectStandardOutput = true, RedirectStandardInput = c.Title is not null, UseShellExecute = false,
+            RedirectStandardError = true, RedirectStandardOutput = true, RedirectStandardInput = c.Piped, UseShellExecute = false,
         };
-        foreach (var arg in c.Title is null ? TrickplayPlan.Arguments(c.FullPath, c.Video, at, filters, quick) : TrickplayPlan.DiscArguments(filters))
+        foreach (var arg in !c.Piped ? TrickplayPlan.Arguments(c.FullPath, c.Video, at, filters, quick) : TrickplayPlan.DiscArguments(filters, c.IsBluray ? "mpegts" : "mpeg"))
             psi.ArgumentList.Add(arg);
         using var process = Process.Start(psi.Utf8()) ?? throw new InvalidOperationException("Could not start ffmpeg.");
         try { process.PriorityClass = ProcessPriorityClass.BelowNormal; }
@@ -496,7 +502,7 @@ public sealed class TrickplayService(
         var errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(GrabTimeout);
-        var feed = c.Title is { } title ? Task.Run(() => FeedDisc(process, c, title, at, timeout.Token), CancellationToken.None) : Task.FromResult<string?>(null);
+        var feed = c.Piped ? Task.Run(() => FeedDisc(process, c, at, timeout.Token), CancellationToken.None) : Task.FromResult<string?>(null);
         try
         {
             var read = await process.StandardOutput.BaseStream.ReadAtLeastAsync(frame, frame.Length, throwOnEndOfStream: false, timeout.Token);
@@ -516,17 +522,27 @@ public sealed class TrickplayService(
         }
     }
 
+    private Stream OpenDisc(Candidate c, double at)
+    {
+        if (c.Title is not { } title)
+        {
+            var film = blurays.Get(c.FullPath, c.Size, c.Modified);
+            return new BlurayStream(film, [film.Tracks[0]], at, onePicture: true);
+        }
+        var (source, disc) = discs.Get(c.FullPath, c.Size, c.Modified);
+        return new DvdTitleStream(source, disc.TitleSet(title.Vts), title.Pgcn, 0, at);
+    }
+
     /// <summary>
-    /// Feeds ffmpeg a disc title from the VOBU at or before <paramref name="at"/> until it has its picture (it exits) or
+    /// Feeds ffmpeg a disc title from the VOBU at or before <paramref name="at"/> (of a Blu-ray, that one picture) until it has its picture (it exits) or
     /// <see cref="MaxDiscFeed"/> went in; the disc reader's error when it couldn't be read.
     /// </summary>
-    private string? FeedDisc(Process process, Candidate c, DvdTitleRef title, double at, CancellationToken ct)
+    private string? FeedDisc(Process process, Candidate c, double at, CancellationToken ct)
     {
         var input = process.StandardInput.BaseStream;
         try
         {
-            var (source, disc) = discs.Get(c.FullPath, c.Size, c.Modified);
-            using var stream = new DvdTitleStream(source, disc.TitleSet(title.Vts), title.Pgcn, 0, at);
+            using var stream = OpenDisc(c, at);
             var buffer = new byte[64 * 1024];
             for (var fed = 0; fed < MaxDiscFeed && !ct.IsCancellationRequested;)
             {

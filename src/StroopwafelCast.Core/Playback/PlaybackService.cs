@@ -26,10 +26,36 @@ public sealed class PlaybackException(SourceProblem problem, string message) : E
 }
 
 /// <summary>A file ready to play. Times are file-relative: ffprobe's absolute times minus <see cref="StartTime"/>.</summary>
-public sealed record PlaybackSource(MediaFile File, string FullPath, IReadOnlyList<ProbeStream> Streams, DiscTitle? Disc = null)
+public sealed record PlaybackSource(MediaFile File, string FullPath, IReadOnlyList<ProbeStream> Streams, DiscTitle? Disc = null,
+    BlurayDisc? Bluray = null)
 {
     public double StartTime => Disc is null ? (File.StartTimeTicks ?? 0) / (double)TimeSpan.TicksPerSecond : 0;
     public double Duration => Disc?.Duration ?? (File.DurationTicks ?? 0) / (double)TimeSpan.TicksPerSecond;
+
+    /// <summary>
+    /// The source isn't a file ffmpeg can open: it's read by our own disc readers and fed to ffmpeg's stdin (<see cref="OpenPipe"/>).
+    /// A Blu-ray is otherwise played like any file (its picture copied or converted); a DVD has titles, angles and menus.
+    /// </summary>
+    public bool Piped => Disc is not null || Bluray is not null;
+
+    /// <summary>What ffmpeg reads from its stdin for <paramref name="request"/>, and the time in the film it starts at.</summary>
+    public (Stream Stream, double StartTime) OpenPipe(RemuxRequest request)
+    {
+        if (Bluray is { } bluray)
+        {
+            var audio = request.Whole is { } whole ? whole.Tracks.Select(t => t.Audio.Index).ToList() : [request.Audio.Index];
+            var subtitle = request.Transcode?.Burn?.StreamIndex;
+            if (request.Whole is null) bluray.Watching = request.Start;
+            var film = new BlurayStream(bluray,
+                bluray.Tracks.Where(t => t.Type == "video" || t.Type == "audio" && audio.Contains(t.Index) || t.Index == subtitle).ToList(), request.Start);
+            return (film, film.StartTime);
+        }
+        var disc = Disc ?? throw new InvalidOperationException("The source is a file.");
+        var title = request.Whole is not null
+            ? disc.OpenAll(request.Start)
+            : disc.Open(request.Start, request.Audio.Index, request.Transcode?.Burn?.DiscSubpicture);
+        return (title, title.StartTime);
+    }
 
     /// <summary>The chapters to show: the disc title's, else the file's.</summary>
     public IReadOnlyList<Chapter> Chapters => Disc?.Chapters ?? ProbeResults.Chapters(File);
@@ -69,7 +95,8 @@ public sealed record DiscTitle(
 
 /// <summary>Finds the file to play for an item and the keyframe a converted stream starts from.</summary>
 public sealed class PlaybackService(
-    IDbContextFactory<StroopwafelCastDbContext> dbFactory, FfprobeService ffprobe, FfmpegLocator locator, DvdCatalog discs, ILogger<PlaybackService> logger)
+    IDbContextFactory<StroopwafelCastDbContext> dbFactory, FfprobeService ffprobe, FfmpegLocator locator, DvdCatalog discs, BlurayCatalog blurays,
+    ILogger<PlaybackService> logger)
 {
     private static readonly TimeSpan KeyframeTimeout = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan CanvasTimeout = TimeSpan.FromSeconds(15);
@@ -139,7 +166,7 @@ public sealed class PlaybackService(
 
     /// <summary>
     /// A DVD: read from its info files (when the scan hasn't, or read it with an older version), then the title asked for
-    /// or the main title.
+    /// or the main title. A Blu-ray image: its main film.
     /// </summary>
     private async Task<PlaybackSource> ForDiscAsync(StroopwafelCastDbContext db, MediaFile file, string fullPath, DvdTitleRef? title, int angle, CancellationToken ct)
     {
@@ -147,13 +174,12 @@ public sealed class PlaybackService(
         {
             try
             {
-                var (result, _) = await Task.Run(() => ProbeDisc(file, fullPath), ct);
+                var result = await Task.Run(() => ProbeDiscAsync(file, fullPath, ct), ct);
                 ProbeResults.Apply(file, Path.GetFileName(fullPath), result);
-                file.Container = "dvd";
                 file.ProbeError = null;
                 if (file.Item.RuntimeTicks is null && result.DurationTicks is { } ticks) file.Item.RuntimeTicks = ticks;
             }
-            catch (Exception ex) when (ex is DvdException or IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is DvdException or ProbeException or IOException or UnauthorizedAccessException or JsonException)
             {
                 file.ProbeError = ex.Message;
             }
@@ -164,6 +190,11 @@ public sealed class PlaybackService(
             throw new PlaybackException(SourceProblem.Unreadable, $"The disc couldn't be read: {file.ProbeError}");
         try
         {
+            if (file.Container == "bluray")
+            {
+                var bluray = await Task.Run(() => blurays.Get(fullPath, file.Size, file.ModifiedAt), ct);
+                return new PlaybackSource(file, fullPath, ProbeResults.Streams(file), Bluray: bluray);
+            }
             var (source, disc) = await Task.Run(() => discs.Get(fullPath, file.Size, file.ModifiedAt), ct);
             var main = DvdProbe.MainTitle(disc) ?? throw new DvdException("The disc has no titles to play.");
             var chosen = title ?? main;
@@ -179,12 +210,18 @@ public sealed class PlaybackService(
         }
     }
 
-    /// <summary>Reads a disc the way a probe reads a file: its main title as streams, duration and chapters.</summary>
-    public (ProbeResult Result, DvdDisc Disc) ProbeDisc(MediaFile file, string fullPath)
+    /// <summary>Reads a disc the way a probe reads a file: its main title or film as streams, duration and chapters.</summary>
+    private async Task<ProbeResult> ProbeDiscAsync(MediaFile file, string fullPath, CancellationToken ct)
     {
-        var (source, disc) = discs.Get(fullPath, file.Size, file.ModifiedAt);
-        var (result, _, _) = DvdProbe.Probe(source, disc);
-        return (result, disc);
+        try
+        {
+            var (source, disc) = discs.Get(fullPath, file.Size, file.ModifiedAt);
+            return DvdProbe.Probe(source, disc).Result;
+        }
+        catch (BlurayImageException)
+        {
+            return await blurays.Get(fullPath, file.Size, file.ModifiedAt).ProbeAsync(ffprobe, ct);
+        }
     }
 
     /// <summary>
@@ -196,6 +233,7 @@ public sealed class PlaybackService(
     {
         t = Math.Clamp(t, 0, Math.Max(0, source.Duration - 1));
         if (source.Disc is not null) return t; // discs are always transcoded, which starts anywhere
+        if (source.Bluray is { } bluray) return bluray.KeyframeAt(t); // the disc's own seek table
         if (t < 0.5 || source.Video is not { } video || locator.FfprobePath is not { } ffprobePath) return t;
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -253,6 +291,7 @@ public sealed class PlaybackService(
         if (track.StreamIndex is { } index)
         {
             var stream = source.Streams.First(s => s.Index == index);
+            if (source.Bluray is not null) return new BurnIn(index, null, 1920, 1080); // in the pipe; every Blu-ray's frame
             if (stream.Codec == "hdmv_pgs_subtitle")
             {
                 var (width, height) = await PgsCanvasAsync(source, index, ct) ?? (1920, 1080);

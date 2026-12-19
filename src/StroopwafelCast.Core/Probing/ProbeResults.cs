@@ -10,7 +10,7 @@ public static class ProbeResults
     {
         var video = result.Video;
         var audio = result.DefaultAudio;
-        file.Container = result.FormatName == "dvd" ? "dvd" : PlayabilityRules.ContainerOf(fileName);
+        file.Container = result.FormatName is "dvd" or "bluray" ? result.FormatName : PlayabilityRules.ContainerOf(fileName);
         file.DurationTicks = result.DurationTicks;
         file.Bitrate = result.Bitrate;
         file.VideoCodec = video?.Codec;

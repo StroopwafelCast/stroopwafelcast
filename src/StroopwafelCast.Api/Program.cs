@@ -167,6 +167,7 @@ builder.Services.AddSingleton<PlexTv>();
 builder.Services.AddSingleton<PlexSignIns>();
 builder.Services.AddSingleton<JellyfinSignIns>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Discs.DvdCatalog>();
+builder.Services.AddSingleton<StroopwafelCast.Core.Discs.BlurayCatalog>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Discs.DvdMenuPreparer>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Activity.MediaWorkGate>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Trickplay.TrickplayStore>();

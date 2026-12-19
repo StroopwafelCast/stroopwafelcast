@@ -13,8 +13,8 @@ namespace StroopwafelCast.Core.Playback;
 /// copied, any time when it's transcoded), with this audio track; <paramref name="Transcode"/> re-encodes the video.
 /// </summary>
 /// <remarks>
-/// A disc title (<see cref="PlaybackSource.Disc"/>) is piped into ffmpeg from the VOBU at or before the start;
-/// <paramref name="DiscSkip"/> is how far past that VOBU the start is (ffmpeg decodes and drops up to there).
+/// A disc (<see cref="PlaybackSource.Piped"/>) is piped into ffmpeg from the picture at or before the start that decoding
+/// can begin at; <paramref name="DiscSkip"/> is how far past it the start is (a transcode decodes and drops up to there).
 /// </remarks>
 /// <remarks>
 /// <paramref name="Whole"/>: a whole file for a download instead of a stream (<see cref="DownloadConversions"/>): every
@@ -85,6 +85,14 @@ public sealed class Remuxer(FfmpegLocator locator, TranscodeHardware hardware, T
         if (r.Source.Disc is not null) throw new RemuxException("A disc is always converted.");
         var video = r.Source.Video ?? throw new RemuxException("The file has no video stream.");
         var args = new List<string> { "-nostdin", "-hide_banner", "-v", "error" };
+        if (r.Source.Bluray is not null)
+        {
+            // Starts at a keyframe already (BlurayStream), and holds only what's asked for.
+            args.AddRange([.. BlurayInput(r), "-map", "0:v:0", .. AudioMaps(r, "0:a:0"), "-c:v", "copy"]);
+            if (video.Codec == "hevc") args.AddRange(["-tag:v", "hvc1"]);
+            AddAudioAndOutput(args, r);
+            return args;
+        }
         if (r.Start > 0)
         {
             var seek = r.Start + 0.001; // just past the keyframe, so rounding never lands on the one before
@@ -105,6 +113,14 @@ public sealed class Remuxer(FfmpegLocator locator, TranscodeHardware hardware, T
     }
 
     /// <summary>
+    /// A Blu-ray's film on stdin. ffmpeg reads ahead until it knows every track (with DTS-HD: until the limit); the sound comes up to a second
+    /// after the picture it belongs to, which is 10 MB of an Ultra HD disc.
+    /// </summary>
+    internal static List<string> BlurayInput(RemuxRequest r) => r.Whole is null
+        ? ["-analyzeduration", "1500000", "-probesize", "40000000", "-f", "mpegts", "-i", "pipe:0"]
+        : ["-analyzeduration", "30000000", "-probesize", "200000000", "-f", "mpegts", "-i", "pipe:0"];
+
+    /// <summary>
     /// Whether ffmpeg seeks <see cref="SeekStepBack"/> early in a file where that lands on the wrong keyframe: Matroska
     /// with B-frames. MP4 is marked as seeking by presentation time, so ffmpeg doesn't step back; AVI and MPEG-TS seek by
     /// decode time, where stepping back is right.
@@ -123,6 +139,7 @@ public sealed class Remuxer(FfmpegLocator locator, TranscodeHardware hardware, T
         r.Whole is { } whole
             ? [.. whole.Tracks.SelectMany(t => new[] { "-map", r.Source.Disc is { } disc
                 ? "0:i:0x" + disc.FfmpegAudioId(t.Audio.Index).ToString("x", CultureInfo.InvariantCulture)
+                : r.Source.Bluray is { } bluray ? $"0:a:{bluray.AudioPosition(whole.Tracks.Select(x => x.Audio.Index), t.Audio.Index)}"
                 : $"0:{t.Audio.Index}" })]
             : ["-map", input];
 
@@ -143,10 +160,12 @@ public sealed class Remuxer(FfmpegLocator locator, TranscodeHardware hardware, T
         // config and Chrome refused the stream.
         var adts = !r.ConvertAudio && r.Audio.Codec == "aac" && r.Source.File.Container == "ts";
         if (adts) args.AddRange(["-bsf:a", "aac_adtstoasc"]);
+        // A Blu-ray's copied AC-3 too says its settings only in its first packet.
+        var waits = adts || !r.ConvertAudio && r.Source.Bluray is not null;
         args.AddRange([
             "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1",
             "-max_muxing_queue_size", "4096", "-avoid_negative_ts", "make_zero",
-            "-f", "mp4", "-movflags", adts ? "frag_keyframe+empty_moov+default_base_moof+delay_moov" : "frag_keyframe+empty_moov+default_base_moof",
+            "-f", "mp4", "-movflags", waits ? "frag_keyframe+empty_moov+default_base_moof+delay_moov" : "frag_keyframe+empty_moov+default_base_moof",
             "-frag_duration", "2000000",
             "pipe:1",
         ]);
@@ -176,7 +195,7 @@ public sealed class Remuxer(FfmpegLocator locator, TranscodeHardware hardware, T
                 if (ts && audio.Codec == "aac") args.AddRange([$"-bsf:a:{n}", "aac_adtstoasc"]);
             }
             // A disc's pipe carries no languages: the disc's own (two letters there, three in an MP4), for the player's list.
-            if (r.Source.Disc is not null && Languages.FromCode(audio.Language) is { } language)
+            if (r.Source.Piped && Languages.FromCode(audio.Language) is { } language)
                 args.AddRange([$"-metadata:s:a:{n}", $"language={language.Code}"]);
         }
         args.AddRange([
@@ -199,13 +218,14 @@ public sealed class Remuxer(FfmpegLocator locator, TranscodeHardware hardware, T
     public async Task<RemuxProcess> StartAsync(RemuxRequest request, Guid userId, string session, CancellationToken ct)
     {
         var ffmpeg = locator.FfmpegPath ?? throw new RemuxException("ffmpeg isn't available.");
-        if (request.Source.Disc is { } disc)
+        if (request.Source.Piped)
         {
-            // Where the pipe will start: the VOBU at or before the start (a few sector reads).
+            // Where the pipe will start: the picture at or before the start (a few reads).
             try
             {
-                using var probe = disc.Open(request.Start, request.Audio.Index, request.Transcode?.Burn?.DiscSubpicture);
-                request = request with { DiscSkip = Math.Max(0, request.Start - probe.StartTime) };
+                var (probe, startTime) = request.Source.OpenPipe(request);
+                await probe.DisposeAsync();
+                request = request with { DiscSkip = Math.Max(0, request.Start - startTime) };
             }
             catch (Exception ex) when (ex is Discs.DvdException or IOException)
             {
@@ -251,17 +271,17 @@ public sealed class Remuxer(FfmpegLocator locator, TranscodeHardware hardware, T
 
     private async Task<RemuxProcess> RunAsync(string ffmpeg, List<string> args, RemuxRequest request, string key, TranscodeRun? transcode, CancellationToken ct)
     {
-        var disc = request.Source.Disc;
+        var piped = request.Source.Piped;
         var psi = new ProcessStartInfo(ffmpeg)
         {
-            RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = disc is not null, UseShellExecute = false,
+            RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = piped, UseShellExecute = false,
             CreateNoWindow = true,
         };
         if (transcode is not null) args.InsertRange(args.IndexOf("pipe:1"), ["-progress", "pipe:2", "-stats_period", "5"]);
         foreach (var arg in args) psi.ArgumentList.Add(arg);
         var process = Process.Start(psi.Utf8()) ?? throw new RemuxException("Could not start ffmpeg.");
         try { process.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
-        if (disc is not null) _ = Task.Run(() => PipeDiscAsync(process, disc, request, logger), CancellationToken.None);
+        if (piped) _ = Task.Run(() => PipeAsync(process, request, logger), CancellationToken.None);
 
         var stream = new RemuxProcess(process, transcode, request.Start)
         {
@@ -301,17 +321,15 @@ public sealed class Remuxer(FfmpegLocator locator, TranscodeHardware hardware, T
     }
 
     /// <summary>
-    /// Feeds a disc title into ffmpeg's stdin. ffmpeg's own pace holds it back (the player reads ahead only so far, then
+    /// Feeds a disc's title or film into ffmpeg's stdin. ffmpeg's own pace holds it back (the player reads ahead only so far, then
     /// ffmpeg stops reading); when ffmpeg goes away the write fails and this ends.
     /// </summary>
     /// <remarks>A whole title for a download (<see cref="RemuxRequest.Whole"/>) comes with every audio stream.</remarks>
-    internal static async Task PipeDiscAsync(Process process, DiscTitle disc, RemuxRequest request, ILogger logger)
+    public static async Task PipeAsync(Process process, RemuxRequest request, ILogger logger)
     {
         try
         {
-            await using var input = request.Whole is not null
-                ? disc.OpenAll(request.Start)
-                : disc.Open(request.Start, request.Audio.Index, request.Transcode?.Burn?.DiscSubpicture);
+            await using var input = request.Source.OpenPipe(request).Stream;
             await input.CopyToAsync(process.StandardInput.BaseStream, 256 * 1024);
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
