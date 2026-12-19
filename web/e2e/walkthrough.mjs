@@ -319,6 +319,8 @@ await page
   .getByRole("alertdialog")
   .getByRole("button", { name: "Remove" })
   .click()
+// The message comes when the server removed it. The table is hidden from getByRole while the dialog is open.
+await page.getByText("Removed Temp").waitFor()
 await page
   .getByRole("cell", { name: "Temp", exact: true })
   .waitFor({ state: "detached" })
