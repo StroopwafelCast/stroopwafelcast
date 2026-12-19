@@ -20,8 +20,9 @@ public sealed class VideoFrames(FfmpegLocator locator, ILogger<VideoFrames> logg
     /// <summary>The average brightness (0–255) below which a frame is a fade or a night scene: a later one is tried.</summary>
     public const double Dark = 28;
 
-    /// <summary>Where a frame is taken, as parts of the video: past the intro, before the end gives much away.</summary>
-    private static readonly double[] Moments = [0.2, 0.35, 0.5];
+    /// <summary>Where a frame is taken, as parts of the video: past the intro, before the end gives much away. The start only
+    /// when those gave nothing: a short video can have one keyframe, its first.</summary>
+    private static readonly double[] Moments = [0.2, 0.35, 0.5, 0];
 
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
 
@@ -46,6 +47,7 @@ public sealed class VideoFrames(FfmpegLocator locator, ILogger<VideoFrames> logg
             var quick = TrickplayPlan.QuickOpen(container);
             foreach (var moment in Moments)
             {
+                if (moment == 0 && best is not null) break;
                 var at = duration * moment;
                 var frame = quick ? await GrabAsync(ffmpeg, TrickplayPlan.Arguments(path, video, at, filters, quick: true), width * height * 4, ct) : null;
                 if (frame is null)

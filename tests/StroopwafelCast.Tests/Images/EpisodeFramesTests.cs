@@ -156,6 +156,22 @@ public sealed class EpisodeFramesTests : IAsyncLifetime
         Assert.IsType<ImageLookup.Found>(await store.GetAsync(episode.PrimaryImageId!.Value, episode.PrimaryImageHash!, 240, default));
     }
 
+    [Fact]
+    [Trait("Category", "Media")]
+    public async Task A_short_video_with_one_keyframe_gives_its_first_frame()
+    {
+        var tools = Ffmpeg();
+        var path = Path.Combine(_dir, "short.mkv");
+        using (var ffmpeg = Process.Start(Path.Combine(tools, "ffmpeg"), ["-v", "error", "-f", "lavfi", "-i", "color=c=lime:s=320x180:r=24:d=2",
+                   "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "48", path]))
+        {
+            await ffmpeg.WaitForExitAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(0, ffmpeg.ExitCode);
+        }
+        var frames = new VideoFrames(new FfmpegLocator(tools), new CapturingLogger<VideoFrames>());
+        Assert.True(await frames.SaveAsync(path, "mkv", Video, 2, Path.Combine(_dir, "short.jpg"), TestContext.Current.CancellationToken));
+    }
+
     private static string Ffmpeg()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)

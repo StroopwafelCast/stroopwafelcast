@@ -45,6 +45,8 @@ const errors = []
 let speedTestFails = false
 /** Set while channels StroopwafelCast converts are first played: the proxy's 409 ("converted from now on, ask again") isn't an error. */
 let convertingChannels = false
+/** Set while the wizard gives a folder that the server must refuse: its 400 isn't an error. */
+let refusingFolder = false
 // A failed step: keep a picture and the page text of where it got stuck. (A top-level await that rejects ends up here.)
 process.on("uncaughtException", async (e) => {
   console.log(String(e?.stack ?? e))
@@ -70,6 +72,7 @@ page.on("console", (m) => {
   if (m.type() !== "error" || /status of 401/.test(m.text())) return
   if (speedTestFails && /status of 503/.test(m.text())) return
   if (convertingChannels && /status of 409/.test(m.text())) return
+  if (refusingFolder && /status of 400/.test(m.text())) return
   errors.push(`console: ${m.text()}`)
   console.log(`console: ${m.text()}`)
 })
@@ -182,8 +185,10 @@ await next()
 await heading("Your music")
 await page.getByRole("button", { name: "Skip" }).click()
 await heading("Ready")
+refusingFolder = true
 await page.getByRole("button", { name: "Finish" }).click()
 await page.getByText(/^Already used by the library/).waitFor()
+refusingFolder = false
 await heading("Your TV shows")
 await browseTo(`${MEDIA}/Series`, { shotName: "02-setup-folder-picker" })
 await next()
