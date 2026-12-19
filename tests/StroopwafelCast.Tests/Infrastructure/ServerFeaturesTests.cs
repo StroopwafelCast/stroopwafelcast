@@ -40,5 +40,6 @@ public sealed class ServerFeaturesTests
     public void Hls_streams_are_listed()
     {
         Assert.Contains("hls-streams", ServerFeatures.All);
+        Assert.Contains("picture-area", ServerFeatures.All);
     }
 }

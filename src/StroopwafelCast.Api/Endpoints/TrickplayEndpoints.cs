@@ -25,7 +25,8 @@ public static class TrickplayEndpoints
     {
         if (!TitleOf(title, out var disc) || await trickplay.StateAsync(id, ct, disc) is not { } state) return TypedResults.NoContent();
         var m = state.Manifest;
-        return TypedResults.Ok(new TrickplayInfo(m.Interval, m.Width, m.Height, m.Columns, m.Rows, m.Count, m.Total, state.Version));
+        return TypedResults.Ok(new TrickplayInfo(m.Interval, m.Width, m.Height, m.Columns, m.Rows, m.Count, m.Total, state.Version,
+            m.Picture == PictureArea.Whole ? null : m.Picture));
     }
 
     /// <summary>A sheet of 10 × 10 thumbnails; cached for good, since the version (the file's stamp) is in the URL.</summary>

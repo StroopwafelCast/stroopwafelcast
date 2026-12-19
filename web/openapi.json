@@ -11939,6 +11939,33 @@
           }
         }
       },
+      "PictureArea": {
+        "required": [
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number",
+            "format": "double"
+          },
+          "y": {
+            "type": "number",
+            "format": "double"
+          },
+          "width": {
+            "type": "number",
+            "format": "double"
+          },
+          "height": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "PictureSubtitlePage": {
         "required": [
           "complete",
@@ -16051,7 +16078,8 @@
           "rows",
           "count",
           "total",
-          "version"
+          "version",
+          "picture"
         ],
         "type": "object",
         "properties": {
@@ -16085,6 +16113,16 @@
           },
           "version": {
             "type": "string"
+          },
+          "picture": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PictureArea"
+              }
+            ]
           }
         }
       },

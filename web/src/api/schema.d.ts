@@ -9016,6 +9016,16 @@ export interface components {
             name: string;
             image: null | components["schemas"]["ImageRef"];
         };
+        PictureArea: {
+            /** Format: double */
+            x: number;
+            /** Format: double */
+            y: number;
+            /** Format: double */
+            width: number;
+            /** Format: double */
+            height: number;
+        };
         PictureSubtitlePage: {
             complete: boolean;
             /** Format: int64 */
@@ -10043,6 +10053,7 @@ export interface components {
             /** Format: int32 */
             total: number;
             version: string;
+            picture: null | components["schemas"]["PictureArea"];
         };
         TunerDeviceResponse: {
             key: string;

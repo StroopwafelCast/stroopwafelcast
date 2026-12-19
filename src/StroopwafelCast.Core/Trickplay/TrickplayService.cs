@@ -126,7 +126,7 @@ public sealed class TrickplayService(
         var dir = store.DirOf(fileId, row.Size, row.ModifiedAt, title);
         var version = TrickplayStore.Stamp(row.Size, row.ModifiedAt);
         var manifest = store.Read(dir);
-        if (manifest is { Complete: true }) return new TrickplayState(manifest, version);
+        if (manifest is { Complete: true }) return new TrickplayState(Measured(dir, manifest), version);
 
         var makes = row.On && video is not null && duration > 0 && row.MissingSince is null && row.ProbeError is null &&
                     !row.IsOffline && locator.FfmpegPath is not null && !TrickplayStore.FailedLately(dir, DateTime.UtcNow);
@@ -139,6 +139,32 @@ public sealed class TrickplayService(
         var total = TrickplayPlan.Count(duration, trickplay.IntervalSeconds);
         return new TrickplayState(
             new TrickplayManifest(trickplay.IntervalSeconds, width, height, TrickplayPlan.Columns, TrickplayPlan.Rows, 0, total), version);
+    }
+
+    private readonly Lock _measuring = new();
+
+    /// <summary>
+    /// The manifest with where the picture is inside black bars: measured once, when someone first asks (so videos whose
+    /// previews are older get it too), from the sheets (~0.1 s for a film).
+    /// </summary>
+    private TrickplayManifest Measured(string dir, TrickplayManifest manifest)
+    {
+        if (manifest.Picture is not null) return manifest;
+        lock (_measuring)
+        {
+            if (store.Read(dir) is { Picture: not null } done) return done;
+            try
+            {
+                if (BlackBars.Measure(dir, manifest) is not { } picture) return manifest;
+                manifest = manifest with { Picture = picture };
+                store.Write(dir, manifest);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogDebug("Couldn't keep where the picture is in {Dir}: {Error}", dir, ex.Message);
+            }
+            return manifest;
+        }
     }
 
     /// <summary>

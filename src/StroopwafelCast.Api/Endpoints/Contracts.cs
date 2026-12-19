@@ -1,3 +1,4 @@
+using StroopwafelCast.Core.Trickplay;
 using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.Playback;
 using StroopwafelCast.Core.Naming;
@@ -435,8 +436,10 @@ public sealed record PlaybackChapter(double Start, string? Title);
 /// A video's seek previews: <c>Count</c> of <c>Total</c> thumbnails made (complete when equal), one per <c>Interval</c>
 /// seconds (thumbnail k stands for <c>[k · interval, (k + 1) · interval)</c>), each <c>Width</c> × <c>Height</c>, in
 /// sheets of <c>Columns</c> × <c>Rows</c> at <c>/api/files/{id}/trickplay/{n}.webp?v={version}</c>.
+/// <c>Picture</c> (feature <c>picture-area</c>): the part of the frame inside black bars, for players to fit to the
+/// window; null without bars, and until every thumbnail is made.
 /// </summary>
-public sealed record TrickplayInfo(double Interval, int Width, int Height, int Columns, int Rows, int Count, int Total, string Version);
+public sealed record TrickplayInfo(double Interval, int Width, int Height, int Columns, int Rows, int Count, int Total, string Version, PictureArea? Picture);
 
 /// <summary>A stretch of a file in file-relative seconds.</summary>
 public sealed record SegmentSpan(double Start, double End);

@@ -1,7 +1,6 @@
 import { useEffect, useState, type RefObject } from "react"
 import { fetchClient } from "@/api/client"
 import type { components } from "@/api/schema"
-import { containRect } from "@/components/disc/picture-rect"
 import { problemMessage } from "@/components/metadata/use-refresh-item"
 import { mergeUnits, unitAt } from "./disc-subtitles"
 import { placeUnit, type Rect } from "./picture-units"
@@ -22,6 +21,8 @@ export function FilePictureSubtitles({
   fileId,
   trackKey,
   video,
+  picture,
+  box,
   offset,
   videoRef,
   onState,
@@ -30,6 +31,9 @@ export function FilePictureSubtitles({
   trackKey: string
   /** The file's coded size, which the frame is fitted to. */
   video: { width: number; height: number }
+  /** Where the video's frame is in the player, and the player's size (useFrameRect). */
+  picture: Rect
+  box: { width: number; height: number }
   /** The playing stream's start in the file (the element's time 0). */
   offset: number
   videoRef: RefObject<HTMLVideoElement | null>
@@ -86,44 +90,6 @@ export function FilePictureSubtitles({
     }
   }, [fileId, trackKey, onState])
 
-  // Where the picture is in the element (shown whole).
-  const [box, setBox] = useState<{
-    picture: Rect
-    width: number
-    height: number
-  }>({
-    picture: { x: 0, y: 0, width: 0, height: 0 },
-    width: 0,
-    height: 0,
-  })
-  useEffect(() => {
-    const v = videoRef.current
-    if (!v) return
-    const measure = () =>
-      setBox({
-        picture:
-          v.videoWidth > 0
-            ? containRect(
-                v.clientWidth,
-                v.clientHeight,
-                v.videoWidth / v.videoHeight
-              )
-            : { x: 0, y: 0, width: 0, height: 0 },
-        width: v.clientWidth,
-        height: v.clientHeight,
-      })
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(v)
-    v.addEventListener("loadedmetadata", measure)
-    v.addEventListener("resize", measure)
-    return () => {
-      observer.disconnect()
-      v.removeEventListener("loadedmetadata", measure)
-      v.removeEventListener("resize", measure)
-    }
-  }, [videoRef])
-
   // The unit on screen, looked up every frame; React only hears of a change.
   const [shown, setShown] = useState<Unit | null>(null)
   useEffect(() => {
@@ -142,8 +108,8 @@ export function FilePictureSubtitles({
     return () => cancelAnimationFrame(frame)
   }, [units, offset, videoRef])
 
-  if (!shown || box.picture.width <= 0) return null
-  const at = placeUnit(shown, read.frame, video, box.picture, box)
+  if (!shown || picture.width <= 0) return null
+  const at = placeUnit(shown, read.frame, video, picture, box)
   return (
     <img
       alt=""
