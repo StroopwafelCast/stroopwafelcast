@@ -64,12 +64,20 @@ public sealed class FilmStream : IAsyncDisposable
     /// </summary>
     public Task Ready => _ready.Task;
 
-    /// <summary>The text of a playlist, or null when <paramref name="name"/> isn't one.</summary>
+    /// <summary>
+    /// The text of a playlist, or null when <paramref name="name"/> isn't one. Until the player asks for its first segment
+    /// the playlist stays short, so that the player starts at the beginning (<see cref="HlsPlaylist.StartCount"/>).
+    /// </summary>
     public string? Playlist(string name)
     {
         if (name == HlsPlaylist.Master) return _master;
         if (name != HlsPlaylist.Media) return null;
-        lock (_lock) return HlsPlaylist.MediaOf([.. _segments.Select(s => s.Duration)], _ended);
+        lock (_lock)
+        {
+            List<double> durations = [.. _segments.Select(s => s.Duration)];
+            var count = _askedTo > 0 ? durations.Count : HlsPlaylist.StartCount(durations);
+            return HlsPlaylist.MediaOf(durations[..count], _ended && count == durations.Count);
+        }
     }
 
     /// <summary>The path of the header or a segment, or null when there's none by that name (or not any more).</summary>
