@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Claims;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using StroopwafelCast.Api.Auth;
 using StroopwafelCast.Api.Infrastructure;
@@ -333,7 +334,7 @@ public static class PlaybackEndpoints
         try
         {
             process = await remuxer.StartAsync(request, principal.GetUserId(),
-                string.IsNullOrWhiteSpace(session) ? "default" : session, cancel.Token);
+                string.IsNullOrWhiteSpace(session) ? "default" : session, App(http), cancel.Token);
         }
         catch (RemuxException ex)
         {
@@ -408,6 +409,10 @@ public static class PlaybackEndpoints
         return (new RemuxRequest(source, from, track, convert, transcode), null);
     }
 
+    /// <summary>Which phone app asks: its sign-in's token, hashed. Null for a browser, where two tabs may both play.</summary>
+    private static string? App(HttpContext http) =>
+        AppTokenHandler.TokenOf(http.Request) is { } token ? Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))) : null;
+
     private static ProblemHttpResult Problem(RemuxException ex) => TypedResults.Problem(
         statusCode: ex.Busy ? StatusCodes.Status503ServiceUnavailable : StatusCodes.Status500InternalServerError, title: ex.Message);
 
@@ -418,13 +423,14 @@ public static class PlaybackEndpoints
     /// </summary>
     private static async Task<Results<Ok<HlsStreamResponse>, ProblemHttpResult>> StartHlsAsync(
         Guid id, double? start, int? audio, bool? aac, string? session, string? video, string? quality, string? box, string? burn,
-        string? title, int? angle, ClaimsPrincipal principal, PlaybackService playback, SubtitleService subtitles, FilmStreams films, CancellationToken ct)
+        string? title, int? angle, HttpContext http, ClaimsPrincipal principal, PlaybackService playback, SubtitleService subtitles, FilmStreams films,
+        CancellationToken ct)
     {
         var (request, problem) = await ConversionAsync(id, start, audio, aac, video, quality, box, burn, title, angle, playback, subtitles, ct);
         if (request is null) return problem!;
         try
         {
-            var stream = await films.StartAsync(request, principal.GetUserId(), string.IsNullOrWhiteSpace(session) ? "default" : session, ct);
+            var stream = await films.StartAsync(request, principal.GetUserId(), string.IsNullOrWhiteSpace(session) ? "default" : session, App(http), ct);
             return TypedResults.Ok(new HlsStreamResponse(stream.Id, $"/api/streams/{stream.Id}/hls/{HlsPlaylist.Master}"));
         }
         catch (RemuxException ex)

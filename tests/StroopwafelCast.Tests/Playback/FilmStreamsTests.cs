@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using StroopwafelCast.Core.Activity;
 using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.Playback;
@@ -66,6 +67,7 @@ public sealed class FilmStreamsTests : IDisposable
     private static readonly Guid User = Guid.Parse("0c0ffee0-0000-4000-8000-000000000001");
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "swc-hls-" + Guid.NewGuid().ToString("N"));
     private readonly string? _ffmpegDir = FindFfmpeg();
+    private readonly ActivityTracker _activity = new(TimeProvider.System);
 
     public FilmStreamsTests() => Directory.CreateDirectory(_dir);
 
@@ -95,7 +97,7 @@ public sealed class FilmStreamsTests : IDisposable
     // Only copies here: those never ask what the GPU can do.
     private FilmStreams Streams(out Remuxer remuxer)
     {
-        remuxer = new Remuxer(new FfmpegLocator(_ffmpegDir), null!, new TranscodeSlots(), new CapturingLogger<Remuxer>());
+        remuxer = new Remuxer(new FfmpegLocator(_ffmpegDir), null!, new TranscodeSlots(), _activity, new CapturingLogger<Remuxer>());
         return new FilmStreams(remuxer, new StroopwafelCastPaths(Path.Combine(_dir, "data")), new CapturingLogger<FilmStreams>());
     }
 
@@ -155,7 +157,7 @@ public sealed class FilmStreamsTests : IDisposable
         NeedFfmpeg();
         await using var streams = Streams(out var remuxer);
         await using var _ = remuxer;
-        var stream = await streams.StartAsync(await FilmAsync(gop), User, "s1", TestContext.Current.CancellationToken);
+        var stream = await streams.StartAsync(await FilmAsync(gop), User, "s1", null, TestContext.Current.CancellationToken);
 
         // The playlist stays short until the player asks for a segment, so that it starts at the first one.
         var first = await SettledAsync(stream);
@@ -203,8 +205,8 @@ public sealed class FilmStreamsTests : IDisposable
         await using var streams = Streams(out var remuxer);
         await using var _ = remuxer;
         var request = await FilmAsync(50);
-        var first = await streams.StartAsync(request, User, "s1", TestContext.Current.CancellationToken);
-        var second = await streams.StartAsync(request with { Start = 100 }, User, "s1", TestContext.Current.CancellationToken);
+        var first = await streams.StartAsync(request, User, "s1", null, TestContext.Current.CancellationToken);
+        var second = await streams.StartAsync(request with { Start = 100 }, User, "s1", null, TestContext.Current.CancellationToken);
 
         Assert.Null(streams.Find(User, first.Id));
         Assert.False(Directory.Exists(Path.Combine(_dir, "data", "cache", "films", first.Id)));
@@ -218,12 +220,56 @@ public sealed class FilmStreamsTests : IDisposable
     }
 
     [Fact]
+    public async Task An_app_that_starts_again_ends_the_stream_it_left()
+    {
+        NeedFfmpeg();
+        await using var streams = Streams(out var remuxer);
+        await using var _ = remuxer;
+        var ct = TestContext.Current.CancellationToken;
+        var request = await FilmAsync(50);
+        await remuxer.StartAsync(request, User, "tab", null, ct);
+        var left = await remuxer.StartAsync(request, User, "app-1", "phone", ct);
+        var now = await remuxer.StartAsync(request, User, "app-2", "phone", ct); // a third, were the first still there
+
+        Assert.Null(remuxer.Find(User, left.Id));
+        Assert.Same(now, remuxer.Of(User, "app-2"));
+        Assert.NotNull(remuxer.Of(User, "tab"));
+    }
+
+    [Fact]
+    public async Task A_player_that_went_silent_gives_up_its_place()
+    {
+        NeedFfmpeg();
+        await using var streams = Streams(out var remuxer);
+        await using var _ = remuxer;
+        var ct = TestContext.Current.CancellationToken;
+        var request = await FilmAsync(50);
+        await remuxer.StartAsync(request, User, "silent", null, ct);
+        await remuxer.StartAsync(request, User, "open", null, ct);
+        Assert.True((await Assert.ThrowsAsync<RemuxException>(() => remuxer.StartAsync(request, User, "third", null, ct))).Busy);
+
+        var before = Remuxer.SilentAfter;
+        try
+        {
+            Remuxer.SilentAfter = TimeSpan.FromSeconds(1); // the wait above was longer
+            _activity.Report(new ActivitySession(User, "open", Core.Activity.ActivityKind.Video, null, null, null, null, false, null, null, null, default, default));
+            await remuxer.StartAsync(request, User, "third", null, ct);
+        }
+        finally
+        {
+            Remuxer.SilentAfter = before;
+        }
+        Assert.Null(remuxer.Of(User, "silent"));
+        Assert.NotNull(remuxer.Of(User, "open"));
+    }
+
+    [Fact]
     public async Task A_stream_that_ffmpeg_s_end_cut_short_is_gone_rather_than_ended()
     {
         NeedFfmpeg();
         await using var streams = Streams(out var remuxer);
         await using var _ = remuxer;
-        var stream = await streams.StartAsync(await FilmAsync(50), User, "s1", TestContext.Current.CancellationToken);
+        var stream = await streams.StartAsync(await FilmAsync(50), User, "s1", null, TestContext.Current.CancellationToken);
         await remuxer.Of(User, "s1")!.DisposeAsync(); // the same session started another kind of stream
         for (var i = 0; i < 100 && streams.Find(User, stream.Id) is not null; i++)
         {
