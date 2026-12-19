@@ -41,6 +41,8 @@ Plex.
 - **Chapters:** if the file has chapters, the player shows marks on the seek bar and a Chapters menu.
 - **Seek previews:** point at the seek bar or drag it to see a thumbnail of that moment. The thumbnails appear after the
   library makes them.
+- **Black bars:** some files have black bars inside the picture. In a wide window, the player leaves them out and shows the
+  film larger. It does this after the library makes the seek previews of the film.
 - **Skip intro and Up next:** during the intro of an episode, the **Skip intro** button goes to the end of the intro. At
   the end credits, the next episode appears with a countdown.
 - **Touch screens:** a tap shows or hides the controls. It never pauses the film.

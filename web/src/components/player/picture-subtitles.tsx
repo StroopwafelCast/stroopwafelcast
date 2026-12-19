@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type RefObject } from "react"
 import { fetchClient } from "@/api/client"
 import { decodePixels, paint } from "@/components/disc/overlay"
-import { containRect } from "@/components/disc/picture-rect"
 import { mergeUnits, unitAt, type DiscUnit } from "./disc-subtitles"
+import { keptInside, type Rect } from "./picture-units"
 
 const NONE: DiscUnit[] = []
 const NO_PALETTE: string[] = []
@@ -22,6 +22,8 @@ export function PictureSubtitles({
   stream,
   forcedOnly,
   storage,
+  picture,
+  box,
   videoRef,
 }: {
   fileId: string
@@ -33,6 +35,9 @@ export function PictureSubtitles({
   forcedOnly: boolean
   /** The disc's storage frame (720 × 576 for PAL): the units' coordinates. */
   storage: { width: number; height: number }
+  /** Where the video's frame is in the player, and the player's size (useFrameRect). */
+  picture: Rect
+  box: { width: number; height: number }
   videoRef: RefObject<HTMLVideoElement | null>
 }) {
   const key = `${fileId}:${title}:${angle}:${stream}`
@@ -77,33 +82,8 @@ export function PictureSubtitles({
     }
   }, [fileId, title, stream, angle, key, videoRef])
 
-  // Where the picture is in the element (shown whole), so the storage frame lands on it.
   const canvas = useRef<HTMLCanvasElement>(null)
-  const [rect, setRect] = useState({ x: 0, y: 0, width: 0, height: 0 })
-  useEffect(() => {
-    const v = videoRef.current
-    if (!v) return
-    const measure = () =>
-      setRect(
-        v.videoWidth > 0
-          ? containRect(
-              v.clientWidth,
-              v.clientHeight,
-              v.videoWidth / v.videoHeight
-            )
-          : { x: 0, y: 0, width: 0, height: 0 }
-      )
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(v)
-    v.addEventListener("loadedmetadata", measure)
-    v.addEventListener("resize", measure)
-    return () => {
-      observer.disconnect()
-      v.removeEventListener("loadedmetadata", measure)
-      v.removeEventListener("resize", measure)
-    }
-  }, [videoRef])
+  const [line, setLine] = useState<DiscUnit | null>(null)
 
   // The unit on screen, painted when it changes.
   useEffect(() => {
@@ -117,6 +97,7 @@ export function PictureSubtitles({
       const unit = v ? unitAt(units, v.currentTime, forcedOnly) : null
       if (unit !== shown) {
         shown = unit
+        setLine(unit)
         if (unit) {
           paint(
             image.data,
@@ -138,6 +119,13 @@ export function PictureSubtitles({
     return () => cancelAnimationFrame(frame)
   }, [units, palette, forcedOnly, storage.width, storage.height, videoRef])
 
+  // A line in a black bar that's out of view moves with the whole canvas.
+  const scale = picture.height / storage.height
+  const top = line ? picture.y + line.y * scale : 0
+  const shift = line
+    ? keptInside(top, line.height * scale, box.height) - top
+    : 0
+
   return (
     <canvas
       ref={canvas}
@@ -147,10 +135,10 @@ export function PictureSubtitles({
       data-testid="disc-subtitles"
       className="pointer-events-none absolute"
       style={{
-        left: rect.x,
-        top: rect.y,
-        width: rect.width,
-        height: rect.height,
+        left: picture.x,
+        top: picture.y + shift,
+        width: picture.width,
+        height: picture.height,
       }}
     />
   )

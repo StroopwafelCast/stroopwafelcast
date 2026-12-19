@@ -118,6 +118,7 @@ import { SkipIntro } from "./skip-intro"
 import { UpNext } from "./up-next"
 import { useProgress } from "./use-progress"
 import { sheetsMade, sheetUrl, tileAt } from "./trickplay"
+import { useFrameRect } from "./use-frame-rect"
 
 /** The plan's methods as Activity names them. */
 const ACTIVITY_METHOD: Record<
@@ -531,6 +532,13 @@ function PlayerView({
         ),
       }
     : undefined
+  // Black bars inside the video go out of view where the window has room for a larger picture (not with subtitles drawn
+  // into them by the server).
+  const { frame, box, transform } = useFrameRect(
+    videoRef,
+    burn ? null : (trickplay?.picture ?? null),
+    !failure
+  )
   // An episode's intro and end credits (chapters named so, else found by the server; asked again until it's done).
   const segments = useQuery({
     ...segmentsQuery(info.fileId),
@@ -1716,7 +1724,7 @@ function PlayerView({
     <div
       data-testid="player"
       className={cn(
-        "dark fixed inset-0 bg-black text-white select-none",
+        "dark fixed inset-0 overflow-hidden bg-black text-white select-none",
         !visible && "cursor-none"
       )}
       {...taps.root}
@@ -1727,7 +1735,8 @@ function PlayerView({
         data-src={stream?.src}
         playsInline
         preload="auto"
-        className="absolute inset-0 size-full object-contain"
+        className="absolute inset-0 size-full origin-top-left object-contain"
+        style={{ transform }}
         {...taps.picture}
       />
 
@@ -1745,6 +1754,8 @@ function PlayerView({
             width: info.video?.width ?? 1920,
             height: info.video?.height ?? 1080,
           }}
+          picture={frame}
+          box={box}
           offset={stream?.offset ?? 0}
           videoRef={videoRef}
           onState={pictureState}
@@ -1761,6 +1772,8 @@ function PlayerView({
             width: info.video.width ?? 720,
             height: info.video.height ?? 576,
           }}
+          picture={frame}
+          box={box}
           videoRef={videoRef}
         />
       )}

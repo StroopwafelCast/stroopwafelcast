@@ -196,7 +196,8 @@ public static partial class TranscodePlan
 
         var args = new List<string> { "-nostdin", "-hide_banner", "-v", "error" };
         if (cuda) args.AddRange(["-init_hw_device", "cuda=cu:0", "-filter_hw_device", "cu"]);
-        if (cuda && gpuDecode) args.AddRange(["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"]);
+        // One thread: the GPU decodes, and ffmpeg keeps a decoded picture in video memory for each thread (264 MB for 4K).
+        if (cuda && gpuDecode) args.AddRange(["-hwaccel", "cuda", "-hwaccel_output_format", "cuda", "-threads", "1"]);
         if (vaapi is not null) args.AddRange(["-init_hw_device", $"vaapi=va:{vaapi.Path}", "-filter_hw_device", "va"]);
         if (vaapi is not null && gpuDecode) args.AddRange(["-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi", "-hwaccel_device", "va"]);
         var disc = request.Source.Piped;
@@ -243,7 +244,7 @@ public static partial class TranscodePlan
             // The same graph for frames VAAPI decoded and frames decoded in software (uploaded here).
             chain.Add("format=nv12|p010le|vaapi");
             chain.Add("hwupload");
-            if (video.FieldOrder != "progressive") chain.Add("deinterlace_vaapi=rate=frame:auto=1"); // only frames flagged interlaced
+            if (MayBeInterlaced(video)) chain.Add("deinterlace_vaapi=rate=frame:auto=1"); // only frames flagged interlaced
             chain.AddRange(VaapiRotation(video.Rotation));
             chain.Add(hdr ? VaapiHdrChain(width, height) : $"scale_vaapi=w={width}:h={height}:format=nv12");
             chain.Add("setsar=1");
@@ -253,7 +254,7 @@ public static partial class TranscodePlan
         {
             chain.Add("format=nv12|p010le|cuda");
             chain.Add("hwupload");
-            if (video.FieldOrder != "progressive") chain.Add("bwdif_cuda=0:-1:1"); // only frames flagged interlaced
+            if (MayBeInterlaced(video)) chain.Add("bwdif_cuda=0:-1:1"); // only frames flagged interlaced
             chain.AddRange(video.Rotation switch
             {
                 90 => ["transpose_cuda=dir=clock"],
@@ -273,7 +274,7 @@ public static partial class TranscodePlan
         }
         else
         {
-            if (video.FieldOrder != "progressive") chain.Add("bwdif=0:-1:1");
+            if (MayBeInterlaced(video)) chain.Add("bwdif=0:-1:1");
             chain.AddRange(video.Rotation switch
             {
                 90 => ["transpose=clock"],
@@ -321,6 +322,14 @@ public static partial class TranscodePlan
             $"{Name(video)} {video.Width}×{video.Height} → H.264 {width}×{frameHeight}");
         return args;
     }
+
+    /// <summary>
+    /// Whether some pictures may need deinterlacing. Newer codecs never say "progressive" (ffprobe: unknown), and a
+    /// deinterlacer they don't need holds 264 MB of video memory for 4K.
+    /// </summary>
+    public static bool MayBeInterlaced(ProbeStream video) =>
+        video.FieldOrder is "tt" or "bb" or "tb" or "bt" ||
+        video.FieldOrder != "progressive" && video.Codec is not ("hevc" or "av1" or "vp9" or "vp8");
 
     /// <summary>How far before the start the subtitles are read, so one already on screen there shows at once.</summary>
     public const double SubtitleLead = 10;

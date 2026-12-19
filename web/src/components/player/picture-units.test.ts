@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { placeUnit } from "./picture-units"
+import { frameRect } from "@/components/disc/picture-rect"
+import { keptInside, placeUnit } from "./picture-units"
 
 describe("picture subtitle placement", () => {
   const line = { x: 760, y: 950, width: 400, height: 60 }
@@ -42,7 +43,7 @@ describe("picture subtitle placement", () => {
       width: 2400,
       height: 1000,
     })
-    expect(at.y).toBe(1000 - at.height)
+    expect(at.y).toBe(970 - at.height)
   })
 
   it("stretches a DVD's frame onto its wide picture", () => {
@@ -61,5 +62,48 @@ describe("picture subtitle placement", () => {
     const picture = { x: 240, y: 0, width: 1440, height: 1080 }
     const at = placeUnit(line, hd, { width: 1440, height: 1080 }, picture, hd)
     expect(at.x).toBe(760)
+  })
+})
+
+describe("black bars out of view", () => {
+  const wide = { x: 0, y: 0.125, width: 1, height: 0.75 } // 16:9 frame, 2.37:1 picture
+
+  it("fills a window wider than the frame with the picture", () => {
+    const at = frameRect(2400, 1000, 16 / 9, wide)
+    expect(at.width).toBeCloseTo(2370.4, 0)
+    expect(at.y + 0.125 * at.height).toBeCloseTo(0)
+    expect(0.75 * at.height).toBeCloseTo(1000)
+  })
+
+  it("changes nothing on a 16:9 window, or without bars", () => {
+    const at = frameRect(1600, 900, 16 / 9, wide)
+    expect([at.x, at.y, at.width, at.height].map(Math.round)).toEqual([
+      0, 0, 1600, 900,
+    ])
+    expect(frameRect(2400, 900, 16 / 9, null)).toEqual({
+      x: 400,
+      y: 0,
+      width: 1600,
+      height: 900,
+    })
+  })
+
+  it("keeps a line from the bar on screen", () => {
+    const hd = { width: 1920, height: 1080 }
+    const box = { width: 2400, height: 1000 }
+    const at = placeUnit(
+      { x: 760, y: 980, width: 400, height: 60 },
+      hd,
+      hd,
+      frameRect(box.width, box.height, 16 / 9, wide),
+      box
+    )
+    expect(at.y + at.height).toBeCloseTo(970)
+  })
+
+  it("keeps the bottom of a line taller than the screen", () => {
+    expect(keptInside(-100, 1200, 1000)).toBe(-230)
+    expect(keptInside(950, 100, 1000)).toBe(870)
+    expect(keptInside(-20, 100, 1000)).toBe(0)
   })
 })

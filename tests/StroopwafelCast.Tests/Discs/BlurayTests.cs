@@ -270,14 +270,34 @@ public sealed class BlurayFilmTests : IAsyncDisposable
         var (path, disc) = await DiscAsync();
         disc.Watching = watching;
         var source = await SourceAsync(path, disc);
+        var (track, units) = await ReadSubtitlesAsync(source, 0);
+        Assert.Equal("e3", track.Key);
+        Assert.Equal(order, units.Select(u => Math.Round(u.Start, 1)));
+        Assert.All(units, u => Assert.Equal(2, u.End!.Value - u.Start, 0.05));
+        Assert.Equal((760, 950), (units[0].X, units[0].Y));
+    }
+
+    [Fact]
+    public async Task A_stopped_pass_leaves_nothing_for_the_next()
+    {
+        var (path, disc) = await DiscAsync();
+        var source = await SourceAsync(path, disc);
+        var dir = Path.Combine(_dir, "data", "cache", "subtitles", SubtitleService.DirName(source.File.Id, source.File.Size, source.File.ModifiedAt));
+        Directory.CreateDirectory(dir);
+        await File.WriteAllBytesAsync(Path.Combine(dir, "e3.sup.part"), new byte[3_000_000], Ct);
+        // A player that had read into the old pass starts over with the new one.
+        var (_, units) = await ReadSubtitlesAsync(source, 100);
+        Assert.Equal([2, 10], units.Select(u => Math.Round(u.Start, 1)));
+    }
+
+    /// <summary>The film's one subtitle track as a player reads it, page by page from <paramref name="offset"/>.</summary>
+    private async Task<(SubtitleTrack Track, List<PictureUnit> Units)> ReadSubtitlesAsync(PlaybackSource source, long offset)
+    {
         _subtitles = new SubtitleService(new StroopwafelCastPaths(Path.Combine(_dir, "data")), new FfmpegLocator(_ffmpegDir), TimeProvider.System,
             new CapturingLogger<SubtitleService>());
         var track = Assert.Single(await _subtitles.ListAsync(source, Ct));
-        Assert.Equal("e3", track.Key);
-
         var units = new List<PictureUnit>();
         PictureSubtitlePage page;
-        long offset = 0;
         var deadline = DateTime.UtcNow.AddSeconds(30);
         do
         {
@@ -286,11 +306,8 @@ public sealed class BlurayFilmTests : IAsyncDisposable
             offset = page.Next;
             if (!page.Complete) await Task.Delay(100, Ct);
         } while (!page.Complete && DateTime.UtcNow < deadline);
-
         Assert.True(page.Complete);
-        Assert.Equal(order, units.Select(u => Math.Round(u.Start, 1)));
-        Assert.All(units, u => Assert.Equal(2, u.End!.Value - u.Start, 0.05));
-        Assert.Equal((760, 950), (units[0].X, units[0].Y));
+        return (track, units);
     }
 
     [Fact]

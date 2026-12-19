@@ -35,6 +35,9 @@ public static class ServerFeatures
     /// <summary>Converted films as HLS (<c>POST /api/files/{file}/hls</c>), which the iPhone needs (docs/playback.md).</summary>
     public const string HlsStreams = "hls-streams";
 
+    /// <summary>Where a video's picture is inside black bars (<c>TrickplayInfo.Picture</c>, docs/black-bars.md).</summary>
+    public const string PictureArea = "picture-area";
+
     /// <summary>Every feature this server has.</summary>
-    public static IReadOnlyList<string> All { get; } = [SignInCodes, Downloads, DvdDownloads, DiscProblems, WatchSync, PictureSubtitles, HlsStreams];
+    public static IReadOnlyList<string> All { get; } = [SignInCodes, Downloads, DvdDownloads, DiscProblems, WatchSync, PictureSubtitles, HlsStreams, PictureArea];
 }

@@ -62,6 +62,7 @@ The rest of this guidance lives in `docs/`, one file per subject. Read the "Star
 | [auto-quality.md](docs/auto-quality.md) | Auto following the connection: speed measurement, stepping down and up, speeds per network, the speed test, dropped frames, switches spliced onto the buffer. |
 | [downloads.md](docs/downloads.md) | Whole MP4s for the phone app to download: targets and ids, every audio track, one at a time beside people watching, the cache, the API. |
 | [seek-previews.md](docs/seek-previews.md) | Trickplay thumbnails: made in the background, DVD titles, the video being played first, the per-library switch. |
+| [black-bars.md](docs/black-bars.md) | Black bars inside a video: found from the seek previews, left out of view by the players, subtitles in a bar. |
 | [skip-intro.md](docs/skip-intro.md) | Intros and credits from shared sound, dark credits, scene cuts, chapters first, the background pass, the per-library switch. |
 | [dvd-discs.md](docs/dvd-discs.md) | DVD copies with their menus: reading discs, scanning, playing titles, angles, subtitles, prepared menus, the virtual machine in the browser, the intro, the disc's own Resume. |
 | [blu-ray.md](docs/blu-ray.md) | Blu-ray images: our own reader (UDF 2.50, playlists, seek tables), choosing the main film, the stream for ffmpeg, subtitles read from where someone watches. |
