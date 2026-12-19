@@ -16,7 +16,7 @@ This guide tells you how to install and use StroopwafelCast. The pages for the l
 
 - [Libraries and file names](libraries.md)
 - [Watching](watching.md)
-- [DVDs with their menus](dvds.md)
+- [DVDs and Blu-rays](dvds.md)
 
 ## Music
 

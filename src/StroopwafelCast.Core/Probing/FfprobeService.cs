@@ -159,6 +159,73 @@ public sealed class FfprobeService(FfmpegLocator locator)
         }
     }
 
+    /// <summary>
+    /// Probes a stream that has no file of its own (a Blu-ray's film): fed to ffprobe until it has seen enough to know every
+    /// track. Its sound starts up to a second after its picture, which is 10 MB of an Ultra HD disc.
+    /// </summary>
+    public async Task<ProbeResult> ProbePipeAsync(Stream input, string format, CancellationToken ct)
+    {
+        var ffprobe = locator.FfprobePath ?? throw new ProbeException("ffprobe not found.");
+        var psi = new ProcessStartInfo(ffprobe,
+            ["-v", "error", "-analyzeduration", "5000000", "-probesize", "64000000", "-print_format", "json", "-show_format", "-show_streams",
+             "-f", format, "-i", "pipe:0"])
+        {
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
+        };
+        using var process = Process.Start(psi.Utf8()) ?? throw new ProbeException("Could not start ffprobe.");
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(Timeout);
+        var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
+        var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
+        var feed = FeedAsync(input, process, timeout.Token);
+        try
+        {
+            await process.WaitForExitAsync(timeout.Token);
+            var json = await stdout;
+            var errors = await stderr;
+            await feed;
+            // Cut off in the middle, so its messages about damage mean nothing as long as it found streams.
+            var result = process.ExitCode == 0 ? Parse(json) : null;
+            return result is { Streams.Count: > 0 } ? result : throw new ProbeException(FirstLine(errors) ?? "ffprobe found no streams.");
+        }
+        catch (OperationCanceledException)
+        {
+            try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+            if (ct.IsCancellationRequested) throw;
+            throw new ProbeException($"ffprobe took longer than {Timeout.TotalSeconds:0} s.");
+        }
+    }
+
+    /// <summary>Most of a pipe ffprobe is given: more than its probe size, so the end never comes before it's done.</summary>
+    private const long MaxFeed = 80_000_000;
+
+    private static async Task FeedAsync(Stream input, Process process, CancellationToken ct)
+    {
+        await Task.Yield();
+        var buffer = new byte[256 * 1024];
+        try
+        {
+            for (long fed = 0; fed < MaxFeed && !ct.IsCancellationRequested;)
+            {
+                var n = input.Read(buffer);
+                if (n == 0) break;
+                fed += n;
+                try
+                {
+                    await process.StandardInput.BaseStream.WriteAsync(buffer.AsMemory(0, n), ct);
+                }
+                catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException or OperationCanceledException)
+                {
+                    return; // it has seen enough and left
+                }
+            }
+        }
+        finally
+        {
+            try { process.StandardInput.Close(); } catch (Exception ex) when (ex is IOException or InvalidOperationException) { }
+        }
+    }
+
     private static string? FirstLine(string text) =>
         text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
 

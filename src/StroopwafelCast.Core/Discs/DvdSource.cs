@@ -1,7 +1,7 @@
 namespace StroopwafelCast.Core.Discs;
 
 /// <summary>A DVD's media couldn't be read as DVD-Video.</summary>
-public sealed class DvdException(string message) : Exception(message);
+public class DvdException(string message) : Exception(message);
 
 /// <summary>A run of sectors of one file: the file's own sectors <c>[Start, Start + Count)</c>.</summary>
 internal readonly record struct SectorRun(string Path, long Start, long Count);
@@ -60,8 +60,8 @@ public sealed class DvdSource
         if (videoTs is null)
         {
             if (udf.Root.Any(e => e.IsDirectory && e.Name.Equals("BDMV", StringComparison.OrdinalIgnoreCase)))
-                throw new DvdException("Blu-ray discs aren't supported.");
-            throw new DvdException("Not a DVD-Video disc: there's no VIDEO_TS folder.");
+                throw new BlurayImageException();
+            throw new DvdException("Not a video disc: there's no VIDEO_TS or BDMV folder.");
         }
         var files = new Dictionary<string, SectorRun[]>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in udf.List(stream, videoTs))

@@ -64,6 +64,7 @@ The rest of this guidance lives in `docs/`, one file per subject. Read the "Star
 | [seek-previews.md](docs/seek-previews.md) | Trickplay thumbnails: made in the background, DVD titles, the video being played first, the per-library switch. |
 | [skip-intro.md](docs/skip-intro.md) | Intros and credits from shared sound, dark credits, scene cuts, chapters first, the background pass, the per-library switch. |
 | [dvd-discs.md](docs/dvd-discs.md) | DVD copies with their menus: reading discs, scanning, playing titles, angles, subtitles, prepared menus, the virtual machine in the browser, the intro, the disc's own Resume. |
+| [blu-ray.md](docs/blu-ray.md) | Blu-ray images: our own reader (UDF 2.50, playlists, seek tables), choosing the main film, the stream for ffmpeg, subtitles read from where someone watches. |
 
 ### Live TV and radio
 

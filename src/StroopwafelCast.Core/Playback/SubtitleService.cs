@@ -398,20 +398,13 @@ public sealed class SubtitleService(StroopwafelCastPaths paths, FfmpegLocator lo
                     Forget(source.File.Id, extraction);
                     return;
                 }
-                await WriteDvdHeadersAsync(source, streams.Where(s => s.Codec == "dvd_subtitle").ToList(), extraction.Dir, cancel.Token);
-                var args = new List<string> { "-nostdin", "-v", "error", "-i", "file:" + source.FullPath };
-                foreach (var s in streams)
-                {
-                    var name = Path.Combine(extraction.Dir, PartName(s));
-                    args.AddRange(s.Codec switch
+                var run = source.Bluray is { } bluray
+                    ? Task.Run(() =>
                     {
-                        "hdmv_pgs_subtitle" => ["-map", $"0:{s.Index}", "-c:s", "copy", "-output_ts_offset", "10", "-flush_packets", "1", "-f", "sup", name],
-                        "dvd_subtitle" => ["-map", $"0:{s.Index}", "-c:s", "copy", "-output_ts_offset", "10", "-flush_packets", "1", "-f", "vob", name],
-                        _ => ["-map", $"0:{s.Index}", "-c:s", "webvtt", "-flush_packets", "1", "-f", "webvtt", name],
-                    });
-                }
-
-                var run = RunAsync(args, cancel.Token);
+                        BluraySubtitles.Write(bluray, streams.ToDictionary(s => s.Index, s => Path.Combine(extraction.Dir, PartName(s))), PictureShift, cancel.Token);
+                        return (0, "", "");
+                    }, cancel.Token)
+                    : CopyTracksAsync(source, streams, extraction.Dir, cancel.Token);
                 // Stop when nobody has asked for a while (the player went away).
                 while (!run.IsCompleted)
                 {
@@ -448,6 +441,24 @@ public sealed class SubtitleService(StroopwafelCastPaths paths, FfmpegLocator lo
             extraction.Failure = $"The subtitles couldn't be read: {ex.Message}";
             extraction.FinishedAt = time.GetUtcNow().UtcDateTime;
         }
+    }
+
+    /// <summary>One ffmpeg pass over a file, each track into its own <see cref="PartName"/>.</summary>
+    private async Task<(int Exit, string Output, string Error)> CopyTracksAsync(PlaybackSource source, List<ProbeStream> streams, string dir, CancellationToken ct)
+    {
+        await WriteDvdHeadersAsync(source, streams.Where(s => s.Codec == "dvd_subtitle").ToList(), dir, ct);
+        var args = new List<string> { "-nostdin", "-v", "error", "-i", "file:" + source.FullPath };
+        foreach (var s in streams)
+        {
+            var name = Path.Combine(dir, PartName(s));
+            args.AddRange(s.Codec switch
+            {
+                "hdmv_pgs_subtitle" => ["-map", $"0:{s.Index}", "-c:s", "copy", "-output_ts_offset", "10", "-flush_packets", "1", "-f", "sup", name],
+                "dvd_subtitle" => ["-map", $"0:{s.Index}", "-c:s", "copy", "-output_ts_offset", "10", "-flush_packets", "1", "-f", "vob", name],
+                _ => ["-map", $"0:{s.Index}", "-c:s", "webvtt", "-flush_packets", "1", "-f", "webvtt", name],
+            });
+        }
+        return await RunAsync(args, ct);
     }
 
     /// <summary>A track's file while it's written: <c>e{index}.vtt</c>, <c>.sup</c> (PGS) or <c>.sub</c> (DVD), and <c>.part</c>.</summary>

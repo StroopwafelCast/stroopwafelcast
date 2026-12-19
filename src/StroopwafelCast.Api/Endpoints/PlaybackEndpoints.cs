@@ -279,8 +279,8 @@ public static class PlaybackEndpoints
         {
             return Problem(ex);
         }
-        if (source.Disc is not null)
-            return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, title: "A disc is played converted (remux with video=transcode).");
+        if (source.Piped)
+            return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, title: "A disc isn't played as it is (remux).");
         FileStream stream;
         try
         {

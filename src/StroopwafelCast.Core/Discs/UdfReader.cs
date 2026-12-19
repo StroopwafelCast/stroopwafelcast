@@ -4,8 +4,10 @@ using System.Text;
 namespace StroopwafelCast.Core.Discs;
 
 /// <summary>
-/// The little of UDF (ECMA-167, UDF 1.02 as on DVD-Video) needed to find files on an image: the anchor at sector 256,
-/// the partition, the file set, and directories of file identifiers pointing at file entries with their extents.
+/// The little of UDF (ECMA-167) needed to find files on an image: the anchor at sector 256, the partition, the file set,
+/// and directories of file identifiers pointing at file entries with their extents. DVD-Video is UDF 1.02; a Blu-ray is
+/// UDF 2.50, which can keep its directories in a metadata partition (a file that holds the partition's blocks) and lists
+/// the extents of a long file over several descriptor blocks.
 /// </summary>
 internal sealed class UdfReader
 {
@@ -17,40 +19,75 @@ internal sealed class UdfReader
 
     private readonly long _partitionStart;
 
-    private UdfReader(long partitionStart, IReadOnlyList<Entry> root)
-    {
-        _partitionStart = partitionStart;
-        Root = root;
-    }
+    /// <summary>The metadata partition's number and where its blocks are; -1 without one.</summary>
+    private int _metadataPartition = -1;
+    private IReadOnlyList<Extent> _metadata = [];
 
-    public IReadOnlyList<Entry> Root { get; }
+    private UdfReader(long partitionStart) => _partitionStart = partitionStart;
+
+    public IReadOnlyList<Entry> Root { get; private set; } = [];
 
     public static UdfReader Read(Stream stream)
     {
         var anchor = ReadSector(stream, 256);
-        if (Tag(anchor) != 2) throw new DvdException("Not a DVD-Video disc: no UDF file system.");
+        if (Tag(anchor) != 2) throw new DvdException("Not a video disc: no UDF file system.");
         var vdsLength = BinaryPrimitives.ReadUInt32LittleEndian(anchor.AsSpan(16));
         var vdsStart = BinaryPrimitives.ReadUInt32LittleEndian(anchor.AsSpan(20));
 
         long? partitionStart = null;
-        (uint Lbn, uint Length)? fileSet = null;
+        (uint Lbn, int Partition)? fileSet = null;
+        (int Partition, uint Lbn)? metadataFile = null;
         for (var i = 0; i < Math.Min(64, vdsLength / Sector); i++)
         {
             var d = ReadSector(stream, vdsStart + i);
             var tag = Tag(d);
             if (tag == 5) partitionStart ??= BinaryPrimitives.ReadUInt32LittleEndian(d.AsSpan(188));
             else if (tag == 6)
-                fileSet = (BinaryPrimitives.ReadUInt32LittleEndian(d.AsSpan(252)), BinaryPrimitives.ReadUInt32LittleEndian(d.AsSpan(248)));
+            {
+                fileSet = (BinaryPrimitives.ReadUInt32LittleEndian(d.AsSpan(252)), BinaryPrimitives.ReadUInt16LittleEndian(d.AsSpan(256)));
+                metadataFile = MetadataFile(d);
+            }
             else if (tag == 8) break;
         }
         if (partitionStart is null || fileSet is null) throw new DvdException("The disc's UDF file system is incomplete.");
 
-        var fsd = ReadSector(stream, partitionStart.Value + fileSet.Value.Lbn);
+        var reader = new UdfReader(partitionStart.Value);
+        if (metadataFile is { } file)
+        {
+            reader._metadata = reader.ReadEntry(stream, "the metadata", isDirectory: false, file.Lbn, partition: 0).Extents;
+            reader._metadataPartition = file.Partition;
+        }
+        var fsd = ReadSector(stream, reader.SectorOf(fileSet.Value.Partition, fileSet.Value.Lbn));
         if (Tag(fsd) != 256) throw new DvdException("The disc's UDF file set is missing.");
-        var rootIcb = BinaryPrimitives.ReadUInt32LittleEndian(fsd.AsSpan(404));
-        var reader = new UdfReader(partitionStart.Value, []);
-        var root = reader.ReadEntry(stream, "", isDirectory: true, rootIcb);
-        return new UdfReader(partitionStart.Value, reader.List(stream, root));
+        var root = reader.ReadEntry(stream, "", isDirectory: true, BinaryPrimitives.ReadUInt32LittleEndian(fsd.AsSpan(404)),
+            BinaryPrimitives.ReadUInt16LittleEndian(fsd.AsSpan(408)));
+        reader.Root = reader.List(stream, root);
+        return reader;
+    }
+
+    /// <summary>The metadata partition of a logical volume descriptor: its number among the partition maps and its file.</summary>
+    private static (int Partition, uint Lbn)? MetadataFile(byte[] d)
+    {
+        var count = BinaryPrimitives.ReadUInt32LittleEndian(d.AsSpan(268));
+        for (int i = 0, at = 440; i < count && at + 2 <= d.Length && d[at + 1] >= 2 && at + d[at + 1] <= d.Length; at += d[at + 1], i++)
+        {
+            if (d[at] == 2 && d[at + 1] >= 64 && Encoding.ASCII.GetString(d, at + 5, 23) == "*UDF Metadata Partition")
+                return (i, BinaryPrimitives.ReadUInt32LittleEndian(d.AsSpan(at + 40)));
+        }
+        return null;
+    }
+
+    /// <summary>The image's sector of a partition's block.</summary>
+    private long SectorOf(int partition, long lbn)
+    {
+        if (partition != _metadataPartition) return _partitionStart + lbn;
+        foreach (var extent in _metadata)
+        {
+            var sectors = (extent.Length + Sector - 1) / Sector;
+            if (lbn < sectors) return extent.Sector + lbn;
+            lbn -= sectors;
+        }
+        throw new DvdException("The disc's UDF metadata is cut short.");
     }
 
     /// <summary>The entries of a directory.</summary>
@@ -64,6 +101,7 @@ internal sealed class UdfReader
             var characteristics = data[at + 18];
             var nameLength = data[at + 19];
             var icb = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(at + 24));
+            var partition = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(at + 28));
             var useLength = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(at + 36));
             var nameAt = at + 38 + useLength;
             if (nameAt + nameLength > data.Length) break;
@@ -71,16 +109,16 @@ internal sealed class UdfReader
             if (!isParent && nameLength > 0)
             {
                 var name = DString(data.AsSpan(nameAt, nameLength));
-                entries.Add(ReadEntry(stream, name, (characteristics & 0x02) != 0, icb));
+                entries.Add(ReadEntry(stream, name, (characteristics & 0x02) != 0, icb, partition));
             }
             at += (38 + useLength + nameLength + 3) & ~3;
         }
         return entries;
     }
 
-    private Entry ReadEntry(Stream stream, string name, bool isDirectory, uint icbLbn)
+    private Entry ReadEntry(Stream stream, string name, bool isDirectory, uint icbLbn, int partition)
     {
-        var sector = _partitionStart + icbLbn;
+        var sector = SectorOf(partition, icbLbn);
         var fe = ReadSector(stream, sector);
         var tag = Tag(fe);
         int eaAt, adAt;
@@ -103,27 +141,38 @@ internal sealed class UdfReader
         else
         {
             var size = allocation == 1 ? 16 : 8;
-            long left = length;
-            for (var at = ads; at + size <= ads + adLength && left > 0; at += size)
+            var left = length;
+            var (block, at, end) = (fe, ads, ads + adLength);
+            for (var blocks = 0; at + size <= end && left > 0;)
             {
-                var raw = BinaryPrimitives.ReadUInt32LittleEndian(fe.AsSpan(at));
+                var raw = BinaryPrimitives.ReadUInt32LittleEndian(block.AsSpan(at));
                 var extentLength = raw & 0x3FFFFFFF;
                 var type = raw >> 30;
                 if (extentLength == 0) break;
-                var lbn = BinaryPrimitives.ReadUInt32LittleEndian(fe.AsSpan(at + 4));
-                if (type == 3) break; // the next extent of allocation descriptors: not on DVD-Video
+                var lbn = BinaryPrimitives.ReadUInt32LittleEndian(block.AsSpan(at + 4));
+                var inPartition = size == 16 ? BinaryPrimitives.ReadUInt16LittleEndian(block.AsSpan(at + 8)) : partition;
+                at += size;
+                if (type == 3)
+                {
+                    // The list goes on in another block (an allocation extent descriptor).
+                    block = ReadSector(stream, SectorOf(inPartition, lbn));
+                    if (Tag(block) != 258 || ++blocks > 4096) throw new DvdException($"The disc's extents of {name} are unreadable.");
+                    at = 24;
+                    end = Math.Min(Sector, 24 + (int)BinaryPrimitives.ReadUInt32LittleEndian(block.AsSpan(20)));
+                    continue;
+                }
                 var take = Math.Min(extentLength, left);
-                if (type == 0) extents.Add(new Extent(_partitionStart + lbn, take));
+                if (type == 0) extents.Add(new Extent(SectorOf(inPartition, lbn), take));
                 left -= take;
             }
         }
         return new Entry(name, isDirectory, sector, extents);
     }
 
-    private static byte[] ReadAll(Stream stream, Entry entry)
+    internal static byte[] ReadAll(Stream stream, Entry entry)
     {
         var total = entry.Extents.Sum(e => e.Length);
-        if (total > 4 * 1024 * 1024) throw new DvdException("A directory on the disc is too large.");
+        if (total > 4 * 1024 * 1024) throw new DvdException("A directory or table on the disc is too large.");
         var data = new byte[total];
         var at = 0;
         foreach (var extent in entry.Extents)

@@ -11,6 +11,7 @@ service on Windows, and plays in the browser: on a computer, a phone or a TV.
 - **Plays what a browser can't:** HEVC, DTS and MKV are converted while you watch, on NVIDIA, Intel or AMD graphics or the processor.
   Auto quality follows the connection. Subtitles, chapters, skip intro and credits, and seek previews.
 - **DVD copies with their menus:** an unencrypted `.iso` or `VIDEO_TS` plays with the disc's own menu.
+- **Blu-ray images:** the main film of an unencrypted Blu-ray or Ultra HD Blu-ray `.iso` plays like any film.
 - **Live TV:** bring your own channels if you want them: M3U playlists with XMLTV guides, Xtream Codes accounts, a
   tvheadend server, or a DVB-T/T2/C tuner stick. Record a programme or a whole series from the guide.
 - **Radio:** internet stations, and FM and DAB+ with an RTL-SDR stick.

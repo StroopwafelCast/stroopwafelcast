@@ -199,8 +199,16 @@ public static partial class TranscodePlan
         if (cuda && gpuDecode) args.AddRange(["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"]);
         if (vaapi is not null) args.AddRange(["-init_hw_device", $"vaapi=va:{vaapi.Path}", "-filter_hw_device", "va"]);
         if (vaapi is not null && gpuDecode) args.AddRange(["-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi", "-hwaccel_device", "va"]);
-        var disc = request.Source.Disc is not null;
-        if (disc)
+        var disc = request.Source.Piped;
+        if (request.Source.Bluray is not null)
+        {
+            // As a disc title below: from the picture at or before the start, trimmed at the output.
+            args.Add("-noautorotate");
+            if (t.Burn is { } inPipe) args.AddRange(["-canvas_size", $"{inPipe.CanvasWidth}x{inPipe.CanvasHeight}"]);
+            args.AddRange(Remuxer.BlurayInput(request));
+            if (request.DiscSkip > 0.001) args.AddRange(["-ss", request.DiscSkip.ToString("0.###", CultureInfo.InvariantCulture)]);
+        }
+        else if (disc)
         {
             // A disc title comes through stdin from the VOBU at or before the start (DvdTitleStream). ffmpeg can't seek a
             // pipe, and an input -ss there misplaced the start by seconds, so the trim is an output option: decode from the
@@ -282,7 +290,7 @@ public static partial class TranscodePlan
         string graph;
         if (t.Burn is { } b)
         {
-            var subtitle = b.DiscSubpicture is not null ? "0:s:0" : b.StreamIndex is { } index ? $"1:{index}" : "1:0";
+            var subtitle = disc ? "0:s:0" : b.StreamIndex is { } index ? $"1:{index}" : "1:0";
             var picture = $"[{videoInput}]{string.Join(',', chain)}[base]";
             graph = encoder switch
             {

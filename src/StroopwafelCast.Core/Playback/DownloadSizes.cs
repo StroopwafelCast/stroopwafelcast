@@ -226,7 +226,7 @@ public sealed class DownloadSizes(FfmpegLocator locator, StroopwafelCastPaths pa
         var version = FileVersion.Of(file.Id, file.Size, file.ModifiedAt);
         if (!_rates.TryGetValue(version, out var rates))
         {
-            rates = source.Disc is null ? await ReadRatesAsync(source.FullPath, ct) : new Dictionary<int, long>();
+            rates = !source.Piped ? await ReadRatesAsync(source.FullPath, ct) : new Dictionary<int, long>();
             _rates[version] = rates;
         }
         return new SizeInputs(source.Duration, file.Size, source.Video, source.Audio.ToList(), rates);
