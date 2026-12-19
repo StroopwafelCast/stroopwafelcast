@@ -29,11 +29,12 @@ public enum SystemTaskState
 }
 
 /// <summary>
-/// A background job for Administration → System → Tasks. <c>Group</c>: "Media" or "Live TV &amp; radio". <c>Done</c>
+/// A background job for Administration → System → Tasks. <c>Group</c>: "Media" or "Live TV &amp; radio".
+/// <c>Description</c>: what it's for, in a sentence or two. <c>Done</c>
 /// of <c>Total</c> and <c>Progress</c> while it runs. <c>NextRunAt</c> when it's scheduled, else <c>Next</c> says when
 /// ("After the next scan", "Every 15 minutes").
 /// </summary>
-public sealed record SystemTask(string Key, string Group, string Name, SystemTaskState State, int? Done, int? Total, string? Progress,
+public sealed record SystemTask(string Key, string Group, string Name, string Description, SystemTaskState State, int? Done, int? Total, string? Progress,
     DateTime? LastRunAt, TaskResult? LastResult, string? LastSummary, DateTime? NextRunAt, string? Next);
 
 public static class TaskEndpoints
@@ -66,25 +67,31 @@ public static class TaskEndpoints
             var (done, total, progress) = snapshot is null ? (null, null, null) : ScanProgressOf(snapshot);
             var state = snapshot is null ? SystemTaskState.Idle : snapshot.Phase == ScanPhase.Queued ? SystemTaskState.Queued : SystemTaskState.Running;
             var interval = o.Scan.IntervalHours;
-            list.Add(new SystemTask($"scan:{l.Id}", Media, $"Scan {l.Name}", state, done, total, progress, l.LastScanAt, ResultOf(l.LastScanStatus),
+            list.Add(new SystemTask($"scan:{l.Id}", Media, $"Scan {l.Name}", ScanDescription(l.Type, l.FetchFromInternet), state, done, total, progress, l.LastScanAt, ResultOf(l.LastScanStatus),
                 SummaryOf(l.LastScanStatus, l.LastScanSummary), interval > 0 ? l.LastScanAt?.AddHours(interval) ?? DateTime.UtcNow : null,
                 interval > 0 ? null : "When its folders change"));
         }
 
         if (libraries.Any(l => l.Type is LibraryType.Movies or LibraryType.Shows && l.FetchFromInternet))
-            list.Add(Pass(ArtworkPrefetcher.TaskKey, Media, "Download artwork", artwork.Enabled, artwork.Busy, artwork.RetryAt, board));
+            list.Add(Pass(ArtworkPrefetcher.TaskKey, Media, "Download artwork",
+                "Saves posters and other pictures on the server, so pages open faster.", artwork.Enabled, artwork.Busy, artwork.RetryAt, board));
         if (libraries.Any(l => l.Type == LibraryType.Music && l.FetchFromInternet))
-            list.Add(Pass(MusicInfoService.TaskKey, Media, "Look up artists online", music.Enabled, music.Busy, music.RetryAt, board,
+            list.Add(Pass(MusicInfoService.TaskKey, Media, "Look up music artists",
+                "Gets pictures and biographies of the singers and bands in your music.", music.Enabled, music.Busy, music.RetryAt, board,
                 "After the next music scan"));
         if (await db.MediaFiles.AnyAsync(f => f.Container == "dvd" && f.MissingSince == null, ct))
-            list.Add(Pass(DvdMenuPreparer.TaskKey, Media, "Prepare DVD menus", discs.Enabled, discs.Busy, null, board));
+            list.Add(Pass(DvdMenuPreparer.TaskKey, Media, "Prepare DVD menus",
+                "Makes the menus of your DVDs ready, so they open right away.", discs.Enabled, discs.Busy, null, board));
         if (libraries.Any(l => l.Type is LibraryType.Movies or LibraryType.Shows && l.SeekPreviews))
-            list.Add(Pass(TrickplayService.TaskKey, Media, "Make seek previews", trickplay.Enabled, trickplay.Busy, trickplay.RetryAt, board));
+            list.Add(Pass(TrickplayService.TaskKey, Media, "Make seek previews",
+                "Makes the small pictures above the seek bar. For a big library, this takes hours.", trickplay.Enabled, trickplay.Busy, trickplay.RetryAt, board));
         if (libraries.Any(l => l.Type == LibraryType.Shows && l.FindIntros))
-            list.Add(Pass(SegmentService.TaskKey, Media, "Find intros and credits", segments.Enabled, segments.Busy, segments.RetryAt, board,
+            list.Add(Pass(SegmentService.TaskKey, Media, "Find intros and credits",
+                "Finds where intros and credits start and end, for Skip intro and Up next.", segments.Enabled, segments.Busy, segments.RetryAt, board,
                 "After the next scan of shows"));
         if (libraries.Any(l => l.Type == LibraryType.Music && l.MeasureLoudness) && loudness.Measures)
-            list.Add(Pass(LoudnessService.TaskKey, Media, "Measure loudness for auto-gain", true, loudness.Busy, loudness.RetryAt, board,
+            list.Add(Pass(LoudnessService.TaskKey, Media, "Measure music loudness",
+                "Measures how loud each song is, so your music plays at an even volume.", true, loudness.Busy, loudness.RetryAt, board,
                 "After the next music scan"));
 
         // Live TV and radio: playlists and guides keep their last refresh themselves.
@@ -92,7 +99,8 @@ public static class TaskEndpoints
         var playlists = await db.M3uSources.AsNoTracking().OrderBy(s => s.Purpose).ThenBy(s => s.Name)
             .Select(s => new { s.Id, s.Name, s.Purpose, s.LastAttemptAt, s.LastRefreshAt, s.LastError, s.ChannelCount, s.RefreshHours }).ToListAsync(ct);
         foreach (var p in playlists)
-            list.Add(Source($"playlist:{p.Id}", $"Refresh {p.Name}", liveTv.IsBusy(new LiveTvJob(LiveTvJobKind.RefreshPlaylist, p.Id)), p.LastAttemptAt,
+            list.Add(Source($"playlist:{p.Id}", $"Refresh {p.Name}",
+                p.Purpose == SourcePurpose.Radio ? "Gets the newest list of radio stations." : "Gets the newest list of channels.", liveTv.IsBusy(new LiveTvJob(LiveTvJobKind.RefreshPlaylist, p.Id)), p.LastAttemptAt,
                 p.LastError, p.Purpose == SourcePurpose.Radio ? $"{p.ChannelCount} stations" : $"{p.ChannelCount} channels",
                 auto ? LiveTvRefreshService.NextDue(p.LastAttemptAt, p.LastError, p.RefreshHours) ?? DateTime.UtcNow : null, auto));
         var guides = await db.EpgSources.AsNoTracking().OrderBy(s => s.Kind).ThenBy(s => s.Name)
@@ -100,10 +108,10 @@ public static class TaskEndpoints
         foreach (var g in guides)
         {
             if (g.Kind == EpgSourceKind.OverTheAir && g.TunerSourceId is { } tuner)
-                list.Add(Source($"air-guide:{g.Id}", $"Receive {g.Name}", tunerQueue.IsGrabbing(tuner), g.LastAttemptAt, g.LastError,
+                list.Add(Source($"air-guide:{g.Id}", $"Receive {g.Name}", "Receives the TV guide with the tuner.", tunerQueue.IsGrabbing(tuner), g.LastAttemptAt, g.LastError,
                     $"{g.ProgrammeCount} programmes", (g.LastAttemptAt ?? DateTime.UtcNow).AddHours(Math.Max(0.25, o.LiveTv.Tuners.GuideHours)), true));
             else
-                list.Add(Source($"guide:{g.Id}", $"Refresh {g.Name}", liveTv.IsBusy(new LiveTvJob(LiveTvJobKind.RefreshGuide, g.Id)), g.LastAttemptAt,
+                list.Add(Source($"guide:{g.Id}", $"Refresh {g.Name}", "Gets the newest TV guide.", liveTv.IsBusy(new LiveTvJob(LiveTvJobKind.RefreshGuide, g.Id)), g.LastAttemptAt,
                     g.LastError, $"{g.ProgrammeCount} programmes",
                     auto ? LiveTvRefreshService.NextDue(g.LastAttemptAt, g.LastError, g.RefreshHours) ?? DateTime.UtcNow : null, auto));
         }
@@ -111,13 +119,14 @@ public static class TaskEndpoints
         {
             var last = board.Last(LiveTvRefreshService.PlanTaskKey);
             list.Add(new SystemTask("plan-recordings", Live, "Plan recordings",
+                "Looks in the TV guide for what to record, and when.",
                 liveTv.IsBusy(new LiveTvJob(LiveTvJobKind.PlanRecordings)) ? SystemTaskState.Running : SystemTaskState.Idle, null, null, null,
                 last?.FinishedAt, last?.Result, last?.Summary, null, auto ? "Every 15 minutes and after guide updates" : "After guide updates"));
         }
         return list;
     }
 
-    private static SystemTask Pass(string key, string group, string name, bool enabled, bool busy, DateTime? retryAt, TaskBoard board,
+    private static SystemTask Pass(string key, string group, string name, string description, bool enabled, bool busy, DateTime? retryAt, TaskBoard board,
         string next = "After the next scan")
     {
         var running = board.Running(key);
@@ -125,20 +134,29 @@ public static class TaskEndpoints
         var state = !enabled ? SystemTaskState.Off : running is { Waiting: false } ? SystemTaskState.Running
             : running is not null || busy ? SystemTaskState.Queued : SystemTaskState.Idle;
         if (running is { Waiting: true }) running = null; // queued: no progress to show
-        return new SystemTask(key, group, name, state, running?.Total > 0 ? running.Done : null, running?.Total > 0 ? running.Total : null,
+        return new SystemTask(key, group, name, description, state, running?.Total > 0 ? running.Done : null, running?.Total > 0 ? running.Total : null,
             running?.Total > 0 ? $"{running.Done} of {running.Total}" : null, last?.FinishedAt, last?.Result, last?.Summary,
             enabled ? retryAt : null, enabled ? (retryAt is null ? next : null) : "Off");
     }
 
-    private static SystemTask Source(string key, string name, bool busy, DateTime? lastAttempt, string? error, string summary, DateTime? next, bool auto) =>
-        new(key, Live, name, busy ? SystemTaskState.Running : SystemTaskState.Idle, null, null, null, lastAttempt,
+    private static SystemTask Source(string key, string name, string description, bool busy, DateTime? lastAttempt, string? error, string summary, DateTime? next, bool auto) =>
+        new(key, Live, name, description, busy ? SystemTaskState.Running : SystemTaskState.Idle, null, null, null, lastAttempt,
             lastAttempt is null ? null : error is null ? TaskResult.Ok : TaskResult.Failed, lastAttempt is null ? null : error ?? summary, next,
             auto ? null : "Off");
 
+    private static string ScanDescription(LibraryType type, bool online) => type switch
+    {
+        LibraryType.Music => "Looks for new, changed and removed songs.",
+        LibraryType.Shows when online => "Looks for new, changed and removed episodes, and gets their descriptions and cast.",
+        LibraryType.Shows => "Looks for new, changed and removed episodes.",
+        _ when online => "Looks for new, changed and removed movies, and gets their descriptions and cast.",
+        _ => "Looks for new, changed and removed movies.",
+    };
+
     private static (int? Done, int? Total, string? Text) ScanProgressOf(ScanSnapshot s) => s.Phase switch
     {
-        ScanPhase.Walking => (s.FoldersDone, s.FoldersTotal, $"Reading folders {s.FoldersDone} of {s.FoldersTotal}"),
-        ScanPhase.Saving => (null, null, "Saving"),
+        ScanPhase.Walking => (null, null, "Looking for files"),
+        ScanPhase.Saving => (s.FoldersDone, s.FoldersTotal, $"Saving {s.FoldersDone} of {s.FoldersTotal}"),
         ScanPhase.Metadata => (s.MetadataDone, s.MetadataTotal, $"Fetching info {s.MetadataDone} of {s.MetadataTotal}"),
         ScanPhase.Probing => (s.ProbesDone, s.ProbesTotal, $"Reading files {s.ProbesDone} of {s.ProbesTotal}"),
         _ => (null, null, null),

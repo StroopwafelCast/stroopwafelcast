@@ -23,6 +23,20 @@ export function formatCode(code: string) {
     : code
 }
 
+/**
+ * The code field's text after a change: capitals, with the dash put in after the third character. `before` is the text
+ * it had: with Backspace the dash goes too, or it would come back at once. A whole code takes no more characters.
+ */
+export function typeCode(typed: string, before: string) {
+  let code = typed.replace(/[^0-9a-z]/gi, "").toUpperCase()
+  if (code.length > CODE_LENGTH) {
+    if (before.replace("-", "").length === CODE_LENGTH) return before
+    code = code.slice(0, CODE_LENGTH)
+  }
+  const dash = typed.length < before.length ? code.length > 3 : code.length >= 3
+  return dash ? `${code.slice(0, 3)}-${code.slice(3)}` : code
+}
+
 /** Where a phone approves the code: this device's own address, `/link?code=…` (what the QR holds). */
 export function linkUrl(origin: string, code: string) {
   return `${origin}/link?code=${code}`

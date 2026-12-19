@@ -8,8 +8,8 @@ starts with the computer, before a person signs in.
 1. Download `StroopwafelCast-<version>-win-x64-setup.exe` from the
    [latest release](https://github.com/StroopwafelCast/stroopwafelcast/releases/latest) and run it. The installer is not
    signed, so Windows can say "Windows protected your PC". If it does, choose **More info** → **Run anyway**.
-2. After the installation, the installer opens `http://localhost:8097`. Create your account and add libraries. Write
-   your folders as Windows does, for example `D:\Films`, or use **Browse**.
+2. After the installation, the installer opens `http://localhost:8097`. A wizard helps you to create your account
+   and to add your media. Write your folders as Windows does, for example `D:\Films`, or use **Browse**.
 3. On other devices, open `http://<this computer's name or address>:8097`.
 
 The installer opens the Windows firewall for StroopwafelCast on private and domain networks. If Windows calls your

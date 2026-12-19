@@ -23,8 +23,11 @@ public sealed record BrowseEntry(string Name, string Path, bool IsFolder, long? 
 /// </summary>
 public sealed record BrowseListing(string Path, string? Parent, IReadOnlyList<BrowseEntry> Entries, bool Truncated, string? Selected, string? Error);
 
-/// <summary>A place to start browsing from. <see cref="Group"/>: places, libraries or disks.</summary>
-public sealed record BrowsePlace(string Label, string Path, string Group, bool Network);
+/// <summary>
+/// A place to start browsing from. <see cref="Group"/>: places, libraries or disks. <see cref="ServerData"/>: the
+/// server's own data folder, which isn't offered for a library (no media in it).
+/// </summary>
+public sealed record BrowsePlace(string Label, string Path, string Group, bool Network, bool ServerData = false);
 
 /// <summary>
 /// The admin's folder picker: lists folders (and playlist or guide files) on the server. It only enumerates: no file is
@@ -179,35 +182,35 @@ public static class FolderBrowser
         extensions.Any(e => name.EndsWith(e, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
-    /// Where to start: <c>/media</c> and its folders (Docker's convention), the recordings and data folders, every
-    /// library's folders, mounted disks and shares, the home folder (outside a container) and the <see cref="Top"/>.
-    /// Only folders that exist, each once. On Windows the drives are the disks, and there's no <c>/media</c>.
+    /// Where to start: <c>/media</c> and its folders (in a container: Docker's convention) or the home folder (outside
+    /// one), the recordings and data folders, the <see cref="Top"/>, every library's folders, and mounted disks and
+    /// shares. Only folders that exist, each once. On Windows the drives are the disks.
     /// </summary>
     public static IReadOnlyList<BrowsePlace> Places(
         string dataDir, string recordingsDir, IEnumerable<(string Library, string Path)> libraryFolders, IEnumerable<Mount> mounts, bool inContainer)
     {
         var places = new List<BrowsePlace>();
         var seen = new HashSet<string>(LibraryPaths.Comparer);
-        void Add(string label, string path, string group, bool network = false)
+        void Add(string label, string path, string group, bool network = false, bool serverData = false)
         {
             path = LibraryPaths.Normalize(path);
             if (path.Length == 0 || !seen.Add(path) || !SafeExists(path)) return;
-            places.Add(new BrowsePlace(label, path, group, network));
+            places.Add(new BrowsePlace(label, path, group, network, serverData));
         }
 
         var windows = OperatingSystem.IsWindows();
-        if (!windows)
+        if (inContainer && !windows)
         {
             Add("media", "/media", "places");
             foreach (var folder in SafeFolders("/media")) Add(Path.GetFileName(folder), folder, "places");
         }
-        Add("Recordings", recordingsDir, "places");
-        if (!windows) Add("Recordings", "/recordings", "places");
-        Add("StroopwafelCast data", dataDir, "places");
         // Not a service's own profile (LocalSystem's is in C:\Windows): only a person's.
         if (!inContainer && Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) is { Length: > 0 } home && home != "/"
             && !(windows && LibraryPaths.IsWithin(home, Environment.GetFolderPath(Environment.SpecialFolder.Windows))))
             Add("Home", home, "places");
+        Add("Recordings", recordingsDir, "places");
+        if (!windows) Add("Recordings", "/recordings", "places");
+        Add("StroopwafelCast data", dataDir, "places", serverData: true);
         if (windows) places.Add(new BrowsePlace("Computer", Top, "places", false));
         else Add("Computer", "/", "places");
 

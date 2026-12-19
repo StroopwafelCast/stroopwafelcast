@@ -22,6 +22,13 @@ public static class CodeSignInEndpoints
         auth.MapPost("/codes", Start).AllowAnonymous().RequireRateLimiting(RateLimitPolicy);
         // The secret is in the body, not the address, so it stays out of request logs.
         auth.MapPost("/codes/poll", PollAsync).AllowAnonymous();
+        auth.MapPost("/codes/cancel", (SignInCodeCancelRequest request, SignInCodes codes) =>
+        {
+            codes.Cancel(request.Secret);
+            return TypedResults.NoContent();
+        }).AllowAnonymous();
+        auth.MapGet("/codes", (HttpContext http, SignInCodes codes) => codes.Waiting(ClientNetwork.Of(http.Connection.RemoteIpAddress)))
+            .RequireAuthorization();
         auth.MapGet("/codes/{code}", Lookup).RequireAuthorization();
         auth.MapPost("/codes/{code}/approve", Approve).RequireAuthorization();
         auth.MapPost("/codes/{code}/deny", Deny).RequireAuthorization();
@@ -39,7 +46,8 @@ public static class CodeSignInEndpoints
             return TypedResults.Problem(statusCode: StatusCodes.Status403Forbidden, title: AuthEndpoints.HttpsNeeded);
         if (!atHome && !(await settings.GetAsync(ct)).CodesFromAnywhere)
             return TypedResults.Problem(statusCode: StatusCodes.Status403Forbidden, title: AtHomeOnly);
-        var started = codes.Start(DeviceName.Of(http.Request.Headers.UserAgent), ClientNetwork.Of(http.Connection.RemoteIpAddress), outside: !atHome);
+        var started = codes.Start(DeviceName.Of(http.Request.Headers.UserAgent), ClientNetwork.Of(http.Connection.RemoteIpAddress),
+            outside: !atHome, address: HomeNetwork.AddressOf(http), kind: DeviceName.KindOf(http.Request.Headers.UserAgent));
         return started is null
             ? TypedResults.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
                 title: "Too many sign-in codes are waiting. Try again in a few minutes.")
@@ -52,7 +60,7 @@ public static class CodeSignInEndpoints
         SignInCodePollRequest request, SignInCodes codes, StroopwafelCastDbContext db, HttpContext http, KnownDevices knownDevices,
         ILoggerFactory loggers, CancellationToken ct)
     {
-        var outcome = codes.Poll(request.Secret);
+        var outcome = codes.Poll(request.Secret, request.Showing);
         if (outcome.State != SignInCodeState.Approved || outcome.UserId is not { } userId)
             return TypedResults.Ok(new SignInCodeStatus(outcome.State, null));
 
@@ -90,16 +98,18 @@ public static class CodeSignInEndpoints
         if (lookup.Code is not { } view)
             return TypedResults.Problem(statusCode: StatusCodes.Status404NotFound, title: "That code isn't valid or has expired.");
         var here = ClientNetwork.Of(http.Connection.RemoteIpAddress);
-        return found(new SignInCodeInfo(view.Code, view.Device, view.Network,
+        return found(new SignInCodeInfo(view.Code, view.Device, view.Kind, view.Address, view.Network,
             view.Network != "unknown" && view.Network == here, view.RequestedAt, view.ExpiresAt));
     }
 }
 
 public sealed record SignInCodeStart(string Code, string Secret, DateTime ExpiresAt);
 
-public sealed record SignInCodePollRequest(string? Secret);
+public sealed record SignInCodePollRequest(string? Secret, bool Showing = true);
+
+public sealed record SignInCodeCancelRequest(string? Secret);
 
 public sealed record SignInCodeStatus(SignInCodeState State, MeResponse? Me);
 
-/// <summary>A waiting code as its approver sees it: which device asked, from which network, and whether that's theirs.</summary>
-public sealed record SignInCodeInfo(string Code, string? Device, string Network, bool SameNetwork, DateTime RequestedAt, DateTime ExpiresAt);
+/// <summary>A waiting code as its approver sees it: which device asked, from which address and network, and whether that's theirs.</summary>
+public sealed record SignInCodeInfo(string Code, string? Device, DeviceKind Kind, string? Address, string Network, bool SameNetwork, DateTime RequestedAt, DateTime ExpiresAt);

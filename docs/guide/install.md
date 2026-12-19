@@ -27,11 +27,13 @@ On a TrueNAS SCALE system, follow [TrueNAS SCALE](truenas.md) instead. On Window
    - /home/you/Music:/media/music:ro
    ```
 3. Run this command in that folder: `docker compose up -d`
-4. Open `http://<that computer's address>:8097` and create your account. The first account is the administrator. (From
-   outside your network, setup asks for a code from the log. See
+4. Open `http://<that computer's address>:8097`. A wizard helps you to create your account and to add your media. The
+   first account is the administrator. (From outside your network, setup asks for a code from the log. See
    [On a server of its own](away-from-home.md#on-a-server-of-its-own).)
-5. Add libraries. Use the folders as StroopwafelCast sees them: `/media/films` (Movies), `/media/series` (TV shows)
-   and `/media/music` (Music). **Browse** next to the folder field shows the available folders.
+5. In the wizard, choose the folders of your media. Use the folders as StroopwafelCast sees them: `/media/films`
+   (Movies), `/media/series` (TV shows) and `/media/music` (Music). **Browse** next to the folder field shows the
+   available folders.
+   To keep StroopwafelCast from getting posters and descriptions online, open **Options** there and switch that off.
 
 ## The first scan
 

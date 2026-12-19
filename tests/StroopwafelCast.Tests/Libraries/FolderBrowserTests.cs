@@ -145,7 +145,7 @@ public sealed class FolderBrowserTests : IDisposable
             inContainer: true);
 
         Assert.Contains(new BrowsePlace("Recordings", recordings, "places", false), places);
-        Assert.Contains(new BrowsePlace("StroopwafelCast data", data, "places", false), places);
+        Assert.Contains(new BrowsePlace("StroopwafelCast data", data, "places", false, ServerData: true), places);
         Assert.Contains(new BrowsePlace("Computer", "/", "places", false), places);
         Assert.DoesNotContain(places, p => p.Label == "Home"); // not in a container
         Assert.Contains(new BrowsePlace("Films", films, "libraries", false), places);
@@ -153,6 +153,15 @@ public sealed class FolderBrowserTests : IDisposable
         Assert.Contains(new BrowsePlace("usb", usb, "disks", false), places);
         Assert.Contains(new BrowsePlace("home on nas", Path.Combine(shares, "smb-share:server=nas,share=home"), "disks", true), places);
         Assert.Single(places, p => p.Path == films); // the library, not again as a disk
+    }
+
+    [Fact]
+    public void Places_outside_a_container_start_at_home_without_media()
+    {
+        var places = FolderBrowser.Places(Make("data"), Make("data/recordings"), [], [], inContainer: false);
+
+        Assert.DoesNotContain(places, p => p.Path.StartsWith("/media", StringComparison.Ordinal));
+        Assert.Equal("Home", places[0].Label);
     }
 
     [Theory]

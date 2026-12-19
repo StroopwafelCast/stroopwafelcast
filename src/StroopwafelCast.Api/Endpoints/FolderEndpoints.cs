@@ -35,7 +35,7 @@ public static class FolderEndpoints
         // Stat calls on a share that hangs mustn't hold the dialog: what's known after a few seconds.
         var places = await Task.Run(() => FolderBrowser.Places(paths.DataDir, recordings, folders, mounts, inContainer), CancellationToken.None)
             .WaitAsync(FolderBrowser.Timeout, ct);
-        return places.Select(p => new BrowsePlaceResponse(p.Label, p.Path, p.Group, p.Network)).ToList();
+        return places.Select(p => new BrowsePlaceResponse(p.Label, p.Path, p.Group, p.Network, p.ServerData)).ToList();
     }
 
     /// <summary>A folder's subfolders, and with <paramref name="files"/> (<c>playlist</c>, <c>guide</c>) the files that fit.</summary>

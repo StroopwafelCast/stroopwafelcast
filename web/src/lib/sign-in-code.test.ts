@@ -6,6 +6,7 @@ import {
   linkUrl,
   normalizeCode,
   qrPath,
+  typeCode,
 } from "./sign-in-code"
 
 describe("sign-in codes", () => {
@@ -24,6 +25,23 @@ describe("sign-in codes", () => {
     expect(linkUrl("http://192.168.1.10:8097", "K7M4QX")).toBe(
       "http://192.168.1.10:8097/link?code=K7M4QX"
     )
+  })
+
+  it("puts the dash in while typing", () => {
+    const type = (text: string) =>
+      [...text].reduce((field, c) => typeCode(field + c, field), "")
+    expect(type("k7")).toBe("K7")
+    expect(type("k7m")).toBe("K7M-")
+    expect(type("k7m4qx")).toBe("K7M-4QX")
+    expect(type("k7m-4qx")).toBe("K7M-4QX") // typed with its dash
+    expect(typeCode("k7m 4qx", "")).toBe("K7M-4QX") // pasted
+    expect(typeCode("K7M-", "K7M-4")).toBe("K7M")
+    expect(typeCode("K7M", "K7M-")).toBe("K7M")
+    expect(typeCode("K7", "K7M")).toBe("K7")
+    expect(type("k7m4qxab")).toBe("K7M-4QX") // full
+    expect(typeCode("KA7M-4QX", "K7M-4QX")).toBe("K7M-4QX")
+    expect(typeCode("k7m4qxab", "")).toBe("K7M-4QX")
+    expect(typeCode("KM-4QX", "K7M-4QX")).toBe("KM4-QX") // one out of the middle
   })
 
   it("opens a code in the phone app, or stays on the page", () => {

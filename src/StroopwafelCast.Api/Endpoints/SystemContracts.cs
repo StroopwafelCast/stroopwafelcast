@@ -28,7 +28,8 @@ public sealed record AppStatus(string Version, string? Commit, DateTime StartedA
 /// </summary>
 /// <param name="Os">"windows" or "linux".</param>
 /// <param name="Separator">The path separator: "/" or "\".</param>
-public sealed record PlatformResponse(string Os, string Separator, bool TvTuners, bool RadioTuners);
+/// <param name="Container">In a container (Docker), where media is usually mounted under <c>/media</c>.</param>
+public sealed record PlatformResponse(string Os, string Separator, bool TvTuners, bool RadioTuners, bool Container);
 
 /// <summary>Warnings and errors in today's log file (0 before anything was logged today).</summary>
 public sealed record LogCounts(int Warnings, int Errors);
@@ -70,8 +71,11 @@ public sealed record BackupFile(string Name, DateTime MadeAt, string? Migration,
 
 public sealed record ClearCacheResponse(long FreedBytes);
 
-/// <summary>A place the folder picker starts from. <c>Group</c>: places, libraries or disks.</summary>
-public sealed record BrowsePlaceResponse(string Label, string Path, string Group, bool Network);
+/// <summary>
+/// A place the folder picker starts from. <c>Group</c>: places, libraries or disks. <c>ServerData</c>: the server's own
+/// data folder, left out when a library's folder is picked.
+/// </summary>
+public sealed record BrowsePlaceResponse(string Label, string Path, string Group, bool Network, bool ServerData);
 
 /// <summary>
 /// A folder's contents for the picker: folders first, then the files asked for. <c>Selected</c>: the file the path
