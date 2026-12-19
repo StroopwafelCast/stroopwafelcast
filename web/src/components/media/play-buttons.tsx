@@ -43,24 +43,6 @@ export function PlayButtons({ item }: { item: ItemDetail }) {
       item.kind === "Recording") &&
     item.files.some((f) => !f.isMissing)
   if (!playable) return null
-  // A DVD (the film's default file, the largest): Play opens the disc and its menu, where the disc offers resume.
-  const disc = item.files
-    .filter((f) => !f.isMissing)
-    .sort((a, b) => b.size - a.size)[0]?.disc
-  if (disc)
-    return (
-      <Button
-        size="lg"
-        nativeButton={false}
-        data-tv-autofocus
-        render={
-          <Link to="/disc/$itemId" params={{ itemId: item.id }} search={{}} />
-        }
-      >
-        <Icon icon={PlayIcon} data-icon="inline-start" />
-        Play
-      </Button>
-    )
   if (item.positionTicks)
     return (
       <>

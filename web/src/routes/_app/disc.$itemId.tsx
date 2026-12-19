@@ -5,7 +5,7 @@ import { DiscPlayer } from "@/components/disc/disc-player"
 type Search = { t?: number; fileId?: string; title?: string }
 
 /**
- * A DVD with its menus (M14): Play on a disc film comes here; `t` goes straight into the film (Continue Watching),
+ * A DVD (M14): Play on a disc film comes here and plays the film, from `t` (Resume); the Disc menu button opens its menus.
  * `title` ("1:3") plays one of the disc's titles from the item page's extras.
  */
 export const Route = createFileRoute("/_app/disc/$itemId")({

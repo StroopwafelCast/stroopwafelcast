@@ -3,8 +3,9 @@
 ## DVDs with their menus
 
 StroopwafelCast can play a DVD with its own menu in the browser. Put the `.iso` of the DVD, or its `VIDEO_TS` folder, in
-the folder of the film in a Movies library. **Play** then opens the menu of the disc, with its buttons, extras, and sound
-and subtitle choices. StroopwafelCast skips the warnings and trailers at the start.
+the folder of the film in a Movies library. **Play** starts the film. The **Disc menu** button in the player opens the
+menu of the disc, with its buttons, extras, and sound and subtitle choices. StroopwafelCast skips the warnings and
+trailers.
 
 ```
 Films/
