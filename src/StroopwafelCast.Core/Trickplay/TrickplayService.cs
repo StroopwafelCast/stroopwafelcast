@@ -397,7 +397,7 @@ public sealed class TrickplayService(
         }
     }
 
-    private static ProbeStream? VideoOf(string? streamsJson)
+    internal static ProbeStream? VideoOf(string? streamsJson)
     {
         if (streamsJson is not { Length: > 0 }) return null;
         try

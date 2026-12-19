@@ -30,6 +30,7 @@ public sealed partial class LibraryScanner(
     MetadataService metadata,
     ImageStore images,
     ArtworkPrefetcher prefetcher,
+    VideoFrames frames,
     SubtitleService subtitles,
     DvdMenuPreparer discMenus,
     Music.AudioConversions conversions,
@@ -129,6 +130,11 @@ public sealed partial class LibraryScanner(
 
         if (options.Value.Scan.Probe && ffprobe.IsAvailable)
             await ProbeAsync(library, state, stats, ct);
+        if (library.Type == LibraryType.Shows && frames.Available) // after TMDB and the probe: which have no picture, and a video to take it from
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            await EpisodeFrames.SyncAsync(db, libraryId, ct);
+        }
         return status;
     }
 

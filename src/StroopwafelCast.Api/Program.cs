@@ -127,6 +127,7 @@ builder.Services.AddSingleton<ScanQueue>();
 builder.Services.AddSingleton<LibraryScanner>();
 builder.Services.AddSingleton<LibraryHealth>();
 builder.Services.AddSingleton<LibraryWatcher>();
+builder.Services.AddSingleton<VideoFrames>();
 builder.Services.AddSingleton<ImageStore>();
 builder.Services.AddSingleton<CollectionImages>();
 builder.Services.AddSingleton<UserImages>();

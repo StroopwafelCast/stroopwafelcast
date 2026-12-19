@@ -30,8 +30,8 @@ public static class ArtworkSelector
         // A picture in the file's own tags (an album's cover) counts as local, ahead of the folder's images.
         var local = rows.Where(r => r.Kind == kind && r.Source is ArtworkSource.Local or ArtworkSource.Embedded)
             .OrderBy(r => r.Source == ArtworkSource.Embedded ? 0 : 1).ThenBy(r => r.SortOrder).FirstOrDefault();
-        var remote = rows.Where(r => r.Kind == kind && r.Source is not (ArtworkSource.Local or ArtworkSource.Embedded)).MinBy(r => r.SortOrder);
-        return preferLocal ? local ?? remote : remote ?? local;
+        var remote = rows.Where(r => r.Kind == kind && r.Source is not (ArtworkSource.Local or ArtworkSource.Embedded or ArtworkSource.Frame)).MinBy(r => r.SortOrder);
+        return (preferLocal ? local ?? remote : remote ?? local) ?? rows.FirstOrDefault(r => r.Kind == kind && r.Source == ArtworkSource.Frame);
     }
 
     /// <summary>8 hex characters of a TMDB file path: a different TMDB image means a different URL.</summary>
