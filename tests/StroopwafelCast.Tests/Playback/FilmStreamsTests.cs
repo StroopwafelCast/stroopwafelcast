@@ -31,6 +31,16 @@ public sealed class HlsPlaylistTests
     }
 
     [Theory]
+    [InlineData(new[] { 6.0, 6, 6, 6 }, 3)]
+    [InlineData(new[] { 4.0, 4, 4, 4, 4, 4 }, 4)]
+    [InlineData(new[] { 6.4, 6.4 }, 2)]
+    [InlineData(new double[0], 0)]
+    public void A_player_first_sees_no_more_than_it_would_skip(double[] durations, int count)
+    {
+        Assert.Equal(count, HlsPlaylist.StartCount(durations));
+    }
+
+    [Theory]
     [InlineData("smpte2084", ",VIDEO-RANGE=PQ")]
     [InlineData("arib-std-b67", ",VIDEO-RANGE=HLG")]
     [InlineData("bt709", "")]
@@ -146,6 +156,13 @@ public sealed class FilmStreamsTests : IDisposable
         await using var streams = Streams(out var remuxer);
         await using var _ = remuxer;
         var stream = await streams.StartAsync(await FilmAsync(gop), User, "s1", TestContext.Current.CancellationToken);
+
+        // The playlist stays short until the player asks for a segment, so that it starts at the first one.
+        var first = await SettledAsync(stream);
+        Assert.InRange(first.Length, 2, 6);
+        Assert.InRange(first.Sum(), 6, 18);
+        Assert.False(Ended(stream));
+        Assert.NotNull(stream.FileFor(HlsPlaylist.SegmentName(0)));
 
         // A copy runs at many times real time: it waits about a minute ahead of the player.
         var ahead = await SettledAsync(stream);

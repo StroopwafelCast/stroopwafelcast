@@ -34,8 +34,9 @@ public static class HlsPlaylist
     }
 
     /// <summary>
-    /// Every segment so far, from the first. The playlist grows (EVENT) until <paramref name="ended"/>. A player starts a
-    /// growing playlist near its end, as for live TV, unless EXT-X-START says otherwise.
+    /// The segments from the first. The playlist grows (EVENT) until <paramref name="ended"/>. A player starts a growing
+    /// playlist near its end, as for live TV. EXT-X-START says otherwise, but the iPhone does not follow it: see
+    /// <see cref="StartCount"/>.
     /// </summary>
     public static string MediaOf(IReadOnlyList<double> durations, bool ended)
     {
@@ -47,5 +48,16 @@ public static class HlsPlaylist
             text.Append(CultureInfo.InvariantCulture, $"#EXTINF:{durations[i]:0.######},\n{SegmentName(i)}\n");
         if (ended) text.Append("#EXT-X-ENDLIST\n");
         return text.ToString();
+    }
+
+    /// <summary>
+    /// How many segments a player may see before it starts. A player starts a growing playlist three target durations
+    /// before its end: in a playlist that is no longer than that, this is the first segment.
+    /// </summary>
+    public static int StartCount(IReadOnlyList<double> durations)
+    {
+        var (count, total) = (0, 0.0);
+        while (count < durations.Count && (total += durations[count]) <= 3 * TargetDuration) count++;
+        return count;
     }
 }
