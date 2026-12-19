@@ -1,6 +1,7 @@
 using System.Buffers.Text;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
+using StroopwafelCast.Core.Activity;
 
 namespace StroopwafelCast.Api.Auth;
 
@@ -13,7 +14,10 @@ public enum SignInCodeState
 }
 
 /// <summary>A code as the person approving it sees it.</summary>
-public sealed record SignInCodeView(string Code, string? Device, string Network, DateTime RequestedAt, DateTime ExpiresAt);
+public sealed record SignInCodeView(string Code, string? Device, DeviceKind Kind, string? Address, string Network, DateTime RequestedAt, DateTime ExpiresAt);
+
+/// <summary>A device showing a code right now, for a notice to people at home, which leads to approving it.</summary>
+public sealed record WaitingDevice(string Code, string? Device, DeviceKind Kind, string? Address);
 
 /// <summary>Where a code is, for the device polling with its secret; the approver's id once approved.</summary>
 public sealed record SignInCodeOutcome(SignInCodeState State, Guid? UserId, string? Device);
@@ -37,6 +41,10 @@ public sealed class SignInCodes : IDisposable
     /// <summary>Of <see cref="MaxWaiting"/>, the most that may be from away from home, so home always gets a code.</summary>
     public const int MaxWaitingFromOutside = 50;
     public const int FailureLimit = 10;
+    /// <summary>The most devices <see cref="Waiting"/> gives, so nobody can fill a screen with notices.</summary>
+    public const int MaxNotices = 3;
+    /// <summary>A device polls every 2 seconds while it shows its code.</summary>
+    public static readonly TimeSpan SeenLately = TimeSpan.FromSeconds(6);
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
     public static readonly TimeSpan FailureWindow = TimeSpan.FromMinutes(10);
 
@@ -52,19 +60,22 @@ public sealed class SignInCodes : IDisposable
         _sweep = time.CreateTimer(_ => Sweep(), null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
     }
 
-    private sealed class Entry(string code, string secret, string? device, string network, bool outside, DateTime requestedAt)
+    private sealed class Entry(string code, string secret, string? device, DeviceKind kind, string? address, string network, bool outside, DateTime requestedAt)
     {
         public string Code { get; } = code;
         public bool Outside { get; } = outside;
         public string Secret { get; } = secret;
         public string? Device { get; } = device;
+        public DeviceKind Kind { get; } = kind;
+        public string? Address { get; } = address;
         public string Network { get; } = network;
         public DateTime RequestedAt { get; } = requestedAt;
         public DateTime ExpiresAt { get; } = requestedAt + Lifetime;
+        public DateTime SeenAt { get; set; } = requestedAt;
         public SignInCodeState State { get; set; } = SignInCodeState.Waiting;
         public Guid? ApprovedBy { get; set; }
 
-        public SignInCodeView View() => new(Code, Device, Network, RequestedAt, ExpiresAt);
+        public SignInCodeView View() => new(Code, Device, Kind, Address, Network, RequestedAt, ExpiresAt);
     }
 
     private DateTime Now => _time.GetUtcNow().UtcDateTime;
@@ -86,7 +97,8 @@ public sealed class SignInCodes : IDisposable
     /// A new code for a device; null when <see cref="MaxWaiting"/> are already waiting, or for a device away from home
     /// (<paramref name="outside"/>) when <see cref="MaxWaitingFromOutside"/> from outside are.
     /// </summary>
-    public SignInCodeStarted? Start(string? device, string network, bool outside = false)
+    public SignInCodeStarted? Start(string? device, string network, bool outside = false, string? address = null,
+        DeviceKind kind = DeviceKind.Browser)
     {
         bool Full() => _byCode.Count >= MaxWaiting || (outside && _byCode.Values.Count(e => e.Outside) >= MaxWaitingFromOutside);
         if (Full()) Sweep();
@@ -95,11 +107,24 @@ public sealed class SignInCodes : IDisposable
         while (true)
         {
             var code = string.Concat(Enumerable.Range(0, Length).Select(_ => Alphabet[RandomNumberGenerator.GetInt32(Alphabet.Length)]));
-            var entry = new Entry(code, secret, device, network, outside, Now);
+            var entry = new Entry(code, secret, device, kind, address, network, outside, Now);
             if (!_byCode.TryAdd(code, entry)) continue;
             _bySecret[secret] = entry;
             return new SignInCodeStarted(code, secret, entry.ExpiresAt);
         }
+    }
+
+    /// <summary>The devices at home on <paramref name="network"/> that show a code now, the newest first.</summary>
+    public IReadOnlyList<WaitingDevice> Waiting(string network)
+    {
+        if (network == "unknown") return [];
+        var now = Now;
+        return _byCode.Values
+            .Where(e => e.State == SignInCodeState.Waiting && !e.Outside && e.Network == network && now < e.ExpiresAt && now - e.SeenAt < SeenLately)
+            .OrderByDescending(e => e.RequestedAt)
+            .Select(e => new WaitingDevice(e.Code, e.Device, e.Kind, e.Address))
+            .Take(MaxNotices)
+            .ToList();
     }
 
     /// <summary>A waiting code, for the person about to approve it.</summary>
@@ -119,13 +144,24 @@ public sealed class SignInCodes : IDisposable
         return true;
     });
 
-    /// <summary>The device's poll: an approved, denied or expired code is answered once and then gone.</summary>
-    public SignInCodeOutcome Poll(string? secret)
+    /// <summary>The device no longer wants its code (its page was closed or reloaded).</summary>
+    public void Cancel(string? secret)
+    {
+        if (string.IsNullOrEmpty(secret) || !_bySecret.TryGetValue(secret, out var entry)) return;
+        lock (entry) Remove(entry);
+    }
+
+    /// <summary>
+    /// The device's poll: an approved, denied or expired code is answered once and then gone. Not
+    /// <paramref name="showing"/> it (the password form is open) keeps the code, without a notice.
+    /// </summary>
+    public SignInCodeOutcome Poll(string? secret, bool showing = true)
     {
         if (string.IsNullOrEmpty(secret) || !_bySecret.TryGetValue(secret, out var entry))
             return new SignInCodeOutcome(SignInCodeState.Expired, null, null);
         lock (entry)
         {
+            entry.SeenAt = showing ? Now : DateTime.MinValue;
             if (entry.State == SignInCodeState.Waiting && Now < entry.ExpiresAt)
                 return new SignInCodeOutcome(SignInCodeState.Waiting, null, entry.Device);
             if (!Remove(entry)) return new SignInCodeOutcome(SignInCodeState.Expired, null, null);

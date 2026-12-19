@@ -9,7 +9,7 @@ namespace StroopwafelCast.Api.Infrastructure;
 
 /// <summary>
 /// Runs queued library scans one at a time, and queues libraries whose last scan is older than
-/// StroopwafelCast:Scan:IntervalHours. Folders on local disks are also watched (<see cref="LibraryWatcher"/>); network shares
+/// StroopwafelCast:Scan:IntervalHours, and once after a start those whose last scan the stop interrupted. Folders on local disks are also watched (<see cref="LibraryWatcher"/>); network shares
 /// (SMB, NFS, gvfs) don't report changes made on their server, so for them this is what picks up new files.
 /// </summary>
 public sealed class ScanService(
@@ -19,7 +19,6 @@ public sealed class ScanService(
     IOptions<StroopwafelCastOptions> options,
     ILogger<ScanService> logger) : BackgroundService
 {
-    private static readonly TimeSpan StartupDelay = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan CheckInterval = TimeSpan.FromMinutes(15);
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
@@ -31,11 +30,14 @@ public sealed class ScanService(
         if (interval <= 0) return;
         try
         {
-            await Task.Delay(StartupDelay, ct); // keep startup quick
+            await Task.Delay(Startup.JobsDelay, ct);
             using var timer = new PeriodicTimer(CheckInterval);
+            // Only the first time: a library asked for while it's being scanned is scanned once more.
+            var interrupted = true;
             do
             {
-                await QueueOverdueAsync(TimeSpan.FromHours(interval), ct);
+                await QueueOverdueAsync(TimeSpan.FromHours(interval), interrupted, ct);
+                interrupted = false;
             } while (await timer.WaitForNextTickAsync(ct));
         }
         catch (OperationCanceledException)
@@ -44,15 +46,12 @@ public sealed class ScanService(
         }
     }
 
-    private async Task QueueOverdueAsync(TimeSpan interval, CancellationToken ct)
+    private async Task QueueOverdueAsync(TimeSpan interval, bool interrupted, CancellationToken ct)
     {
         try
         {
             await using var db = await dbFactory.CreateDbContextAsync(ct);
-            var due = DateTime.UtcNow - interval;
-            var overdue = await db.Libraries.Where(l => l.Type != LibraryType.Recordings && (l.LastScanAt == null || l.LastScanAt < due))
-                .Select(l => l.Id).ToListAsync(ct);
-            foreach (var id in overdue)
+            foreach (var id in await Overdue(db.Libraries, DateTime.UtcNow - interval, interrupted).Select(l => l.Id).ToListAsync(ct))
                 queue.Enqueue(id);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -60,4 +59,9 @@ public sealed class ScanService(
             logger.LogWarning(ex, "Could not check for libraries to rescan");
         }
     }
+
+    /// <summary>The libraries never scanned or last scanned before <paramref name="due"/>, and with <paramref name="interrupted"/> those whose last scan was stopped.</summary>
+    public static IQueryable<Library> Overdue(IQueryable<Library> libraries, DateTime due, bool interrupted) =>
+        libraries.Where(l => l.Type != LibraryType.Recordings
+            && (l.LastScanAt == null || l.LastScanAt < due || (interrupted && l.LastScanStatus == ScanStatus.Cancelled)));
 }

@@ -47,7 +47,8 @@ public static partial class SystemEndpoints
         });
         system.MapGet("/platform", (IOptions<StroopwafelCastOptions> options) => new PlatformResponse(
             OperatingSystem.IsWindows() ? "windows" : "linux", Path.DirectorySeparatorChar.ToString(),
-            options.Value.LiveTv.Tuners.Usable, options.Value.Radio.Tuners.Usable));
+            options.Value.LiveTv.Tuners.Usable, options.Value.Radio.Tuners.Usable,
+            Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") == "true"));
         system.MapGet("/storage", StorageAsync);
         system.MapPost("/caches/{key}/clear", ClearAsync);
         system.MapGet("/backups/{name}", Results<FileStreamHttpResult, NotFound> (string name, StroopwafelCastPaths paths) =>

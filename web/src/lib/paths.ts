@@ -15,3 +15,10 @@ export function pathSegments(path: string): string[] {
 export function lastSegment(path: string): string {
   return pathSegments(path).at(-1) ?? path
 }
+
+/** The folder a full path is in ("/media/films" → "/media"); a root, a drive or a share is its own. */
+export function parentPath(path: string): string {
+  const root = /^(\/|[A-Za-z]:[\\/]|\\\\[^\\]+\\[^\\]+)/.exec(path)?.[0] ?? ""
+  const rest = path.slice(root.length).replace(/[\\/]+$/, "")
+  return root + rest.slice(0, Math.max(0, rest.search(/[\\/]+[^\\/]*$/)))
+}

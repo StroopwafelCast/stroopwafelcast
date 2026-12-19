@@ -16,6 +16,12 @@ public enum ArtworkSource
     /// file, read when the image is rendered. Nothing is copied out of the media folder.
     /// </summary>
     Embedded,
+
+    /// <summary>
+    /// A frame of an episode's own video, when it has no picture: <c>LibraryFolderId</c> + <c>RelativePath</c> are the
+    /// video, read when the image is rendered. Any other picture wins.
+    /// </summary>
+    Frame,
 }
 
 /// <summary>

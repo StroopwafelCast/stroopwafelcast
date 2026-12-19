@@ -769,6 +769,26 @@
             }
           }
         }
+      },
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WaitingDevice"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/auth/codes/poll": {
@@ -796,6 +816,28 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/auth/codes/cancel": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInCodeCancelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -7084,7 +7126,8 @@
           "label",
           "path",
           "group",
-          "network"
+          "network",
+          "serverData"
         ],
         "type": "object",
         "properties": {
@@ -7098,6 +7141,9 @@
             "type": "string"
           },
           "network": {
+            "type": "boolean"
+          },
+          "serverData": {
             "type": "boolean"
           }
         }
@@ -7650,6 +7696,10 @@
           "measureLoudness": {
             "type": "boolean",
             "default": true
+          },
+          "preferLocalArt": {
+            "type": "boolean",
+            "default": true
           }
         }
       },
@@ -7802,6 +7852,15 @@
           "DvbT",
           "DvbT2",
           "DvbC"
+        ]
+      },
+      "DeviceKind": {
+        "enum": [
+          "Browser",
+          "Phone",
+          "Tablet",
+          "Tv",
+          "Xbox"
         ]
       },
       "DiscExtraResponse": {
@@ -12052,7 +12111,8 @@
           "os",
           "separator",
           "tvTuners",
-          "radioTuners"
+          "radioTuners",
+          "container"
         ],
         "type": "object",
         "properties": {
@@ -12066,6 +12126,9 @@
             "type": "boolean"
           },
           "radioTuners": {
+            "type": "boolean"
+          },
+          "container": {
             "type": "boolean"
           }
         }
@@ -15186,10 +15249,26 @@
           }
         }
       },
+      "SignInCodeCancelRequest": {
+        "required": [
+          "secret"
+        ],
+        "type": "object",
+        "properties": {
+          "secret": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "SignInCodeInfo": {
         "required": [
           "code",
           "device",
+          "kind",
+          "address",
           "network",
           "sameNetwork",
           "requestedAt",
@@ -15201,6 +15280,15 @@
             "type": "string"
           },
           "device": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DeviceKind"
+          },
+          "address": {
             "type": [
               "null",
               "string"
@@ -15233,6 +15321,10 @@
               "null",
               "string"
             ]
+          },
+          "showing": {
+            "type": "boolean",
+            "default": true
           }
         }
       },
@@ -15498,6 +15590,7 @@
           "key",
           "group",
           "name",
+          "description",
           "state",
           "done",
           "total",
@@ -15517,6 +15610,9 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "description": {
             "type": "string"
           },
           "state": {
@@ -16840,6 +16936,35 @@
               "integer"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "WaitingDevice": {
+        "required": [
+          "code",
+          "device",
+          "kind",
+          "address"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "device": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DeviceKind"
+          },
+          "address": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

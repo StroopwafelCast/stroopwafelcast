@@ -23,8 +23,11 @@ const FILM = 600
 /** A disc whose intro never reaches a menu gives up after this many steps. */
 const INTRO_STEPS = 400
 
-/** What's kept per user: the machine's registers and resume point, and the intro menus' answers (by cell). */
-type Saved = Snapshot & { answers?: Record<string, number> }
+/**
+ * What's kept per user: the machine's registers and resume point, and the intro menus' answers (by cell). `entered`
+ * false: only its film was played, so the disc hasn't set its registers yet.
+ */
+type Saved = Snapshot & { answers?: Record<string, number>; entered?: boolean }
 
 function parseSaved(state: string | null | undefined): Saved | null {
   if (!state) return null
@@ -37,8 +40,8 @@ function parseSaved(state: string | null | undefined): Saved | null {
 }
 
 /**
- * Plays a DVD the way a player does: its menus here (pictures, music, buttons), its titles in the film player, the
- * disc's own commands deciding what comes next. The intro (warnings, idents, trailers) is skipped; a menu the intro
+ * Plays a DVD: its film straight away, and from the Disc menu button the way a player does: its menus here (pictures,
+ * music, buttons), its titles in the film player, the disc's own commands deciding what comes next. The intro (warnings, idents, trailers) is skipped; a menu the intro
  * asks something in (a country) is answered once and the answer replayed on later visits.
  */
 export function DiscPlayer({
@@ -180,8 +183,8 @@ function Disc({
   const answers = useRef<Record<string, number>>(saved?.answers ?? {})
   const main = program.mainTitle?.split(":").map(Number) ?? null
   const mainVts = main?.[0] ?? 0
-  // The machine and where it starts, made together (React may run this twice; one pair is kept). Continue Watching
-  // goes straight into the film; otherwise the disc goes in (first play, then the intro).
+  // The machine and where it starts, made together (React may run this twice; one pair is kept): the film, or for a
+  // disc without a main title its menu (first play, then the intro).
   const [first] = useState(() => {
     const machine = new DvdMachine(program, { languages: navigator.languages })
     const direct = title?.split(":").map(Number)
@@ -193,7 +196,7 @@ function Disc({
       machine.setResume(rsm)
       return { vm: machine, output, intro: false }
     }
-    if (startAt > 0 && main) {
+    if (main) {
       if (saved) machine.restore(saved)
       return {
         vm: machine,
@@ -236,8 +239,14 @@ function Disc({
     [queryClient, fileId]
   )
 
+  /** The disc went in as in a player at some visit, so its registers are what its menus expect. */
+  const entered = useRef(first.intro || (!!saved && saved.entered !== false))
   const save = useCallback(() => {
-    const state: Saved = { ...vm.snapshot(), answers: answers.current }
+    const state: Saved = {
+      ...vm.snapshot(),
+      answers: answers.current,
+      entered: entered.current,
+    }
     void fetchClient.PUT("/api/discs/{fileId}/state", {
       params: { path: { fileId } },
       body: { state: JSON.stringify(state) },
@@ -248,10 +257,16 @@ function Disc({
    * The intro is over (the disc's own menu): bring back what this user's last visit left, once (later choices on the
    * disc, like another audio track, must stay).
    */
-  const restored = useRef(startAt > 0)
+  const restored = useRef(!first.intro)
+  /** What was playing when the disc was first entered: its place, sound, subtitles and angle. */
+  const watched = useRef<Snapshot | null>(null)
   const restore = useCallback(() => {
     if (restored.current) return
     restored.current = true
+    if (watched.current) {
+      vm.restore(watched.current)
+      return
+    }
     if (saved) vm.restore(saved)
     if (!vm.rsm && main && program.position > 0)
       vm.setResume({ vts: main[0], pgcn: main[1], time: program.position })
@@ -262,12 +277,13 @@ function Disc({
    * intro): its film plays instead, from where it was left, and the problem goes to the log. Its end then leaves the
    * disc (its menu would fail again); the Disc menu button tries the menu again.
    */
-  const fellBack = useRef(false)
+  /** The film plays without the disc around it (Play, or a menu that failed): its end leaves. */
+  const filmOnly = useRef(!first.intro && !title)
   const toFilm = useCallback(
     (problem: string) => {
       if (!main) return false
       reportProblem(fileId, problem)
-      fellBack.current = true
+      filmOnly.current = true
       restore()
       const rsm = vm.rsm
       const at =
@@ -280,6 +296,37 @@ function Disc({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- main is derived from the program each render
     [fileId, restore, vm, program.position, show, program.mainTitle]
   )
+
+  /**
+   * The Disc menu button, `position` into a title. The first time, the disc goes in as in a player (first play, then
+   * the intro): its menus can need what that sets, like a country. The place and the sound are brought back after it.
+   */
+  const toMenu = (position: number, isMain: boolean) => {
+    filmOnly.current = false
+    if (entered.current) {
+      show(vm.menuCall(position))
+      save()
+      return
+    }
+    entered.current = true
+    const { sprm, rsm } = vm.snapshot()
+    watched.current = {
+      gprm: [],
+      sprm: sprm.slice(0, 4), // sound, subtitles and angle: the rest is the disc's
+      rsm: isMain
+        ? { vts: vm.position.vts, pgcn: vm.position.pgcn, time: position }
+        : rsm,
+    }
+    restored.current = false
+    steps.current = 0
+    const output = vm.start()
+    setView((v) => ({
+      output,
+      button: vm.button,
+      count: v.count + 1,
+      intro: true,
+    }))
+  }
 
   // Fetch the main title set's menus meanwhile, so moving between them doesn't wait.
   useEffect(() => {
@@ -423,8 +470,8 @@ function Disc({
             save()
           },
           onEnded: () => {
-            // An extra opened from the item page goes back there; so does the film played instead of a menu that failed.
-            if (direct.current || fellBack.current) {
+            // An extra opened from the item page goes back there, and so does the film when it plays without the menu.
+            if (direct.current || filmOnly.current) {
               onLeave()
               return
             }
@@ -433,9 +480,7 @@ function Disc({
           },
           onMenu: (position) => {
             direct.current = false
-            fellBack.current = false
-            show(vm.menuCall(position))
-            save()
+            toMenu(position, output.main)
           },
           onBack: (position) => {
             if (!direct.current) {

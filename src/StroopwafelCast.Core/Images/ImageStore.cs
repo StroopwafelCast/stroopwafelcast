@@ -8,6 +8,7 @@ using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.Metadata;
 using StroopwafelCast.Core.Metadata.Tmdb;
 using StroopwafelCast.Core.Scanning;
+using StroopwafelCast.Core.Trickplay;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using SkiaSharp;
@@ -55,7 +56,8 @@ public sealed class ImageStore(
     IHttpClientFactory http,
     TimeProvider time,
     ILogger<ImageStore> logger,
-    IRemoteImageLogins? logins = null)
+    IRemoteImageLogins? logins = null,
+    VideoFrames? frames = null)
 {
     /// <summary>Remote images (channel logos); no loggers, sends a User-Agent (Wikimedia refuses requests without one).</summary>
     public const string RemoteHttpClientName = "images-remote";
@@ -236,6 +238,12 @@ public sealed class ImageStore(
                 RenderAsync(k, id, audio, cachePath, bucket, () => Music.TagReader.ReadPicture(audio) is { } bytes ? new MemoryStream(bytes) : null)));
             return await embedded.Value.WaitAsync(ct) ? new ImageLookup.Found(cachePath) : new ImageLookup.Missing();
         }
+        else if (art.Source == ArtworkSource.Frame)
+        {
+            // Next to its renders, so it's swept and cleared with them.
+            source = Path.Combine(_cacheDir, id.ToString("N"), $"{art.Hash}-frame.jpg");
+            if (!File.Exists(source) && !await TakeFrameAsync(id, source, ct)) return new ImageLookup.Missing();
+        }
         else
         {
             if (art.Root is null || art.RelativePath is null) return new ImageLookup.Missing();
@@ -247,6 +255,47 @@ public sealed class ImageStore(
         var render = _inflight.GetOrAdd(key, k => new Lazy<Task<bool>>(() => RenderAsync(k, id, source, cachePath, bucket)));
         var ok = await render.Value.WaitAsync(ct);
         return ok ? new ImageLookup.Found(cachePath) : new ImageLookup.Missing();
+    }
+
+    /// <summary>
+    /// Takes the frame an episode without a picture shows, once for everyone asking. A failure is remembered for an hour,
+    /// so a broken video isn't opened on every view.
+    /// </summary>
+    private async Task<bool> TakeFrameAsync(Guid artworkId, string destination, CancellationToken ct)
+    {
+        var key = "frame|" + destination;
+        if (frames is null || (_remoteFailures.TryGetValue(key, out var until) && until > time.GetUtcNow().UtcDateTime)) return false;
+        var take = _downloads.GetOrAdd(key, k => new Lazy<Task<bool>>(async () =>
+        {
+            try
+            {
+                await using var db = await dbFactory.CreateDbContextAsync(CancellationToken.None);
+                var file = await (
+                        from a in db.Artwork.AsNoTracking()
+                        where a.Id == artworkId
+                        join f in db.MediaFiles on new { Folder = a.LibraryFolderId, Path = a.RelativePath } equals new { Folder = (Guid?)f.LibraryFolderId, Path = (string?)f.RelativePath }
+                        join folder in db.LibraryFolders on f.LibraryFolderId equals folder.Id
+                        select new { Root = folder.Path, f.RelativePath, f.Container, f.StreamsJson, f.DurationTicks })
+                    .FirstOrDefaultAsync(CancellationToken.None);
+                if (file is null || TrickplayService.VideoOf(file.StreamsJson) is not { } video) return false;
+                var path = Path.Combine(file.Root, file.RelativePath);
+                if (!File.Exists(path)) return false; // its disk is off: not a failure of the video
+                var duration = file.DurationTicks / (double)TimeSpan.TicksPerSecond ?? 0;
+                if (await frames.SaveAsync(path, file.Container, video, duration, destination, CancellationToken.None)) return true;
+                _remoteFailures[key] = time.GetUtcNow().UtcDateTime + RemoteRetryAfter;
+                return false;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                logger.LogWarning("Could not take a picture from a video: {Message}", ex.Message);
+                return false;
+            }
+            finally
+            {
+                _downloads.TryRemove(k, out _);
+            }
+        }));
+        return await take.Value.WaitAsync(ct);
     }
 
     /// <summary>

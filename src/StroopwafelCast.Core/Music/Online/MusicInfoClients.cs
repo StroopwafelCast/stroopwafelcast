@@ -376,7 +376,9 @@ public sealed class MusicInfoClients(IHttpClientFactory http, IOptions<Stroopwaf
     {
         if (doc is not null) return doc;
         if (status is HttpStatusCode.NotFound or HttpStatusCode.BadRequest) return null;
-        throw new MusicInfoUnavailableException($"{source} answered {(int)status}.");
+        throw new MusicInfoUnavailableException(status is HttpStatusCode.ServiceUnavailable or HttpStatusCode.TooManyRequests
+            ? $"{source} is too busy right now."
+            : $"{source} answered {(int)status}.");
     }
 
     private static IEnumerable<JsonElement> Items(JsonElement parent, string name) =>

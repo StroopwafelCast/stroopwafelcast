@@ -50,6 +50,9 @@ code.
 The TV is now signed in. On a computer or phone, you can also use **Sign in another device…** in the menu under your
 name.
 
+If you are signed in on the same network, **A device wants to connect** shows while the TV shows its code. Click it to
+sign in the TV without the code. First make sure that the name and the address are those of your TV.
+
 Codes work at home. A TV away from home shows the password form instead (StroopwafelCast behind a
 [reverse proxy](away-from-home.md#what-works-only-at-home)). An administrator can allow codes from anywhere in
 Administration → **Sign-in**.

@@ -1,5 +1,15 @@
 namespace StroopwafelCast.Core.Activity;
 
+/// <summary>What a device is, for its picture: a computer counts as <c>Browser</c>, and so does anything unknown.</summary>
+public enum DeviceKind
+{
+    Browser,
+    Phone,
+    Tablet,
+    Tv,
+    Xbox,
+}
+
 /// <summary>
 /// A user agent as people say it: "Chrome on Windows", "Safari on iPhone", "StroopwafelCast app on iPhone" or on Xbox
 /// (pure). Edge on an Xbox says Windows like a PC; only the Xbox app's WebView2 adds "Xbox StroopwafelCastXbox/…". The
@@ -37,6 +47,19 @@ public static class DeviceName
             (_, null) => browser,
             _ => $"{browser} on {device}",
         };
+    }
+
+    /// <summary>The kind of device. An iPad's browser says Mac unless it asks for mobile pages, so it can count as a computer.</summary>
+    public static DeviceKind KindOf(string? userAgent)
+    {
+        var ua = userAgent ?? "";
+        return Has(ua, "Xbox") ? DeviceKind.Xbox
+            : Has(ua, "iPhone") ? DeviceKind.Phone
+            : Has(ua, "iPad") ? DeviceKind.Tablet
+            : Has(ua, "TV") || Has(ua, "Web0S") ? DeviceKind.Tv
+            // Android says Mobile on a phone only.
+            : Has(ua, "Android") ? (Has(ua, "Mobile") || Has(ua, "StroopwafelCastApp/") ? DeviceKind.Phone : DeviceKind.Tablet)
+            : DeviceKind.Browser;
     }
 
     private static bool Has(string ua, string token) => ua.Contains(token, StringComparison.Ordinal);

@@ -2,11 +2,9 @@ using StroopwafelCast.Core.Discs;
 
 namespace StroopwafelCast.Api.Infrastructure;
 
-/// <summary>Hosts <see cref="DvdMenuPreparer"/>, with a pass a minute after startup (menus of discs added while it was down).</summary>
+/// <summary>Hosts <see cref="DvdMenuPreparer"/>, with a pass shortly after startup (menus of discs added while it was down).</summary>
 public sealed class DvdMenuPrepareService(DvdMenuPreparer preparer) : BackgroundService
 {
-    private static readonly TimeSpan StartupDelay = TimeSpan.FromMinutes(1);
-
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
         Task.WhenAll(preparer.RunAsync(stoppingToken), StartupAsync(stoppingToken));
 
@@ -14,7 +12,7 @@ public sealed class DvdMenuPrepareService(DvdMenuPreparer preparer) : Background
     {
         try
         {
-            await Task.Delay(StartupDelay, ct); // keep startup quick
+            await Task.Delay(Startup.JobsDelay, ct);
             preparer.Request();
         }
         catch (OperationCanceledException)

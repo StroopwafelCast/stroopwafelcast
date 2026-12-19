@@ -72,9 +72,10 @@ public sealed record LibraryResponse(
 /// <param name="SeekPreviews">Films and shows: thumbnails for the seek bar, made in the background.</param>
 /// <param name="FindIntros">Shows: episodes' intros and end credits, found in the background.</param>
 /// <param name="MeasureLoudness">Music: songs' loudness measured in the background, so they play about as loud.</param>
+/// <param name="PreferLocalArt">Films and shows: pictures next to the media go before TMDB's.</param>
 public sealed record CreateLibraryRequest(string Name, LibraryType Type, IReadOnlyList<string> Paths, string? MetadataLanguage, bool WatchFolders = true,
     bool AutoCollections = true, bool FetchFromInternet = true, bool SeekPreviews = true, bool FindIntros = true,
-    bool FetchLyrics = true, bool MeasureLoudness = true);
+    bool FetchLyrics = true, bool MeasureLoudness = true, bool PreferLocalArt = true);
 
 /// <summary>A folder in an update. An existing folder keeps its id, so repointing it keeps its items.</summary>
 public sealed record LibraryFolderInput(Guid? Id, string Path);

@@ -14,6 +14,7 @@ import { PlaylistActionsProvider } from "@/components/music/playlists"
 import { RadioPlayerProvider } from "@/components/radio/radio-player"
 import { TvNav } from "@/components/tv/tv-nav"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
+import { isSettingUp } from "@/lib/setup-progress"
 import { useTv } from "@/lib/tv/tv-mode"
 
 /** Authenticated app shell. Unauthenticated visitors go to /setup (first run) or /login. */
@@ -25,6 +26,7 @@ export const Route = createFileRoute("/_app")({
       if (!status.isSetupComplete) throw redirect({ to: "/setup" })
       throw redirect({ to: "/login", search: { redirect: location.href } })
     }
+    if (isSettingUp(me.id)) throw redirect({ to: "/setup" })
     return { me }
   },
   component: AppLayout,

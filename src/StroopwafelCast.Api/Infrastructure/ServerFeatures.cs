@@ -38,6 +38,9 @@ public static class ServerFeatures
     /// <summary>Where a video's picture is inside black bars (<c>TrickplayInfo.Picture</c>, docs/black-bars.md).</summary>
     public const string PictureArea = "picture-area";
 
+    /// <summary>The devices that show a sign-in code now (<c>GET /api/auth/codes</c>), and the kind and address of a code's device (docs/sign-in-with-a-code.md).</summary>
+    public const string DeviceNotices = "device-notices";
+
     /// <summary>Every feature this server has.</summary>
-    public static IReadOnlyList<string> All { get; } = [SignInCodes, Downloads, DvdDownloads, DiscProblems, WatchSync, PictureSubtitles, HlsStreams, PictureArea];
+    public static IReadOnlyList<string> All { get; } = [SignInCodes, Downloads, DvdDownloads, DiscProblems, WatchSync, PictureSubtitles, HlsStreams, PictureArea, DeviceNotices];
 }
