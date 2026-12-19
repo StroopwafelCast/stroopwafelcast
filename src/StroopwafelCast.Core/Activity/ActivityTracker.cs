@@ -65,6 +65,10 @@ public sealed class ActivityTracker(TimeProvider time)
             });
     }
 
+    /// <summary>How long ago a player reported, or null when it isn't open (or never reports).</summary>
+    public TimeSpan? SilentFor(Guid userId, string player) =>
+        _sessions.TryGetValue((userId, player), out var session) ? time.GetUtcNow().UtcDateTime - session.LastSeen : null;
+
     public void Stop(Guid userId, string player) => _sessions.TryRemove((userId, player), out _);
 
     /// <summary>

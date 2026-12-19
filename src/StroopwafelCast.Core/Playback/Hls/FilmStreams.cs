@@ -20,10 +20,10 @@ public sealed class FilmStreams(Remuxer remuxer, StroopwafelCastPaths paths, ILo
     public void ClearCache() => DeleteFolder(Root);
 
     /// <summary>Starts a stream (it ends the session's previous one) and waits until a player can start on it.</summary>
-    public async Task<FilmStream> StartAsync(RemuxRequest request, Guid userId, string session, CancellationToken ct)
+    public async Task<FilmStream> StartAsync(RemuxRequest request, Guid userId, string session, string? app, CancellationToken ct)
     {
         await EndAsync(userId, session);
-        var process = await remuxer.StartAsync(request, userId, session, ct);
+        var process = await remuxer.StartAsync(request, userId, session, app, ct);
         FilmStream stream;
         try
         {
