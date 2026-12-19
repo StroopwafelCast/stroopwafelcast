@@ -95,9 +95,22 @@ public sealed class BlurayDisc
     public double Watching
     {
         get => Volatile.Read(ref _watching);
-        set => Volatile.Write(ref _watching, value);
+        set
+        {
+            Volatile.Write(ref _watching, value);
+            Volatile.Write(ref _watchedAt, Environment.TickCount64);
+        }
     }
     private double _watching;
+    private long _watchedAt = -1_000_000;
+
+    /// <summary>How long ago <see cref="Watching"/> was set.</summary>
+    public TimeSpan SinceWatching => TimeSpan.FromMilliseconds(Environment.TickCount64 - Volatile.Read(ref _watchedAt));
+
+    /// <summary>Whether the film is read now to play it (or download it): other reading leaves room for that.</summary>
+    public bool Playing => Volatile.Read(ref _playing) > 0;
+    internal void AddPlaying(int change) => Interlocked.Add(ref _playing, change);
+    private int _playing;
 
     /// <summary>The film's average bitrate, every track included.</summary>
     public long Bitrate => Duration <= 0 ? 0 : (long)(Parts.Sum(p => Math.Max(0, p.EndPacket - p.KeyAt(0).Packet)) * ClipReader.PacketSize * 8 / Duration);

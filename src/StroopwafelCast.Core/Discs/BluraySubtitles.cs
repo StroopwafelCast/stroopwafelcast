@@ -1,11 +1,12 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 namespace StroopwafelCast.Core.Discs;
 
 /// <summary>
 /// Copies a Blu-ray film's PGS subtitles into <c>.sup</c> files, one per track. They're spread through the whole film, so
-/// all of it is read (minutes for an Ultra HD disc): from where someone watches first (<see cref="BlurayDisc.Watching"/>,
+/// all of it is read, slowly while it plays (<see cref="Pace"/>): from where someone watches first (<see cref="BlurayDisc.Watching"/>,
 /// also when they seek meanwhile), then the rest. So the files aren't in order and repeat a little; the players sort what
 /// they get. Our own reader drops the picture and the sound without ffmpeg, which would wait for the size of a subtitle
 /// that comes an hour in.
@@ -13,10 +14,20 @@ namespace StroopwafelCast.Core.Discs;
 public static class BluraySubtitles
 {
     /// <summary>How far before a place reading starts, so a subtitle already on screen there is whole.</summary>
-    private const double Lead = 10;
+    private const double Lead = 5;
 
     /// <summary>Someone who seeks ahead less than this waits: reading gets there in seconds.</summary>
-    private const double Near = 60;
+    private const double Near = 5;
+
+    /// <summary>
+    /// How many seconds of the film are read each second while it plays. Reading at full speed filled the line to a
+    /// network share, which the film itself plays over. The first <see cref="Lead"/> on both sides of a place goes at full
+    /// speed, so this stays ahead of the viewer.
+    /// </summary>
+    public static double Pace { get; set; } = 1.5;
+
+    /// <summary>After a seek the film has the line to itself for this long.</summary>
+    public static TimeSpan Settle { get; set; } = TimeSpan.FromSeconds(1);
 
     /// <param name="files">The file of each track (<see cref="BlurayTrack.Index"/>), written as the film is read.</param>
     /// <param name="shift">Seconds added to every time, as the readers of these files expect.</param>
@@ -30,9 +41,12 @@ public static class BluraySubtitles
                 writers[track.Pid] = new Writer(new FileStream(files[track.Index], FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete), shift);
             var done = new Ranges(disc.Duration);
             var packet = new byte[188];
-            while (done.Next(disc.Watching) is { } run)
+            while (true)
             {
+                if (disc.Playing) Wait(Settle - disc.SinceWatching, ct); // first: they may seek on meanwhile
+                if (done.Next(disc.Watching) is not { } run) break;
                 var stopped = run.To;
+                var (last, clock) = (run.From + Lead, Stopwatch.StartNew());
                 using var film = new BlurayStream(disc, tracks, run.From - Lead)
                 {
                     Cancel = ct,
@@ -40,9 +54,19 @@ public static class BluraySubtitles
                     {
                         if (at >= run.To) return false;
                         var watching = disc.Watching;
-                        if (done.Contains(watching) || (watching >= run.From && watching <= at + Near) || at <= run.From) return true;
-                        stopped = at;
-                        return false;
+                        if (!done.Contains(watching) && (watching < run.From || watching > at + Near) && at > run.From)
+                        {
+                            stopped = at;
+                            return false;
+                        }
+                        if (disc.Playing)
+                        {
+                            Wait(Settle - disc.SinceWatching, ct);
+                            if (at > last) Wait(TimeSpan.FromSeconds((at - last) / Pace) - clock.Elapsed, ct);
+                        }
+                        last = Math.Max(last, at);
+                        clock.Restart();
+                        return true;
                     },
                 };
                 while (film.ReadAtLeast(packet, packet.Length, throwOnEndOfStream: false) == packet.Length)
@@ -55,6 +79,11 @@ public static class BluraySubtitles
         {
             foreach (var writer in writers.Values) writer.Dispose();
         }
+    }
+
+    private static void Wait(TimeSpan time, CancellationToken ct)
+    {
+        if (time > TimeSpan.Zero) ct.WaitHandle.WaitOne(time);
     }
 
     /// <summary>The stretches of the film read so far (seconds).</summary>

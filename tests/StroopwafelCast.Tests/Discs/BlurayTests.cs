@@ -264,7 +264,7 @@ public sealed class BlurayFilmTests : IAsyncDisposable
 
     [Theory]
     [InlineData(0, new double[] { 2, 10 })]
-    [InlineData(15.5, new double[] { 10, 2, 10 })] // watched near the end: from 10 s before it, then the start (and a little twice)
+    [InlineData(13, new double[] { 10, 2, 10 })] // watched near the end: from 5 s before it, then the start (and a little twice)
     public async Task Subtitles_have_the_film_s_times(double watching, double[] order)
     {
         var (path, disc) = await DiscAsync();
@@ -275,6 +275,29 @@ public sealed class BlurayFilmTests : IAsyncDisposable
         Assert.Equal(order, units.Select(u => Math.Round(u.Start, 1)));
         Assert.All(units, u => Assert.Equal(2, u.End!.Value - u.Start, 0.05));
         Assert.Equal((760, 950), (units[0].X, units[0].Y));
+    }
+
+    [Fact]
+    public async Task Reading_subtitles_waits_for_a_film_that_plays()
+    {
+        var (_, disc) = await DiscAsync();
+        var files = new Dictionary<int, string> { [disc.Tracks.First(t => t.Type == "subtitle").Index] = Path.Combine(_dir, "paced.sup") };
+        BluraySubtitles.Settle = TimeSpan.FromSeconds(1);
+        async Task<double> SecondsAsync()
+        {
+            disc.Watching = 0;
+            var clock = Stopwatch.StartNew();
+            await Task.Run(() => BluraySubtitles.Write(disc, files, 0, Ct), Ct);
+            return clock.Elapsed.TotalSeconds;
+        }
+
+        await using (new BlurayStream(disc, [disc.Tracks[0]], 0))
+        {
+            Assert.True(disc.Playing);
+            Assert.InRange(await SecondsAsync(), 0.95, 10);
+        }
+        Assert.False(disc.Playing);
+        Assert.InRange(await SecondsAsync(), 0, 0.9); // nobody plays it (a download's subtitles): at full speed
     }
 
     [Fact]

@@ -390,7 +390,9 @@ public sealed class SubtitleService(StroopwafelCastPaths paths, FfmpegLocator lo
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token);
         try
         {
-            await _gate.WaitAsync(cancel.Token);
+            // One full-speed pass at a time. A Blu-ray's is slow on purpose, so it may not hold up the others.
+            var queued = source.Bluray is null;
+            if (queued) await _gate.WaitAsync(cancel.Token);
             try
             {
                 if (locator.FfmpegPath is null) throw new IOException("ffmpeg isn't available.");
@@ -431,7 +433,7 @@ public sealed class SubtitleService(StroopwafelCastPaths paths, FfmpegLocator lo
             }
             finally
             {
-                _gate.Release();
+                if (queued) _gate.Release();
             }
         }
         catch (OperationCanceledException)

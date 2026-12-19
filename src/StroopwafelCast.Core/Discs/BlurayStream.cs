@@ -35,6 +35,7 @@ public sealed class BlurayStream : Stream
     private long _floor;
     private int _pictures;
     private bool _ended;
+    private bool _playing;
 
     private sealed class Track(string type)
     {
@@ -70,6 +71,8 @@ public sealed class BlurayStream : Stream
             _image?.Dispose();
             throw;
         }
+        _playing = !onePicture && tracks.Any(t => t.Type == "video");
+        if (_playing) disc.AddPlaying(1);
     }
 
     /// <summary>Ends a read that finds nothing to keep for long (subtitles alone can be minutes apart).</summary>
@@ -239,7 +242,12 @@ public sealed class BlurayStream : Stream
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) _image?.Dispose();
+        if (disposing)
+        {
+            _image?.Dispose();
+            if (_playing) _disc.AddPlaying(-1);
+            _playing = false;
+        }
         base.Dispose(disposing);
     }
 
