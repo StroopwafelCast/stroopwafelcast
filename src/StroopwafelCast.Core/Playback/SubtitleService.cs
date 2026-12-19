@@ -237,8 +237,8 @@ public sealed class SubtitleService(StroopwafelCastPaths paths, FfmpegLocator lo
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
-            // Not written yet, or renamed between the check and the open.
-            return new PictureSubtitlePage(false, offset, header?.Width ?? 1920, header?.Height ?? 1080, []);
+            // Not written yet (from its start, whatever an earlier pass had), or renamed between the check and the open.
+            return new PictureSubtitlePage(false, 0, header?.Width ?? 1920, header?.Height ?? 1080, []);
         }
     }
 
@@ -357,6 +357,9 @@ public sealed class SubtitleService(StroopwafelCastPaths paths, FfmpegLocator lo
             if (!_extractions.TryGetValue(source.File.Id, out var extraction)
                 || (extraction.Failure is not null && now - extraction.FinishedAt > FailureMemory))
             {
+                // What a stopped pass left: this one starts over, so nobody may read that file while it's emptied, or go on in it.
+                if (Directory.Exists(dir))
+                    foreach (var part in Directory.EnumerateFiles(dir, "*.part")) File.Delete(part);
                 extraction = new Extraction(dir) { LastAsked = now };
                 _extractions[source.File.Id] = extraction;
                 var started = extraction;
@@ -413,6 +416,7 @@ public sealed class SubtitleService(StroopwafelCastPaths paths, FfmpegLocator lo
                     {
                         logger.LogInformation("Stopped extracting subtitles from {Path}: nobody is watching", source.File.RelativePath);
                         await cancel.CancelAsync();
+                        break;
                     }
                 }
                 var (exit, _, error) = await run;
