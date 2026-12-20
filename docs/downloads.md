@@ -15,6 +15,7 @@
   the index into it in place (version 1 `sidx`, one entry per fragment, the rest of the gap a `free` box). Every fragment
   starts on a video keyframe (`frag_keyframe`, no `-frag_duration`), so every entry starts on one. Tested on the emulator
   offline with two audio tracks: seeks both ways and to the end, the audio switches; without the index it can't seek.
+  The iPhone app makes a normal MP4 of the file instead ([phone-app.md](phone-app.md), "Downloads").
 - **A file the phone plays as it is** (the original, a container and codecs its player takes) is downloaded from
   `/api/files/{id}/stream` as it is; no conversion.
 
