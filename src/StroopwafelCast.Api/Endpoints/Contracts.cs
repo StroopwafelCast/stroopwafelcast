@@ -1,3 +1,4 @@
+using StroopwafelCast.Core.Trickplay;
 using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.Playback;
 using StroopwafelCast.Core.Naming;
@@ -71,9 +72,10 @@ public sealed record LibraryResponse(
 /// <param name="SeekPreviews">Films and shows: thumbnails for the seek bar, made in the background.</param>
 /// <param name="FindIntros">Shows: episodes' intros and end credits, found in the background.</param>
 /// <param name="MeasureLoudness">Music: songs' loudness measured in the background, so they play about as loud.</param>
+/// <param name="PreferLocalArt">Films and shows: pictures next to the media go before TMDB's.</param>
 public sealed record CreateLibraryRequest(string Name, LibraryType Type, IReadOnlyList<string> Paths, string? MetadataLanguage, bool WatchFolders = true,
     bool AutoCollections = true, bool FetchFromInternet = true, bool SeekPreviews = true, bool FindIntros = true,
-    bool FetchLyrics = true, bool MeasureLoudness = true);
+    bool FetchLyrics = true, bool MeasureLoudness = true, bool PreferLocalArt = true);
 
 /// <summary>A folder in an update. An existing folder keeps its id, so repointing it keeps its items.</summary>
 public sealed record LibraryFolderInput(Guid? Id, string Path);
@@ -392,9 +394,10 @@ public sealed record PlaybackRecording(string? SubTitle, string ChannelName, Dat
 public sealed record PlaybackFile(Guid Id, string Label);
 
 /// <param name="Interlaced">The probe says the fields are interlaced (TV, a recording as broadcast): browsers show them combed, a transcode deinterlaces.</param>
+/// <param name="CodecTag">The codec's name in the container ("hvc1", "hev1"): Apple's players show no picture for HEVC tagged "hev1".</param>
 public sealed record PlaybackVideo(
     int Index, string Codec, string? Profile, int? BitDepth, int? Width, int? Height, double? FrameRate, string? Hdr, int? DvProfile,
-    string? CodecString, long? Bitrate, bool Interlaced);
+    string? CodecString, long? Bitrate, bool Interlaced, string? CodecTag);
 
 /// <param name="BrowserSafe">False for AC-3, E-AC-3, DTS, TrueHD…: always converted, whatever the browser says.</param>
 /// <param name="Copyable">Can be copied into fragmented MP4 as is (AAC, MP3, Opus, FLAC).</param>
@@ -407,8 +410,14 @@ public sealed record PlaybackAudio(
 /// A DVD title's logical subpicture stream: the player draws it (from <c>/api/discs/{file}/subtitles</c>), or where its
 /// full screen is the system's (the iPhone) has it drawn into the picture (<c>burn</c>).
 /// </param>
+/// <param name="Pictures">
+/// A picture subtitle the player draws itself (PGS and DVD, embedded or a sidecar), from
+/// <c>/api/files/{file}/subtitles/{key}/pictures</c>; where its full screen is the system's, it's still drawn into the
+/// picture (<c>burn</c>). Feature <c>picture-subtitles</c>.
+/// </param>
 public sealed record PlaybackSubtitle(
-    string Key, bool Text, bool External, string? Language, string Label, bool Forced, bool IsDefault, bool Burnable, int? DiscStream);
+    string Key, bool Text, bool External, string? Language, string Label, bool Forced, bool IsDefault, bool Burnable, int? DiscStream,
+    bool Pictures);
 
 /// <summary>
 /// The subtitles picked in a show, so its next episodes start with the same: <c>Off</c>, or a track as it's described
@@ -428,8 +437,10 @@ public sealed record PlaybackChapter(double Start, string? Title);
 /// A video's seek previews: <c>Count</c> of <c>Total</c> thumbnails made (complete when equal), one per <c>Interval</c>
 /// seconds (thumbnail k stands for <c>[k · interval, (k + 1) · interval)</c>), each <c>Width</c> × <c>Height</c>, in
 /// sheets of <c>Columns</c> × <c>Rows</c> at <c>/api/files/{id}/trickplay/{n}.webp?v={version}</c>.
+/// <c>Picture</c> (feature <c>picture-area</c>): the part of the frame inside black bars, for players to fit to the
+/// window; null without bars, and until every thumbnail is made.
 /// </summary>
-public sealed record TrickplayInfo(double Interval, int Width, int Height, int Columns, int Rows, int Count, int Total, string Version);
+public sealed record TrickplayInfo(double Interval, int Width, int Height, int Columns, int Rows, int Count, int Total, string Version, PictureArea? Picture);
 
 /// <summary>A stretch of a file in file-relative seconds.</summary>
 public sealed record SegmentSpan(double Start, double End);
@@ -441,6 +452,9 @@ public sealed record SegmentSpan(double Start, double End);
 public sealed record MediaSegmentsInfo(SegmentSpan? Intro, SegmentSpan? Credits, bool Complete);
 
 public sealed record KeyframeResponse(double Time);
+
+/// <summary>A converted stream as HLS: its <paramref name="Id"/> (to end it) and the path of its playlist.</summary>
+public sealed record HlsStreamResponse(string Id, string Url);
 
 public sealed record SubtitleStatusResponse(SubtitleState State, string? Message);
 

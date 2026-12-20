@@ -16,6 +16,7 @@ using StroopwafelCast.Core.Import.Jellyfin;
 using StroopwafelCast.Core.Import.Plex;
 using StroopwafelCast.Core.LiveTv;
 using StroopwafelCast.Core.LiveTv.Tuners;
+using StroopwafelCast.Core.LiveTv.Tvheadend;
 using StroopwafelCast.Core.Radio;
 using StroopwafelCast.Core.Recordings;
 using StroopwafelCast.Core.Radio.Dab;
@@ -126,6 +127,7 @@ builder.Services.AddSingleton<ScanQueue>();
 builder.Services.AddSingleton<LibraryScanner>();
 builder.Services.AddSingleton<LibraryHealth>();
 builder.Services.AddSingleton<LibraryWatcher>();
+builder.Services.AddSingleton<VideoFrames>();
 builder.Services.AddSingleton<ImageStore>();
 builder.Services.AddSingleton<CollectionImages>();
 builder.Services.AddSingleton<UserImages>();
@@ -166,6 +168,7 @@ builder.Services.AddSingleton<PlexTv>();
 builder.Services.AddSingleton<PlexSignIns>();
 builder.Services.AddSingleton<JellyfinSignIns>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Discs.DvdCatalog>();
+builder.Services.AddSingleton<StroopwafelCast.Core.Discs.BlurayCatalog>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Discs.DvdMenuPreparer>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Activity.MediaWorkGate>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Trickplay.TrickplayStore>();
@@ -193,6 +196,7 @@ builder.Services.AddSingleton<TranscodingSettingsStore>();
 builder.Services.AddSingleton<TranscodeHardware>();
 builder.Services.AddSingleton<TranscodeSlots>();
 builder.Services.AddSingleton<Remuxer>();
+builder.Services.AddSingleton<StroopwafelCast.Core.Playback.Hls.FilmStreams>();
 builder.Services.AddSingleton(sp => new DownloadConversions(sp.GetRequiredService<FfmpegLocator>(),
     ct => sp.GetRequiredService<TranscodeHardware>().GetAsync(ct), sp.GetRequiredService<TranscodeSlots>(),
     sp.GetRequiredService<StroopwafelCastPaths>(), sp.GetRequiredService<ILogger<DownloadConversions>>(), sp.GetRequiredService<DownloadSizes>()));
@@ -228,6 +232,8 @@ builder.Services.AddHttpClient(ImageStore.RemoteHttpClientName, c =>
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All, ConnectTimeout = TimeSpan.FromSeconds(10) })
     .RemoveAllLoggers();
 builder.Services.AddSingleton<ISecretProtector, DataProtectionSecrets>();
+builder.Services.AddSingleton<TvheadendImageLogins>();
+builder.Services.AddSingleton<IRemoteImageLogins>(sp => sp.GetRequiredService<TvheadendImageLogins>());
 builder.Services.AddSingleton<LiveTvQueue>();
 builder.Services.AddSingleton<LiveTvRefresher>();
 builder.Services.AddSingleton<LiveProxyTokens>();
@@ -388,6 +394,7 @@ if (!isGeneratingOpenApi)
     app.Logger.LogInformation("StroopwafelCast {Version}{Commit}, data in {DataDir}", AppVersion.Version,
         AppVersion.Commit is { } commit ? $" ({commit})" : "", paths.DataDir);
     await DatabaseInitializer.InitializeAsync(app.Services);
+    app.Services.GetRequiredService<StroopwafelCast.Core.Playback.Hls.FilmStreams>().ClearCache();
     _ = app.Services.GetRequiredService<HomeNetwork>(); // a wrong StroopwafelCast:HomeNetworks stops the start, not a sign-in
     await LogSetupCodeAsync(app.Services);
     // The server's id, made now so health never writes (docs/discovery.md).

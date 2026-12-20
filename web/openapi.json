@@ -282,6 +282,28 @@
         }
       }
     },
+    "/api/streams/{stream}": {
+      "delete": {
+        "tags": [
+          "Playback"
+        ],
+        "parameters": [
+          {
+            "name": "stream",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/files/{id}/downloads": {
       "post": {
         "tags": [
@@ -747,6 +769,26 @@
             }
           }
         }
+      },
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WaitingDevice"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/auth/codes/poll": {
@@ -774,6 +816,28 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/auth/codes/cancel": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInCodeCancelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -3252,6 +3316,109 @@
         }
       }
     },
+    "/api/files/{id}/hls": {
+      "post": {
+        "tags": [
+          "Playback"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "audio",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "aac",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "session",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "video",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "quality",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "box",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "burn",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "angle",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HlsStreamResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/files/{id}/keyframe": {
       "get": {
         "tags": [
@@ -3322,6 +3489,52 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SubtitleStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/files/{id}/subtitles/{key}/pictures": {
+      "get": {
+        "tags": [
+          "Playback"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PictureSubtitlePage"
                 }
               }
             }
@@ -6913,7 +7126,8 @@
           "label",
           "path",
           "group",
-          "network"
+          "network",
+          "serverData"
         ],
         "type": "object",
         "properties": {
@@ -6927,6 +7141,9 @@
             "type": "string"
           },
           "network": {
+            "type": "boolean"
+          },
+          "serverData": {
             "type": "boolean"
           }
         }
@@ -7122,6 +7339,16 @@
               },
               {
                 "$ref": "#/components/schemas/XtreamAccountResponse"
+              }
+            ]
+          },
+          "server": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TvheadendServerResponse"
               }
             ]
           }
@@ -7469,6 +7696,10 @@
           "measureLoudness": {
             "type": "boolean",
             "default": true
+          },
+          "preferLocalArt": {
+            "type": "boolean",
+            "default": true
           }
         }
       },
@@ -7621,6 +7852,15 @@
           "DvbT",
           "DvbT2",
           "DvbC"
+        ]
+      },
+      "DeviceKind": {
+        "enum": [
+          "Browser",
+          "Phone",
+          "Tablet",
+          "Tv",
+          "Xbox"
         ]
       },
       "DiscExtraResponse": {
@@ -9366,6 +9606,21 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "HlsStreamResponse": {
+        "required": [
+          "id",
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
           }
         }
       },
@@ -11175,7 +11430,8 @@
         "enum": [
           "Playlist",
           "Guide",
-          "Xtream"
+          "Xtream",
+          "Tvheadend"
         ]
       },
       "LiveTvSourcesResponse": {
@@ -11742,12 +11998,121 @@
           }
         }
       },
+      "PictureArea": {
+        "required": [
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number",
+            "format": "double"
+          },
+          "y": {
+            "type": "number",
+            "format": "double"
+          },
+          "width": {
+            "type": "number",
+            "format": "double"
+          },
+          "height": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "PictureSubtitlePage": {
+        "required": [
+          "complete",
+          "next",
+          "width",
+          "height",
+          "units"
+        ],
+        "type": "object",
+        "properties": {
+          "complete": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PictureUnit"
+            }
+          }
+        }
+      },
+      "PictureUnit": {
+        "required": [
+          "start",
+          "end",
+          "forced",
+          "x",
+          "y",
+          "width",
+          "height",
+          "png"
+        ],
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "number",
+            "format": "double"
+          },
+          "end": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "forced": {
+            "type": "boolean"
+          },
+          "x": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "y": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "png": {
+            "type": "string"
+          }
+        }
+      },
       "PlatformResponse": {
         "required": [
           "os",
           "separator",
           "tvTuners",
-          "radioTuners"
+          "radioTuners",
+          "container"
         ],
         "type": "object",
         "properties": {
@@ -11761,6 +12126,9 @@
             "type": "boolean"
           },
           "radioTuners": {
+            "type": "boolean"
+          },
+          "container": {
             "type": "boolean"
           }
         }
@@ -12159,7 +12527,8 @@
           "forced",
           "isDefault",
           "burnable",
-          "discStream"
+          "discStream",
+          "pictures"
         ],
         "type": "object",
         "properties": {
@@ -12196,6 +12565,9 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "pictures": {
+            "type": "boolean"
           }
         }
       },
@@ -12212,7 +12584,8 @@
           "dvProfile",
           "codecString",
           "bitrate",
-          "interlaced"
+          "interlaced",
+          "codecTag"
         ],
         "type": "object",
         "properties": {
@@ -12285,6 +12658,12 @@
           },
           "interlaced": {
             "type": "boolean"
+          },
+          "codecTag": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -12342,7 +12721,8 @@
       "PlaylistKind": {
         "enum": [
           "M3u",
-          "Xtream"
+          "Xtream",
+          "Tvheadend"
         ]
       },
       "PlaylistOrderRequest": {
@@ -12610,6 +12990,16 @@
             "items": {
               "type": "string"
             }
+          },
+          "server": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TvheadendServerResponse"
+              }
+            ]
           }
         }
       },
@@ -14859,10 +15249,26 @@
           }
         }
       },
+      "SignInCodeCancelRequest": {
+        "required": [
+          "secret"
+        ],
+        "type": "object",
+        "properties": {
+          "secret": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "SignInCodeInfo": {
         "required": [
           "code",
           "device",
+          "kind",
+          "address",
           "network",
           "sameNetwork",
           "requestedAt",
@@ -14874,6 +15280,15 @@
             "type": "string"
           },
           "device": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DeviceKind"
+          },
+          "address": {
             "type": [
               "null",
               "string"
@@ -14906,6 +15321,10 @@
               "null",
               "string"
             ]
+          },
+          "showing": {
+            "type": "boolean",
+            "default": true
           }
         }
       },
@@ -15171,6 +15590,7 @@
           "key",
           "group",
           "name",
+          "description",
           "state",
           "done",
           "total",
@@ -15190,6 +15610,9 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "description": {
             "type": "string"
           },
           "state": {
@@ -15751,7 +16174,8 @@
           "rows",
           "count",
           "total",
-          "version"
+          "version",
+          "picture"
         ],
         "type": "object",
         "properties": {
@@ -15785,6 +16209,16 @@
           },
           "version": {
             "type": "string"
+          },
+          "picture": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PictureArea"
+              }
+            ]
           }
         }
       },
@@ -16108,6 +16542,26 @@
                 "$ref": "#/components/schemas/SignalLevel"
               }
             ]
+          }
+        }
+      },
+      "TvheadendServerResponse": {
+        "required": [
+          "name",
+          "version",
+          "checkedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -16482,6 +16936,35 @@
               "integer"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "WaitingDevice": {
+        "required": [
+          "code",
+          "device",
+          "kind",
+          "address"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "device": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DeviceKind"
+          },
+          "address": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

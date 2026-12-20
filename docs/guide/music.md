@@ -1,62 +1,63 @@
 # Music libraries
 
-A Music library reads your songs' tags (MP3, FLAC, M4A, Ogg, Opus, WAV, WMA, APE, …) and shows artists, albums and
-songs, with covers, artist pictures and bios. Add it in Administration → Libraries → **Add library** → Music, with your
-music folder (`/media/music`).
+A Music library reads the tags of your songs (MP3, FLAC, M4A, Ogg, Opus, WAV, WMA, APE, …). It shows artists, albums and
+songs, with covers, artist pictures and bios. To add one, go to Administration → Libraries → **Add library** → Music, and
+choose your music folder (`/media/music`).
 
 ## How songs are sorted
 
-- **Tags first:** title, artist, album, album artist, track and disc number, year, genre. Songs with several artists
-  (`feat.`, `;`, `&` between two known artists) appear under each of them.
-- **Without tags** a song is named from its file name (`Artist - Title.mp3`, `03 Title.mp3`) and its folders.
-- A song without an album is a **single**, an album of its own.
-- A folder of loose songs by different artists (a "Christmas" folder) becomes an album of its own, by Various Artists.
+- **Tags first:** StroopwafelCast uses the title, artist, album, album artist, track number, disc number, year and genre.
+  A song with several artists (`feat.`, `;`, `&` between two known artists) appears under each artist.
+- **Without tags:** the name of a song comes from its file name (`Artist - Title.mp3`, `03 Title.mp3`) and its folders.
+- A song without an album is a **single**, which is an album with one song.
+- A folder of separate songs by different artists (a "Christmas" folder) becomes one album, by Various Artists.
 - `CD1`/`Disc 2` folders are discs of one album.
-- `.m3u` and `.m3u8` playlists in your music folder show as playlists everyone can play.
+- `.m3u` and `.m3u8` playlists in your music folder appear as playlists that everyone can play.
 
 ## Covers and artists
 
-- An album's cover comes from the songs themselves, or a `cover.jpg`/`folder.jpg` next to them. An artist's picture
-  is an `artist.jpg` or `folder.jpg` in their folder.
-- Without those, covers, artist pictures and bios are looked up online, unless the library's **Fetch artist pictures
-  and info** switch (on its Metadata tab) is off. It needs no keys or accounts.
+- The cover of an album comes from its songs, or from a `cover.jpg`/`folder.jpg` next to them. The picture of an artist
+  is an `artist.jpg` or `folder.jpg` in the folder of the artist.
+- If there are no such files, StroopwafelCast finds covers, artist pictures and bios online. To stop this, turn off
+  **Fetch artist pictures and info** on the Metadata tab of the library. You do not need keys or accounts.
 
 ## Playing
 
-- The player bar at the bottom keeps playing while you browse, with a queue: **Play next**, shuffle and repeat. It's
-  on the lock screen of a phone too.
-- Hearts, play counts and **Played most** per person.
-- **Playlists:** your own, from any song's, album's or artist's menu → **Add to playlist**, or **Save as playlist**
-  from the queue. **Shared** lets everyone else play one too.
-- Songs a browser can't play (WMA, or ALAC in Chrome) are converted when they're played.
+- The player bar at the bottom continues to play while you browse. It has a queue with **Play next**, shuffle and repeat.
+  On a phone, the player is also on the lock screen.
+- Each person has their own hearts, play counts and **Played most**.
+- **Playlists:** to make your own, use **Add to playlist** in the menu of a song, album or artist. You can also use
+  **Save as playlist** in the queue. **Shared** lets everyone else play the playlist too.
+- If a browser cannot play a song (WMA, or ALAC in Chrome), StroopwafelCast converts it when you play it.
 
 ## Even loudness
 
-Songs from different albums play about as loud. **Even out loudness** (the wave button in the player bar, or in Now
-playing on a phone) chooses how:
+StroopwafelCast plays songs from different albums at almost the same loudness. To choose how, use **Even out loudness**
+(the wave button in the player bar, or in Now playing on a phone):
 
-- **Automatic:** an album played in order keeps its own quieter and louder songs; anything else is evened out song by
-  song.
+- **Automatic:** an album that you play in order keeps its own quiet and loud songs. For all other songs,
+  StroopwafelCast adjusts each song separately.
 - **Per song**, **Per album** or **Off**.
 
-Each device remembers its choice. Songs with ReplayGain tags use those; the others are measured by the server, unless
-the library's **Measure loudness for auto-gain** switch (on its Advanced tab) is off.
+Each device remembers its choice. If a song has ReplayGain tags, StroopwafelCast uses them. The server measures the other
+songs. To stop this, turn off **Measure loudness for auto-gain** on the Advanced tab of the library.
 
 > [!NOTE]
-> On an iPhone or iPad a web page can't change the volume, so songs play as they are there. A
-> [music app](music-apps.md) evens them out instead.
+> On an iPhone or iPad, a web page cannot change the volume. Thus, songs play there at their original loudness. A
+> [music app](music-apps.md) can adjust the loudness instead.
 
 ## Lyrics
 
-The **Lyrics** button in the player bar opens a panel on the right with the playing song and its lyrics; it stays open
-while you browse. On a phone, Lyrics is in Now playing. Synced lyrics
-follow the song; click or tap a line to play from there.
+The **Lyrics** button in the player bar opens a panel on the right. The panel shows the current song and its lyrics, and
+it stays open while you browse. On a phone, Lyrics is in Now playing. Synced lyrics follow the song. Click or tap a line
+to play from there.
 
-- A `.lrc` file next to a song (`Song.mp3` and `Song.lrc`) is used first, then lyrics in the song's tags.
-- Without those, lyrics are looked up on [LRCLIB](https://lrclib.net) when a song is played, unless the library's
-  **Fetch lyrics** switch (on its Metadata tab) is off. Administration → **Metadata fetching** turns lookups off for
-  every library, or points them at an LRCLIB server of your own.
-- Wrong lyrics? An administrator can pick others with the search button in the lyrics view, or choose **No lyrics**.
-  **Automatic** goes back to finding them by themselves.
+- StroopwafelCast first uses a `.lrc` file next to the song (`Song.mp3` and `Song.lrc`), then the lyrics in the tags.
+- If a song has no lyrics, StroopwafelCast searches [LRCLIB](https://lrclib.net) when you play it. To stop this, turn off
+  **Fetch lyrics** on the Metadata tab of the library.
+- Administration → **Metadata fetching** turns off the search for all libraries. You can also set your own LRCLIB server
+  there.
+- If the lyrics are wrong, an administrator can choose other lyrics with the search button in the lyrics view. The
+  administrator can also choose **No lyrics**. **Automatic** goes back to the automatic choice.
 
-For listening on your phone with downloads, CarPlay and Android Auto, use a [music app](music-apps.md).
+To listen on your phone with downloads, CarPlay and Android Auto, use a [music app](music-apps.md).

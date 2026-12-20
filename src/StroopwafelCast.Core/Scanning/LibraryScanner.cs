@@ -30,6 +30,7 @@ public sealed partial class LibraryScanner(
     MetadataService metadata,
     ImageStore images,
     ArtworkPrefetcher prefetcher,
+    VideoFrames frames,
     SubtitleService subtitles,
     DvdMenuPreparer discMenus,
     Music.AudioConversions conversions,
@@ -129,6 +130,11 @@ public sealed partial class LibraryScanner(
 
         if (options.Value.Scan.Probe && ffprobe.IsAvailable)
             await ProbeAsync(library, state, stats, ct);
+        if (library.Type == LibraryType.Shows && frames.Available) // after TMDB and the probe: which have no picture, and a video to take it from
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            await EpisodeFrames.SyncAsync(db, libraryId, ct);
+        }
         return status;
     }
 
@@ -740,12 +746,14 @@ public sealed partial class LibraryScanner(
                 string? error = null;
                 if (DvdProbe.IsDisc(file.Path))
                 {
-                    // A DVD (an ISO image or a VIDEO_TS folder) is read from its info files: the main title.
+                    // A DVD (an ISO image or a VIDEO_TS folder) is read from its info files: the main title. A Blu-ray
+                    // image: its main film.
                     try
                     {
-                        result = DvdProbe.Probe(DvdSource.Open(fullPath)).Result;
+                        result = await ProbeDiscAsync(fullPath, token);
                     }
-                    catch (Exception ex) when (ex is DvdException or IOException or UnauthorizedAccessException)
+                    catch (Exception ex) when (ex is DvdException or ProbeException or IOException or UnauthorizedAccessException or JsonException
+                        or System.ComponentModel.Win32Exception)
                     {
                         error = ex.Message;
                     }
@@ -771,6 +779,18 @@ public sealed partial class LibraryScanner(
                 await FlushAsync(force: false);
             });
         await FlushAsync(force: true);
+    }
+
+    private async Task<ProbeResult> ProbeDiscAsync(string fullPath, CancellationToken ct)
+    {
+        try
+        {
+            return DvdProbe.Probe(DvdSource.Open(fullPath)).Result;
+        }
+        catch (BlurayImageException)
+        {
+            return await BlurayDisc.Open(fullPath).ProbeAsync(ffprobe, ct);
+        }
     }
 
     private async Task SaveProbesAsync(List<(Guid Id, string Name, ProbeResult? Result, string? Error)> batch)

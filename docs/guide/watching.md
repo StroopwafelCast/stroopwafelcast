@@ -1,17 +1,21 @@
 # Watching
 
-Films and episodes play in the browser on a computer, a phone or a TV. Whatever the file is,
-StroopwafelCast makes it play: see [Video conversion](video-conversion.md).
+Films and episodes play in the browser on a computer, a phone or a TV. If the browser cannot play a file,
+StroopwafelCast converts it. See [Video conversion](video-conversion.md).
 
 ## Where you left off
 
-- Stop a film or episode and **Resume** picks it up there, on any device. **From start** is next to it.
-- A film counts as watched near its end, an episode once its end credits start.
-- Home's **Continue watching** has what you're in the middle of, and **Next up** the next episode of the shows you
-  watch. A show's Play button plays that next episode too.
-- Right-click (or long-press) any poster or episode to mark it played or unplayed, or add it to your favourites.
+- When you stop a film or episode, **Resume** continues from that point, on any device. **From start** is next to it.
+- StroopwafelCast marks a film as watched near its end. It marks an episode as watched when its end credits start.
+- **Continue watching** on Home has the films and episodes that you started. **Next up** has the next episode of the
+  shows that you watch. The Play button of a show also plays that next episode.
+- To mark a poster or episode played or unplayed, right-click it or hold your finger on it. You can also add it to your
+  favourites there.
+- If you watch a played film or episode again, it stays played and gets its own resume point. **Mark played** removes
+  that resume point, and removes the item from Continue watching.
 
-Every person has their own history. See [People](users.md), also for bringing yours from Jellyfin, Emby or Plex.
+Each person has their own history. [People](users.md) also tells you how to import your history from Jellyfin, Emby or
+Plex.
 
 ## The player
 
@@ -27,32 +31,37 @@ Every person has their own history. See [People](users.md), also for bringing yo
 | PageUp / PageDown | Previous or next chapter |
 | < / > | Slower or faster (0.5–2×) |
 
-- **Subtitles:** the ones inside the file and the subtitle files next to it (see
-  [Libraries](libraries.md#subtitle-files)). Text subtitles are drawn by the player; Blu-ray and DVD picture subtitles
-  are drawn into the picture, which converts the film. In a series, the subtitles you pick stay on for the next
-  episodes of that show, on every device.
-- **Audio:** pick another sound track; one the browser can't play is converted.
-- **Chapters:** marks on the seek bar and a Chapters menu, when the file has them.
-- **Seek previews:** hover over or drag the seek bar to see a thumbnail of that moment, once the library has made them.
-- **Skip intro and Up next:** while an episode's intro plays, a **Skip intro** button jumps past it. At the end credits
-  the next episode comes up, with a countdown.
-- On a touch screen a tap shows or hides the controls; it never pauses.
+- **Subtitles:** the menu has the subtitles in the file and the subtitle files next to it (see
+  [Libraries](libraries.md#subtitle-files)).
+  - The player draws text subtitles and the picture subtitles of Blu-ray and DVD. Thus, the film does not restart when
+    you change subtitles.
+  - In the full screen player of the iPhone, picture subtitles become part of the picture. This converts the film.
+  - In a series, the subtitles that you choose stay on for the next episodes of that show, on every device.
+- **Audio:** choose another sound track. StroopwafelCast converts a track that the browser cannot play.
+- **Chapters:** if the file has chapters, the player shows marks on the seek bar and a Chapters menu.
+- **Seek previews:** point at the seek bar or drag it to see a thumbnail of that moment. The thumbnails appear after the
+  library makes them.
+- **Black bars:** some files have black bars inside the picture. In a wide window, the player leaves them out and shows the
+  film larger. It does this after the library makes the seek previews of the film.
+- **Skip intro and Up next:** during the intro of an episode, the **Skip intro** button goes to the end of the intro. At
+  the end credits, the next episode appears with a countdown.
+- **Touch screens:** a tap shows or hides the controls. It never pauses the film.
 
 ## Quality
 
-The **Quality** menu is on **Auto**: the original, unless the connection can't carry it; then a smaller size until it
-can.
+The default in the **Quality** menu is **Auto**. Auto plays the original. If the connection is too slow, Auto uses a
+smaller size until the connection is fast enough again.
 
-Picking a size yourself (1440p, 1080p, 720p or 480p, the ones below the film's own) converts the film to that size; this
-device keeps that choice.
+You can also choose a size (1440p, 1080p, 720p or 480p). The menu shows only the sizes below the size of the film.
+StroopwafelCast then converts the film to that size. This device remembers your choice.
 
 ## On a phone
 
-Everything works on phones, iPhones included. On an iPhone, full screen opens the iPhone's own player, with its own
-subtitle menu.
+All functions work on phones, also on iPhones. On an iPhone, full screen opens the player of the iPhone, which has its
+own subtitle menu.
 
 ## When a film won't play
 
-When nothing works, the player shows what it tried and what the browser supports.
-Take a screenshot of that screen and [open an issue](https://github.com/StroopwafelCast/stroopwafelcast/issues) with
-it, along with the logs (see [Install](install.md#logs)).
+If no method works, the player shows what it tried and what the browser supports. Make a screenshot of that screen. Then
+[open an issue](https://github.com/StroopwafelCast/stroopwafelcast/issues) with the screenshot and the logs (see
+[Install](install.md#logs)).

@@ -1,7 +1,7 @@
 # StroopwafelCast guide
 
-How to install StroopwafelCast and get the most out of it. These pages are also on
-[stroopwafelcast.org](https://stroopwafelcast.org/docs/install/), for the latest release.
+This guide tells you how to install and use StroopwafelCast. The pages for the latest release are also on
+[stroopwafelcast.org](https://stroopwafelcast.org/docs/install/).
 
 ## Getting started
 
@@ -16,7 +16,7 @@ How to install StroopwafelCast and get the most out of it. These pages are also 
 
 - [Libraries and file names](libraries.md)
 - [Watching](watching.md)
-- [DVDs with their menus](dvds.md)
+- [DVDs and Blu-rays](dvds.md)
 
 ## Music
 

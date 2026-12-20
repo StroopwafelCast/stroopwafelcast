@@ -72,7 +72,11 @@ function LoginPage() {
     setSession(queryClient, me)
     await navigate({ href: redirectTo ?? "/" })
   }
-  const code = useSignInCode(wantsCode, (me) => void signedIn(me))
+  const code = useSignInCode(
+    wantsCode,
+    view === "code",
+    (me) => void signedIn(me)
+  )
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()

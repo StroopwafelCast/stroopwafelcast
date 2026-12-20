@@ -9,6 +9,10 @@ import {
   type LibraryType,
 } from "@/api/client"
 import { BrowseButton } from "@/components/admin/folder-picker"
+import {
+  LibraryAdvancedOptions,
+  LibraryMetadataOptions,
+} from "@/components/library/library-options"
 import { Icon } from "@/components/icon"
 import { Button } from "@/components/ui/button"
 import {
@@ -19,27 +23,13 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
-import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
 import {
   AddIcon,
   CheckIcon,
   CloseIcon,
-  InfoIcon,
   LibraryIcon,
   MetadataIcon,
   MoviesIcon,
@@ -48,7 +38,10 @@ import {
   ShowsIcon,
 } from "@/lib/icons"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { METADATA_LANGUAGES } from "@/lib/metadata-languages"
+import {
+  DEFAULT_LIBRARY_OPTIONS,
+  libraryOptionsOf,
+} from "@/lib/library-options"
 import { usePlatform } from "@/lib/use-platform"
 
 /** Where compose.yaml and the install guides mount each kind of media (Docker; offered when it's there). */
@@ -59,12 +52,27 @@ const USUAL_FOLDER: Record<LibraryType, string> = {
   Music: "/media/music",
 }
 
-/** On Windows only an example: there's no usual place. */
+/** Outside a container only examples: there's no usual place. */
 const WINDOWS_EXAMPLE: Record<LibraryType, string> = {
   Movies: "D:\\Films",
   Shows: "D:\\Series",
   Recordings: "D:\\Recordings",
   Music: "D:\\Music",
+}
+
+const LINUX_EXAMPLE: Record<LibraryType, string> = {
+  Movies: "/home/you/Films",
+  Shows: "/home/you/Series",
+  Recordings: "/home/you/Recordings",
+  Music: "/home/you/Music",
+}
+
+/** What an empty folder field shows: a path as this server writes them. */
+export function useFolderExample(type: LibraryType) {
+  const platform = usePlatform()
+  if (!platform) return ""
+  if (platform.container) return USUAL_FOLDER[type]
+  return (platform.os === "windows" ? WINDOWS_EXAMPLE : LINUX_EXAMPLE)[type]
 }
 
 type FormTab = "general" | "metadata" | "advanced"
@@ -95,31 +103,8 @@ export function LibraryForm({
   const editing = !!library
   const [name, setName] = useState(library?.name ?? "")
   const [type, setType] = useState<LibraryType>(library?.type ?? "Movies")
-  // Adding: the server's default language (Administration → Metadata fetching) until one is picked.
-  const defaults = $api.useQuery("get", "/api/admin/metadata", undefined, {
-    enabled: !library,
-  })
-  const [pickedLanguage, setLanguage] = useState(library?.metadataLanguage)
-  const language = pickedLanguage ?? defaults.data?.defaultLanguage ?? "en-US"
-  const [preferLocalArt, setPreferLocalArt] = useState(
-    library?.preferLocalArt ?? true
-  )
-  const [watchFolders, setWatchFolders] = useState(
-    library?.watchFolders ?? true
-  )
-  const [autoCollections, setAutoCollections] = useState(
-    library?.autoCollections ?? true
-  )
-  const [fetchFromInternet, setFetchFromInternet] = useState(
-    library?.fetchFromInternet ?? true
-  )
-  const [seekPreviews, setSeekPreviews] = useState(
-    library?.seekPreviews ?? true
-  )
-  const [findIntros, setFindIntros] = useState(library?.findIntros ?? true)
-  const [fetchLyrics, setFetchLyrics] = useState(library?.fetchLyrics ?? true)
-  const [measureLoudness, setMeasureLoudness] = useState(
-    library?.measureLoudness ?? true
+  const [options, setOptions] = useState(
+    library ? libraryOptionsOf(library) : DEFAULT_LIBRARY_OPTIONS
   )
   const [tab, setTab] = useState<FormTab>("general")
   const phone = useIsMobile()
@@ -133,10 +118,8 @@ export function LibraryForm({
   // Adding: until the folders are touched, the first one is the type's usual mount when it's there and free
   // (and follows the type).
   const [pathsTouched, setPathsTouched] = useState(editing)
-  const platform = usePlatform()
-  const usualFolder = useUsualFolder(
-    pathsTouched || platform?.os !== "linux" ? undefined : type
-  )
+  const usualFolder = useUsualFolder(pathsTouched ? undefined : type)
+  const folderExample = useFolderExample(type)
   const rows = pathsTouched ? paths : [{ key: 0, path: usualFolder ?? "" }]
   const editRows = (change: (all: PathState[]) => PathState[]) => {
     setPathsTouched(true)
@@ -160,15 +143,7 @@ export function LibraryForm({
               params: { path: { id: library.id } },
               body: {
                 name: name.trim(),
-                metadataLanguage: language,
-                preferLocalArt,
-                watchFolders,
-                autoCollections,
-                fetchFromInternet,
-                fetchLyrics,
-                seekPreviews,
-                findIntros,
-                measureLoudness,
+                ...options,
                 folders: submitted.map((p) => ({
                   id: p.folderId ?? null,
                   path: p.path,
@@ -181,15 +156,8 @@ export function LibraryForm({
               body: {
                 name: name.trim(),
                 type,
-                metadataLanguage: language,
                 paths: submittedPaths,
-                watchFolders,
-                autoCollections,
-                fetchFromInternet,
-                fetchLyrics,
-                seekPreviews,
-                findIntros,
-                measureLoudness,
+                ...options,
               },
             })
           ),
@@ -215,40 +183,6 @@ export function LibraryForm({
     },
   })
   const error = save.error instanceof ApiError ? save.error : null
-
-  const switchRow = (
-    id: string,
-    checked: boolean,
-    onChange: (v: boolean) => void,
-    label: React.ReactNode,
-    { testId, tip }: { testId?: string; tip?: React.ReactNode } = {}
-  ) => (
-    <Field orientation="horizontal">
-      <Switch
-        id={`${formId}-${id}`}
-        checked={checked}
-        onCheckedChange={onChange}
-        data-testid={testId}
-      />
-      {tip ? (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <FieldLabel htmlFor={`${formId}-${id}`} className="font-normal" />
-            }
-          >
-            {label}
-            <Icon icon={InfoIcon} className="size-3.5 text-muted-foreground" />
-          </TooltipTrigger>
-          <TooltipContent className="block">{tip}</TooltipContent>
-        </Tooltip>
-      ) : (
-        <FieldLabel htmlFor={`${formId}-${id}`} className="font-normal">
-          {label}
-        </FieldLabel>
-      )}
-    </Field>
-  )
 
   return (
     <form
@@ -326,11 +260,7 @@ export function LibraryForm({
                     <PathInput
                       key={p.key}
                       value={p.path}
-                      placeholder={
-                        (platform?.os === "windows"
-                          ? WINDOWS_EXAMPLE
-                          : USUAL_FOLDER)[type]
-                      }
+                      placeholder={folderExample}
                       serverError={error?.fieldError(
                         `${fieldKey}[${submittedPaths.indexOf(p.path.trim())}]`
                       )}
@@ -380,128 +310,21 @@ export function LibraryForm({
 
           <TabsContent value="metadata">
             <FieldGroup className="gap-4">
-              <Field>
-                <FieldLabel>Metadata language</FieldLabel>
-                <Select
-                  items={METADATA_LANGUAGES}
-                  value={language}
-                  onValueChange={(v) => v && setLanguage(v as string)}
-                >
-                  <SelectTrigger className="w-48">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {METADATA_LANGUAGES.map((l) => (
-                      <SelectItem key={l.value} value={l.value}>
-                        {l.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <FieldDescription>
-                  Missing descriptions fall back to English.
-                </FieldDescription>
-              </Field>
-
-              {type === "Music" ? (
-                <>
-                  {switchRow(
-                    "fetch",
-                    fetchFromInternet,
-                    setFetchFromInternet,
-                    "Fetch artist pictures and info (MusicBrainz, Wikipedia, Deezer)",
-                    { testId: "library-fetch" }
-                  )}
-                  {switchRow(
-                    "lyrics",
-                    fetchLyrics,
-                    setFetchLyrics,
-                    "Fetch lyrics (LRCLIB)",
-                    { testId: "library-lyrics" }
-                  )}
-                </>
-              ) : (
-                switchRow(
-                  "fetch",
-                  fetchFromInternet,
-                  setFetchFromInternet,
-                  "Fetch posters, descriptions and cast from TMDB",
-                  { testId: "library-fetch" }
-                )
-              )}
-
-              {type === "Movies" &&
-                switchRow(
-                  "collections",
-                  autoCollections,
-                  setAutoCollections,
-                  "Automatically add to collection",
-                  {
-                    tip: "Puts each film in the collection TMDB says it belongs to (a film and its sequels). A collection shows once two of its films are here. Switched off, new films aren't added; the collections there are stay, and you can still add films by hand.",
-                  }
-                )}
-
-              {editing &&
-                type !== "Music" &&
-                switchRow(
-                  "local-art",
-                  preferLocalArt,
-                  setPreferLocalArt,
-                  <>
-                    Prefer artwork stored with the media (folder.jpg,
-                    fanart.jpg) over TMDB&apos;s
-                  </>
-                )}
+              <LibraryMetadataOptions
+                type={type}
+                options={options}
+                onChange={setOptions}
+              />
             </FieldGroup>
           </TabsContent>
 
           <TabsContent value="advanced">
             <FieldGroup className="gap-4">
-              {switchRow(
-                "watch",
-                watchFolders,
-                setWatchFolders,
-                "Watch for library changes on supported filesystems",
-                {
-                  tip: "Not supported: network shares (SMB, NFS) and network folders mounted with gvfs, sshfs or rclone. Their server doesn't report files other computers copy onto it, so those libraries pick up new files at the scan every 6 hours, or with Scan now.",
-                }
-              )}
-
-              {type !== "Music" &&
-                switchRow(
-                  "previews",
-                  seekPreviews,
-                  setSeekPreviews,
-                  "Make seek bar thumbnails",
-                  {
-                    testId: "library-previews",
-                    tip: "Small pictures of the video that show above the seek bar while you hover over it or drag it, so you can find a moment. They're made in the background, one video at a time.",
-                  }
-                )}
-
-              {type === "Shows" &&
-                switchRow(
-                  "intros",
-                  findIntros,
-                  setFindIntros,
-                  "Find intros and credits",
-                  {
-                    testId: "library-intros",
-                    tip: "Finds where episodes' intros and end credits are, for Skip intro and for Up next when the credits start. This runs in the background, one season at a time.",
-                  }
-                )}
-
-              {type === "Music" &&
-                switchRow(
-                  "loudness",
-                  measureLoudness,
-                  setMeasureLoudness,
-                  "Measure loudness for auto-gain",
-                  {
-                    testId: "library-loudness",
-                    tip: "Measures how loud each song is, so songs from different albums play about as loud. Songs with ReplayGain tags use those instead. This runs in the background, one song at a time.",
-                  }
-                )}
+              <LibraryAdvancedOptions
+                type={type}
+                options={options}
+                onChange={setOptions}
+              />
             </FieldGroup>
           </TabsContent>
         </div>
@@ -522,9 +345,10 @@ export function LibraryForm({
   )
 }
 
-/** `type`'s usual folder when it exists, isn't empty and no library uses it (or a folder around it). */
-function useUsualFolder(type: LibraryType | undefined) {
-  const folder = type ? USUAL_FOLDER[type] : ""
+/** In a container, `type`'s usual folder when it exists, isn't empty and no library uses it (or a folder around it). */
+export function useUsualFolder(type: LibraryType | undefined) {
+  const container = usePlatform()?.container
+  const folder = type && container ? USUAL_FOLDER[type] : ""
   const libraries = $api.useQuery("get", "/api/libraries", undefined, {
     enabled: !!folder,
   })
@@ -543,15 +367,17 @@ function useUsualFolder(type: LibraryType | undefined) {
   return taken ? undefined : folder
 }
 
-/** Path input with live (debounced) server-side validation. */
-function PathInput({
+/** Path input with live (debounced) server-side validation. `near`: while it's empty, Browse opens next to this folder. */
+export function PathInput({
   value,
+  near,
   placeholder,
   onChange,
   onRemove,
   serverError,
 }: {
   value: string
+  near?: string
   placeholder: string
   onChange: (v: string) => void
   onRemove?: () => void
@@ -600,11 +426,12 @@ function PathInput({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
+          aria-label="Folder"
           className="font-mono text-xs"
           aria-invalid={invalid || undefined}
           spellCheck={false}
         />
-        <BrowseButton value={value} onPick={onChange} />
+        <BrowseButton value={value} near={near} forMedia onPick={onChange} />
         {onRemove && (
           <Button
             type="button"
@@ -623,7 +450,7 @@ function PathInput({
         >
           {checking ? (
             <Spinner className="size-3" />
-          ) : current?.valid ? (
+          ) : current && !invalid ? (
             <Icon icon={CheckIcon} className="size-3 text-emerald-500" />
           ) : null}
           {checking ? "Checking…" : (serverError ?? current?.message)}

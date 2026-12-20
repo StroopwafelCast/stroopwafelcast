@@ -209,8 +209,9 @@ public static class DownloadEndpoints
                 var file = await sizes.InputsAsync(source, token);
                 var correction = sizes.Correction(encoder, source.Video.Codec);
                 // A disc is always transcoded (its main title): neither the disc image nor a copy of its video is a download.
+                // Of a Blu-ray, a copy of its film is.
                 var disc = source.Disc is not null;
-                answers[i] = new ItemDownloadSizes(id, source.File.Id, disc ? null : source.File.Size, source.Video.Width, source.Video.Height,
+                answers[i] = new ItemDownloadSizes(id, source.File.Id, source.Piped ? null : source.File.Size, source.Video.Width, source.Video.Height,
                     disc ? null : DownloadSizes.PredictCopy(file, converts),
                     DownloadTarget.Heights.Select(h => new DownloadSize(h, DownloadSizes.Predict(file, h, encoder, converts, correction))).ToList());
             });

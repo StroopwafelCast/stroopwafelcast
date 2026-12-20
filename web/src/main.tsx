@@ -91,7 +91,12 @@ createRoot(document.getElementById("root")!).render(
       <QueryClientProvider client={queryClient}>
         <TooltipProvider delay={300}>
           <RouterProvider router={router} />
-          <Toaster position="bottom-right" />
+          <Toaster
+            position="bottom-right"
+            // A notice at the top stays under the top bar.
+            offset={{ top: "3rem" }}
+            mobileOffset={{ top: "calc(env(safe-area-inset-top) + 3rem)" }}
+          />
         </TooltipProvider>
       </QueryClientProvider>
     </ThemeProvider>

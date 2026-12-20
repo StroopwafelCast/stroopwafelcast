@@ -106,12 +106,19 @@ import {
 } from "./stream-feed"
 import { measureSpeed } from "./speed-test"
 import { PictureSubtitles } from "./picture-subtitles"
-import { choiceOf, startSubtitle, type SubtitleChoice } from "./subtitle-choice"
+import {
+  choiceOf,
+  drawnHere,
+  startSubtitle,
+  type SubtitleChoice,
+} from "./subtitle-choice"
+import { FilePictureSubtitles } from "./file-picture-subtitles"
 import { parseVtt, type Cue } from "./subtitles"
 import { SkipIntro } from "./skip-intro"
 import { UpNext } from "./up-next"
 import { useProgress } from "./use-progress"
 import { sheetsMade, sheetUrl, tileAt } from "./trickplay"
+import { useFrameRect } from "./use-frame-rect"
 
 /** The plan's methods as Activity names them. */
 const ACTIVITY_METHOD: Record<
@@ -469,18 +476,22 @@ function PlayerView({
       info.subtitles,
       disc ? null : (info.showSubtitles ?? null),
       stored("stroopwafelcast.subtitles", "off"),
-      info.audio.find((a) => a.index === audioIndex)?.language
+      info.audio.find((a) => a.index === audioIndex)?.language,
+      drawsIn
     )
   )
   const [discSub, setDiscSub] = useState<{
     stream: number
     forcedOnly: boolean
   } | null>(() => (drawsIn ? null : discStart))
-  /** A picture subtitle (PGS, DVD) drawn into the video: only a transcode can show it. */
+  /**
+   * A picture subtitle (PGS, DVD) drawn into the video: only a transcode can show it. The player draws them itself
+   * (`pictures`, a newer server) except where full screen is the system's.
+   */
   const [burn, setBurn] = useState<string | null>(() =>
     drawsIn && discStart && !discStart.forcedOnly
       ? `dvd:${discStart.stream}`
-      : startTrack && !startTrack.text
+      : startTrack && !drawnHere(startTrack, drawsIn)
         ? startTrack.key
         : null
   )
@@ -521,6 +532,13 @@ function PlayerView({
         ),
       }
     : undefined
+  // Black bars inside the video go out of view where the window has room for a larger picture (not with subtitles drawn
+  // into them by the server).
+  const { frame, box, transform } = useFrameRect(
+    videoRef,
+    burn ? null : (trickplay?.picture ?? null),
+    !failure
+  )
   // An episode's intro and end credits (chapters named so, else found by the server; asked again until it's done).
   const segments = useQuery({
     ...segmentsQuery(info.fileId),
@@ -1319,9 +1337,11 @@ function PlayerView({
   // ---- Subtitles ----------------------------------------------------------------------------------
 
   const textTracks = info.subtitles.filter((t) => t.text)
+  /** The subtitles the player draws: text (as cues) or pictures (`FilePictureSubtitles`). */
   const [subtitle, setSubtitle] = useState<string | null>(() =>
-    startTrack?.text ? startTrack.key : null
+    startTrack && drawnHere(startTrack, drawsIn) ? startTrack.key : null
   )
+  const subtitleTrack = info.subtitles.find((t) => t.key === subtitle)
   const lastSubtitle = useRef<string | null>(subtitle)
   const [loaded, setLoaded] = useState<{ key: string; cues: Cue[] } | null>(
     null
@@ -1332,6 +1352,11 @@ function PlayerView({
   /** "ready", "preparing" (first load, or still extracting) or an error message. */
   const stateOf = (key: string) =>
     subtitleState[key] ?? (key === subtitle ? "preparing" : undefined)
+  const pictureState = useCallback(
+    (key: string, state: string) =>
+      setSubtitleState((m) => (m[key] === state ? m : { ...m, [key]: state })),
+    []
+  )
 
   /**
    * Kept on the show (any device), one write after the other so the last pick wins; the next episodes' info is then
@@ -1371,8 +1396,8 @@ function PlayerView({
       setSubtitle(null)
       return
     }
-    if (track && !track.text) {
-      // A picture subtitle: the server draws it in (a transcode from here); the overlay shows nothing.
+    if (track && !drawnHere(track, drawsIn)) {
+      // A picture subtitle the player can't draw: the server draws it in (a transcode from here).
       setBurn(track.key)
       setSubtitle(null)
       return
@@ -1408,7 +1433,7 @@ function PlayerView({
     let timer = 0
     const fetchCues = async () => {
       const track = info.subtitles.find((t) => t.key === subtitle)
-      if (!track) return
+      if (!track?.text) return // pictures: FilePictureSubtitles
       if (!track.external) {
         const { data, error } = await fetchClient.GET(
           "/api/files/{id}/subtitles/{key}",
@@ -1699,7 +1724,7 @@ function PlayerView({
     <div
       data-testid="player"
       className={cn(
-        "dark fixed inset-0 bg-black text-white select-none",
+        "dark fixed inset-0 overflow-hidden bg-black text-white select-none",
         !visible && "cursor-none"
       )}
       {...taps.root}
@@ -1710,7 +1735,8 @@ function PlayerView({
         data-src={stream?.src}
         playsInline
         preload="auto"
-        className="absolute inset-0 size-full object-contain"
+        className="absolute inset-0 size-full origin-top-left object-contain"
+        style={{ transform }}
         {...taps.picture}
       />
 
@@ -1720,6 +1746,21 @@ function PlayerView({
         offset={stream?.offset ?? 0}
         lifted={visible}
       />
+      {subtitleTrack && !subtitleTrack.text && (
+        <FilePictureSubtitles
+          fileId={info.fileId}
+          trackKey={subtitleTrack.key}
+          video={{
+            width: info.video?.width ?? 1920,
+            height: info.video?.height ?? 1080,
+          }}
+          picture={frame}
+          box={box}
+          offset={stream?.offset ?? 0}
+          videoRef={videoRef}
+          onState={pictureState}
+        />
+      )}
       {discSub && discTitle && info.video && (
         <PictureSubtitles
           fileId={info.fileId}
@@ -1731,6 +1772,8 @@ function PlayerView({
             width: info.video.width ?? 720,
             height: info.video.height ?? 576,
           }}
+          picture={frame}
+          box={box}
           videoRef={videoRef}
         />
       )}
@@ -1993,7 +2036,7 @@ function PlayerView({
                           key={t.key}
                           value={t.key}
                           disabled={
-                            !t.text &&
+                            !drawnHere(t, drawsIn) &&
                             !t.burnable &&
                             (t.discStream == null || drawsIn)
                           }
@@ -2002,7 +2045,7 @@ function PlayerView({
                           <span className="ml-auto pl-2 text-[0.625rem] text-muted-foreground">
                             {t.discStream != null && !drawsIn
                               ? ""
-                              : !t.text
+                              : !drawnHere(t, drawsIn)
                                 ? t.burnable
                                   ? "drawn in"
                                   : "can't show"

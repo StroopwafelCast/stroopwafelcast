@@ -47,7 +47,7 @@ import {
   RecordIcon,
   SystemIcon,
 } from "@/lib/icons"
-import { isAbsolutePath } from "@/lib/paths"
+import { isAbsolutePath, parentPath } from "@/lib/paths"
 import { cn } from "@/lib/utils"
 
 /** A folder, or a playlist (M3U/PLS) or guide (XMLTV) file. */
@@ -63,20 +63,31 @@ const ROW = 28
 
 /**
  * A Browse button for a path field: opens the server's folders in a dialog and puts the chosen folder or file in the
- * field. `value` is where it opens (a URL or nothing: the first place).
+ * field. `value` is where it opens; without a path in it, the folder that `near` is in, else the first place.
+ * `forMedia`: for a library's folder, so without the server's own data folder.
  */
 export function BrowseButton({
   value,
+  near,
   mode = "folder",
   allowNewFolder = false,
+  forMedia = false,
   onPick,
 }: {
   value: string
+  near?: string
   mode?: PickMode
   allowNewFolder?: boolean
+  forMedia?: boolean
   onPick: (path: string) => void
 }) {
   const [open, setOpen] = useState(false)
+  const path = value.trim()
+  const start = isAbsolutePath(path)
+    ? path
+    : near && isAbsolutePath(near)
+      ? parentPath(near)
+      : null
   return (
     <>
       <Button
@@ -93,9 +104,10 @@ export function BrowseButton({
         <DialogContent className="grid-cols-[minmax(0,1fr)] gap-3 sm:max-w-4xl">
           {open && (
             <FolderBrowser
-              start={isAbsolutePath(value.trim()) ? value.trim() : null}
+              start={start}
               mode={mode}
               allowNewFolder={allowNewFolder}
+              forMedia={forMedia}
               onPick={(path) => {
                 onPick(path)
                 setOpen(false)
@@ -112,11 +124,13 @@ function FolderBrowser({
   start,
   mode,
   allowNewFolder,
+  forMedia,
   onPick,
 }: {
   start: string | null
   mode: PickMode
   allowNewFolder: boolean
+  forMedia: boolean
   onPick: (path: string) => void
 }) {
   const mobile = useIsMobile()
@@ -125,9 +139,10 @@ function FolderBrowser({
     queryKey: ["get", "/api/system/places"],
     queryFn: () => unwrap(fetchClient.GET("/api/system/places")),
   })
-  // Where it opens: the field's path, else the first place. "" is the top: / (Linux) or the drives (Windows).
+  // Where it opens: `start`, else the first place. "" is the top: / (Linux) or the drives (Windows).
   const [opened, setPath] = useState<string | null>(start)
-  const path = opened ?? (places.data ? (places.data[0]?.path ?? "") : null)
+  const offered = (places.data ?? []).filter((p) => !forMedia || !p.serverData)
+  const path = opened ?? (places.data ? (offered[0]?.path ?? "") : null)
 
   const files = mode === "folder" ? undefined : mode
   const listing = useQuery({
@@ -251,17 +266,9 @@ function FolderBrowser({
 
       <div className="flex min-h-0 flex-col gap-2 md:flex-row">
         {mobile ? (
-          <PlaceSelect
-            places={places.data ?? []}
-            current={shown?.path}
-            onOpen={open}
-          />
+          <PlaceSelect places={offered} current={shown?.path} onOpen={open} />
         ) : (
-          <PlaceList
-            places={places.data ?? []}
-            current={shown?.path}
-            onOpen={open}
-          />
+          <PlaceList places={offered} current={shown?.path} onOpen={open} />
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           {naming && (

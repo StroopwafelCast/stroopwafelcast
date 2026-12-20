@@ -4,6 +4,8 @@ import { useNavigate } from "@tanstack/react-router"
 import { fetchClient } from "@/api/client"
 import { navigationQuery } from "@/api/queries"
 import { clearUserData, setSession } from "@/api/session"
+import { DeviceNotices } from "@/components/auth/device-notices"
+import { SignInDeviceDialog } from "@/components/auth/sign-in-device-dialog"
 import { Icon } from "@/components/icon"
 import { ChangePasswordDialog } from "@/components/layout/change-password-dialog"
 import { MusicAppsDialog } from "@/components/layout/music-apps"
@@ -36,7 +38,7 @@ import { useMe } from "@/lib/use-me"
 
 /**
  * The signed-in person's menu (the top bar, and the TV layout's tabs): profile, password, music apps (while an admin
- * allows them), signing a TV in with its code (not on the TV itself), TV layout, the server (in the Xbox app), sign out.
+ * allows them), signing another device in with its code, TV layout, the server (in the Xbox app), sign out.
  */
 export function UserMenu() {
   const me = useMe()
@@ -46,6 +48,9 @@ export function UserMenu() {
   const [changingPassword, setChangingPassword] = useState(false)
   const [editingProfile, setEditingProfile] = useState(false)
   const [musicApps, setMusicApps] = useState(false)
+  const [signingIn, setSigningIn] = useState(false)
+  // The device a notice is about; none from the menu, where its code is typed.
+  const [deviceCode, setDeviceCode] = useState<string | null>(null)
   const offersMusicApps = !!useQuery(navigationQuery()).data?.musicApps
 
   const logout = async () => {
@@ -64,7 +69,7 @@ export function UserMenu() {
           {me.imageHash ? <UserAvatar user={me} /> : <Icon icon={UserIcon} />}
           <span className="max-w-32 truncate">{me.displayName}</span>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-44 tv:w-auto">
+        <DropdownMenuContent align="end" className="w-52 tv:w-auto">
           <DropdownMenuGroup>
             <DropdownMenuLabel>
               {me.displayName}
@@ -97,15 +102,13 @@ export function UserMenu() {
           {offersMusicApps && (
             <DropdownMenuItem onClick={() => setMusicApps(true)}>
               <Icon icon={MusicAppsIcon} />
-              Music apps…
+              Subsonic API…
             </DropdownMenuItem>
           )}
-          {!tv && (
-            <DropdownMenuItem onClick={() => void navigate({ to: "/link" })}>
-              <Icon icon={SignInCodeIcon} />
-              Sign in another device…
-            </DropdownMenuItem>
-          )}
+          <DropdownMenuItem onClick={() => setSigningIn(true)}>
+            <Icon icon={SignInCodeIcon} />
+            Sign in another device…
+          </DropdownMenuItem>
           <DropdownMenuCheckboxItem
             checked={tv}
             onCheckedChange={(on) => setTvOn(on)}
@@ -131,6 +134,22 @@ export function UserMenu() {
         onOpenChange={setChangingPassword}
       />
       <MusicAppsDialog open={musicApps} onOpenChange={setMusicApps} />
+      <SignInDeviceDialog
+        open={signingIn}
+        onOpenChange={(open) => {
+          setSigningIn(open)
+          if (!open) setDeviceCode(null)
+        }}
+        initialCode={deviceCode}
+      />
+      {!signingIn && (
+        <DeviceNotices
+          onSignIn={(code) => {
+            setDeviceCode(code)
+            setSigningIn(true)
+          }}
+        />
+      )}
     </>
   )
 }

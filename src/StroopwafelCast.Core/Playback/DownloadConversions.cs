@@ -298,17 +298,17 @@ public sealed partial class DownloadConversions(
     /// <summary>Runs ffmpeg into <paramref name="temp"/> (a disc fed to its stdin); null when it worked, else its error.</summary>
     private async Task<string?> ConvertAsync(Job job, RemuxRequest request, List<string> args, string temp, CancellationToken ct)
     {
-        var disc = job.Source.Disc;
+        var piped = job.Source.Piped;
         var psi = new ProcessStartInfo(locator.FfmpegPath!)
         {
-            RedirectStandardError = true, RedirectStandardOutput = true, RedirectStandardInput = disc is not null, UseShellExecute = false,
+            RedirectStandardError = true, RedirectStandardOutput = true, RedirectStandardInput = piped, UseShellExecute = false,
             CreateNoWindow = true,
         };
         foreach (var arg in args) psi.ArgumentList.Add(arg);
         using var process = Process.Start(psi.Utf8()) ?? throw new RemuxException("Could not start ffmpeg.");
         try { process.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
         _ = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
-        if (disc is not null) _ = Task.Run(() => Remuxer.PipeDiscAsync(process, disc, request, logger), CancellationToken.None);
+        if (piped) _ = Task.Run(() => Remuxer.PipeAsync(process, request, logger), CancellationToken.None);
         var errors = new Queue<string>();
         var lastProgress = Stopwatch.StartNew();
         var duration = job.Source.Duration;

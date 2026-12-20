@@ -9,8 +9,9 @@ namespace StroopwafelCast.Core.Trickplay;
 /// <summary>
 /// What's been made of a video's seek previews: <c>Count</c> thumbnails of <c>Total</c> (whole sheets; done when they're
 /// equal), each <c>Width</c> × <c>Height</c>, one per <c>Interval</c> seconds, 10 × 10 to a sheet.
+/// <c>Picture</c>: where the picture is inside black bars (<see cref="BlackBars"/>), null until it's measured.
 /// </summary>
-public sealed record TrickplayManifest(double Interval, int Width, int Height, int Columns, int Rows, int Count, int Total)
+public sealed record TrickplayManifest(double Interval, int Width, int Height, int Columns, int Rows, int Count, int Total, PictureArea? Picture = null)
 {
     [JsonIgnore]
     public bool Complete => Count >= Total;

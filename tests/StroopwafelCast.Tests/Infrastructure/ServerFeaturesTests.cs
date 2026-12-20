@@ -30,4 +30,16 @@ public sealed class ServerFeaturesTests
     {
         Assert.Contains("dvd-downloads", ServerFeatures.All);
     }
+
+    [Fact]
+    public void Picture_subtitles_are_listed()
+    {
+        Assert.Contains("picture-subtitles", ServerFeatures.All);
+    }
+    [Fact]
+    public void Hls_streams_are_listed()
+    {
+        Assert.Contains("hls-streams", ServerFeatures.All);
+        Assert.Contains("picture-area", ServerFeatures.All);
+    }
 }

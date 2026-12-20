@@ -108,7 +108,7 @@ public sealed class SegmentService(
         if (row.Kind != ItemKind.Episode) return new SegmentState(FileSegments.None, true);
 
         var segments = await ResolveAsync(db, fileId, row.ChaptersJson, row.DurationTicks, ct);
-        var looks = Enabled && row.SeriesId is not null && row.Type == LibraryType.Shows && row.FindIntros && row.Container != "dvd" &&
+        var looks = Enabled && row.SeriesId is not null && row.Type == LibraryType.Shows && row.FindIntros && row.Container != "dvd" && row.Container != "bluray" &&
                     row.DurationTicks >= MinDuration.Ticks && row.MissingSince is null && row.ProbeError is null && !row.IsOffline &&
                     Streams(row.StreamsJson).Audio is not null && locator.FfmpegPath is not null &&
                     !SegmentStore.FailedLately(store.DirOf(fileId, row.Size, row.ModifiedAt), DateTime.UtcNow);
@@ -307,7 +307,7 @@ public sealed class SegmentService(
                 join folder in db.LibraryFolders on f.LibraryFolderId equals folder.Id
                 join library in db.Libraries on folder.LibraryId equals library.Id
                 join series in db.Items on f.Item.SeriesId equals (Guid?)series.Id
-                where f.MissingSince == null && f.ProbeError == null && !folder.IsOffline && f.Container != "dvd" &&
+                where f.MissingSince == null && f.ProbeError == null && !folder.IsOffline && f.Container != "dvd" && f.Container != "bluray" &&
                       f.DurationTicks >= MinDuration.Ticks && f.StreamsJson != null && f.Item.Kind == ItemKind.Episode &&
                       library.Type == LibraryType.Shows && library.FindIntros
                 select new

@@ -26,6 +26,21 @@ public static class ServerFeatures
     /// </summary>
     public const string WatchSync = "watch-sync";
 
+    /// <summary>
+    /// Picture subtitles (PGS, DVD) the player draws itself, from <c>/api/files/{file}/subtitles/{key}/pictures</c>
+    /// (<c>PlaybackSubtitle.Pictures</c>), instead of having them drawn into the video (docs/subtitles.md).
+    /// </summary>
+    public const string PictureSubtitles = "picture-subtitles";
+
+    /// <summary>Converted films as HLS (<c>POST /api/files/{file}/hls</c>), which the iPhone needs (docs/playback.md).</summary>
+    public const string HlsStreams = "hls-streams";
+
+    /// <summary>Where a video's picture is inside black bars (<c>TrickplayInfo.Picture</c>, docs/black-bars.md).</summary>
+    public const string PictureArea = "picture-area";
+
+    /// <summary>The devices that show a sign-in code now (<c>GET /api/auth/codes</c>), and the kind and address of a code's device (docs/sign-in-with-a-code.md).</summary>
+    public const string DeviceNotices = "device-notices";
+
     /// <summary>Every feature this server has.</summary>
-    public static IReadOnlyList<string> All { get; } = [SignInCodes, Downloads, DvdDownloads, DiscProblems, WatchSync];
+    public static IReadOnlyList<string> All { get; } = [SignInCodes, Downloads, DvdDownloads, DiscProblems, WatchSync, PictureSubtitles, HlsStreams, PictureArea, DeviceNotices];
 }

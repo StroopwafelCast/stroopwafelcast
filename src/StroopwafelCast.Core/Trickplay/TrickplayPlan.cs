@@ -83,10 +83,11 @@ public static class TrickplayPlan
     /// (<see cref="Discs.DvdTitleStream"/>; a VOBU starts with its keyframe), raw RGBA on stdout. MPEG program streams
     /// have no header, so ffmpeg learns the picture from the first packs.
     /// </summary>
-    public static List<string> DiscArguments(string filters) =>
+    /// <param name="format">ffmpeg's name of what's fed: "mpeg", or "mpegts" for a Blu-ray's one picture.</param>
+    public static List<string> DiscArguments(string filters, string format = "mpeg") =>
     [
         "-nostdin", "-hide_banner", "-v", "error", "-skip_frame", "nokey",
-        "-probesize", "1000000", "-analyzeduration", "0", "-f", "mpeg", "-i", "pipe:0",
+        "-probesize", format == "mpeg" ? "1000000" : "20000000", "-analyzeduration", "0", "-f", format, "-i", "pipe:0",
         "-map", "0:v:0", "-frames:v", "1", "-an", "-sn", "-dn",
         "-vf", filters, "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1",
     ];

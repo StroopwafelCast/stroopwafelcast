@@ -20,7 +20,7 @@ page.on(
   (m) =>
     m.type() === "error" &&
     !/status of 401/.test(m.text()) &&
-    errors.push(m.text()),
+    errors.push(m.text())
 )
 page.on("pageerror", (e) => errors.push(e.message))
 page.on(
@@ -28,7 +28,7 @@ page.on(
   (r) =>
     r.status() >= 400 &&
     r.status() !== 401 &&
-    console.log(`${r.status()} ${r.request().method()} ${r.url()}`),
+    console.log(`${r.status()} ${r.request().method()} ${r.url()}`)
 )
 const t0 = Date.now()
 const step = (msg) =>
@@ -38,19 +38,21 @@ const shot = (name) => page.screenshot({ path: `${OUT}/${name}.png` })
 await page.goto(BASE + "/")
 await page.waitForURL("**/setup")
 await shot("f1-setup")
+await page.getByRole("button", { name: "Next" }).click()
 await page.fill("#username", "friend")
 await page.fill("#password", "correct horse")
 await page.fill("#confirm", "correct horse")
 await page.click("button[type=submit]")
-await page.getByText("Media libraries").first().waitFor()
-await page.getByRole("button", { name: "Add library", exact: true }).click()
-const dialog = page.getByRole("dialog")
-await dialog.getByLabel("Name", { exact: true }).fill("Films")
-await dialog.locator("input[placeholder='/media/films']").fill("/media/films")
-await dialog.getByText(/^\d+ items?$/).waitFor()
-await shot("f2-add-library")
-await dialog.getByRole("button", { name: "Add library", exact: true }).click()
-await dialog.waitFor({ state: "detached" })
+await page.getByRole("heading", { name: "Your media" }).waitFor()
+await page.getByRole("checkbox", { name: "Movies" }).click()
+await page.getByRole("button", { name: "Next" }).click()
+// compose.yaml mounts the films there, so the wizard fills it in by itself.
+const folder = page.locator("input[placeholder='/media/films']")
+await page.getByText(/^\d+ items?$/).waitFor()
+if ((await folder.inputValue()) !== "/media/films")
+  throw new Error(`The wizard filled in "${await folder.inputValue()}"`)
+await shot("f2-folder")
+await page.getByRole("button", { name: "Next" }).click()
 await page.getByRole("button", { name: "Finish" }).click()
 await page.waitForURL(BASE + "/")
 step("account and /media/films added")
@@ -70,12 +72,15 @@ for (let i = 0; i < 90; i++) {
   await page.waitForTimeout(1000)
 }
 await page.reload()
-await page.getByRole("region", { name: /^Recently added/ }).first().waitFor()
+await page
+  .getByRole("region", { name: /^Recently added/ })
+  .first()
+  .waitFor()
 await page.waitForFunction(
   () =>
     [...document.querySelectorAll("img")].filter(
-      (img) => img.complete && img.naturalWidth > 0,
-    ).length >= 2,
+      (img) => img.complete && img.naturalWidth > 0
+    ).length >= 2
 )
 await shot("f3-home")
 step("scanned: Big Buck Bunny and Sintel matched on TMDB, posters shown")
@@ -98,14 +103,14 @@ async function play(title) {
       document.querySelector("video")?.currentTime > 0.3 ||
       document.querySelector("[data-testid=tap-to-play]"),
     undefined,
-    { timeout: 60_000 },
+    { timeout: 60_000 }
   )
   if (await page.getByTestId("tap-to-play").isVisible())
     await page.getByTestId("tap-to-play").click()
   await page.waitForFunction(
     () => document.querySelector("video")?.currentTime > 2,
     undefined,
-    { timeout: 60_000 },
+    { timeout: 60_000 }
   )
   const size = await page.evaluate(() => {
     const v = document.querySelector("video")

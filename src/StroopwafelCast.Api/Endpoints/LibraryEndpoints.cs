@@ -116,6 +116,7 @@ public static class LibraryEndpoints
             Name = name,
             Type = request.Type,
             MetadataLanguage = Language(request.MetadataLanguage, metadataSettings.Current.DefaultLanguage),
+            PreferLocalArt = request.PreferLocalArt,
             WatchFolders = request.WatchFolders,
             AutoCollections = request.AutoCollections,
             FetchFromInternet = request.FetchFromInternet,

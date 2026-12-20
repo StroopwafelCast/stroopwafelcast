@@ -38,6 +38,7 @@ public sealed class TrickplayService(
     MediaWorkGate gate, ActivityTracker activity,
     TranscodeSlots slots,
     DvdCatalog discs,
+    BlurayCatalog blurays,
     IOptions<StroopwafelCastOptions> options,
     ILogger<TrickplayService> logger,
     TaskBoard? board = null)
@@ -125,7 +126,7 @@ public sealed class TrickplayService(
         var dir = store.DirOf(fileId, row.Size, row.ModifiedAt, title);
         var version = TrickplayStore.Stamp(row.Size, row.ModifiedAt);
         var manifest = store.Read(dir);
-        if (manifest is { Complete: true }) return new TrickplayState(manifest, version);
+        if (manifest is { Complete: true }) return new TrickplayState(Measured(dir, manifest), version);
 
         var makes = row.On && video is not null && duration > 0 && row.MissingSince is null && row.ProbeError is null &&
                     !row.IsOffline && locator.FfmpegPath is not null && !TrickplayStore.FailedLately(dir, DateTime.UtcNow);
@@ -138,6 +139,32 @@ public sealed class TrickplayService(
         var total = TrickplayPlan.Count(duration, trickplay.IntervalSeconds);
         return new TrickplayState(
             new TrickplayManifest(trickplay.IntervalSeconds, width, height, TrickplayPlan.Columns, TrickplayPlan.Rows, 0, total), version);
+    }
+
+    private readonly Lock _measuring = new();
+
+    /// <summary>
+    /// The manifest with where the picture is inside black bars: measured once, when someone first asks (so videos whose
+    /// previews are older get it too), from the sheets (~0.1 s for a film).
+    /// </summary>
+    private TrickplayManifest Measured(string dir, TrickplayManifest manifest)
+    {
+        if (manifest.Picture is not null) return manifest;
+        lock (_measuring)
+        {
+            if (store.Read(dir) is { Picture: not null } done) return done;
+            try
+            {
+                if (BlackBars.Measure(dir, manifest) is not { } picture) return manifest;
+                manifest = manifest with { Picture = picture };
+                store.Write(dir, manifest);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogDebug("Couldn't keep where the picture is in {Dir}: {Error}", dir, ex.Message);
+            }
+            return manifest;
+        }
     }
 
     /// <summary>
@@ -222,6 +249,11 @@ public sealed class TrickplayService(
         DvdTitleRef? Title = null)
     {
         public (Guid, DvdTitleRef?) Key => (Id, Title);
+
+        public bool IsBluray => Container == "bluray";
+
+        /// <summary>Read by our own disc readers, which feed ffmpeg's stdin.</summary>
+        public bool Piped => Title is not null || IsBluray;
     }
 
     private enum Outcome { Made, Skipped, Failed, SetAside }
@@ -365,7 +397,7 @@ public sealed class TrickplayService(
         }
     }
 
-    private static ProbeStream? VideoOf(string? streamsJson)
+    internal static ProbeStream? VideoOf(string? streamsJson)
     {
         if (streamsJson is not { Length: > 0 }) return null;
         try
@@ -486,9 +518,9 @@ public sealed class TrickplayService(
     {
         var psi = new ProcessStartInfo(ffmpeg)
         {
-            RedirectStandardError = true, RedirectStandardOutput = true, RedirectStandardInput = c.Title is not null, UseShellExecute = false,
+            RedirectStandardError = true, RedirectStandardOutput = true, RedirectStandardInput = c.Piped, UseShellExecute = false,
         };
-        foreach (var arg in c.Title is null ? TrickplayPlan.Arguments(c.FullPath, c.Video, at, filters, quick) : TrickplayPlan.DiscArguments(filters))
+        foreach (var arg in !c.Piped ? TrickplayPlan.Arguments(c.FullPath, c.Video, at, filters, quick) : TrickplayPlan.DiscArguments(filters, c.IsBluray ? "mpegts" : "mpeg"))
             psi.ArgumentList.Add(arg);
         using var process = Process.Start(psi.Utf8()) ?? throw new InvalidOperationException("Could not start ffmpeg.");
         try { process.PriorityClass = ProcessPriorityClass.BelowNormal; }
@@ -496,7 +528,7 @@ public sealed class TrickplayService(
         var errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(GrabTimeout);
-        var feed = c.Title is { } title ? Task.Run(() => FeedDisc(process, c, title, at, timeout.Token), CancellationToken.None) : Task.FromResult<string?>(null);
+        var feed = c.Piped ? Task.Run(() => FeedDisc(process, c, at, timeout.Token), CancellationToken.None) : Task.FromResult<string?>(null);
         try
         {
             var read = await process.StandardOutput.BaseStream.ReadAtLeastAsync(frame, frame.Length, throwOnEndOfStream: false, timeout.Token);
@@ -516,17 +548,27 @@ public sealed class TrickplayService(
         }
     }
 
+    private Stream OpenDisc(Candidate c, double at)
+    {
+        if (c.Title is not { } title)
+        {
+            var film = blurays.Get(c.FullPath, c.Size, c.Modified);
+            return new BlurayStream(film, [film.Tracks[0]], at, onePicture: true);
+        }
+        var (source, disc) = discs.Get(c.FullPath, c.Size, c.Modified);
+        return new DvdTitleStream(source, disc.TitleSet(title.Vts), title.Pgcn, 0, at);
+    }
+
     /// <summary>
-    /// Feeds ffmpeg a disc title from the VOBU at or before <paramref name="at"/> until it has its picture (it exits) or
+    /// Feeds ffmpeg a disc title from the VOBU at or before <paramref name="at"/> (of a Blu-ray, that one picture) until it has its picture (it exits) or
     /// <see cref="MaxDiscFeed"/> went in; the disc reader's error when it couldn't be read.
     /// </summary>
-    private string? FeedDisc(Process process, Candidate c, DvdTitleRef title, double at, CancellationToken ct)
+    private string? FeedDisc(Process process, Candidate c, double at, CancellationToken ct)
     {
         var input = process.StandardInput.BaseStream;
         try
         {
-            var (source, disc) = discs.Get(c.FullPath, c.Size, c.Modified);
-            using var stream = new DvdTitleStream(source, disc.TitleSet(title.Vts), title.Pgcn, 0, at);
+            using var stream = OpenDisc(c, at);
             var buffer = new byte[64 * 1024];
             for (var fed = 0; fed < MaxDiscFeed && !ct.IsCancellationRequested;)
             {

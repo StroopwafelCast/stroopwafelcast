@@ -45,6 +45,8 @@ const errors = []
 let speedTestFails = false
 /** Set while channels StroopwafelCast converts are first played: the proxy's 409 ("converted from now on, ask again") isn't an error. */
 let convertingChannels = false
+/** Set while the wizard gives a folder that the server must refuse: its 400 isn't an error. */
+let refusingFolder = false
 // A failed step: keep a picture and the page text of where it got stuck. (A top-level await that rejects ends up here.)
 process.on("uncaughtException", async (e) => {
   console.log(String(e?.stack ?? e))
@@ -70,6 +72,7 @@ page.on("console", (m) => {
   if (m.type() !== "error" || /status of 401/.test(m.text())) return
   if (speedTestFails && /status of 503/.test(m.text())) return
   if (convertingChannels && /status of 409/.test(m.text())) return
+  if (refusingFolder && /status of 400/.test(m.text())) return
   errors.push(`console: ${m.text()}`)
   console.log(`console: ${m.text()}`)
 })
@@ -85,13 +88,22 @@ const step = (msg) =>
 await page.goto(BASE + "/")
 await page.waitForURL("**/setup")
 step("redirected to /setup")
-await shot("01-setup-account")
+const next = () => page.getByRole("button", { name: "Next" }).click()
+const heading = (name) =>
+  page.getByRole("heading", { name, exact: true }).waitFor()
+await heading("Welcome to StroopwafelCast")
+await shot("01-setup-welcome")
+await next()
 await page.fill("#username", "admin")
 await page.fill("#password", "correct horse")
 await page.fill("#confirm", "correct horse")
+await shot("01-setup-account")
 await page.click("button[type=submit]")
-await page.getByText("Media libraries").first().waitFor()
-step("account created, library step")
+await heading("Your media")
+// A reload goes on where the wizard was.
+await page.goto(BASE + "/")
+await heading("Your media")
+step("account created, and the wizard goes on after a reload")
 // A key of the test's own before any scan (never the built-in one), set as Administration → Metadata fetching does.
 const keySet = await page.request.put(`${BASE}/api/admin/metadata`, {
   headers: { "X-StroopwafelCast-Request": "1" },
@@ -104,70 +116,100 @@ const keySet = await page.request.put(`${BASE}/api/admin/metadata`, {
   },
 })
 if (!keySet.ok()) throw new Error(`setting the TMDB key: ${keySet.status()}`)
-await shot("02-setup-libraries-empty")
-
-// Jellyfin-style: each library is added through its own dialog.
-async function addLibrary({ type, name, path, shotName, browse }) {
-  await page.getByRole("button", { name: "Add library", exact: true }).click()
-  const dialog = page.getByRole("dialog")
-  await dialog.waitFor()
-  if (type === "Shows")
-    await dialog.getByRole("button", { name: "TV shows" }).click()
-  await dialog.getByLabel("Name", { exact: true }).fill(name)
-  const field = dialog.locator("input[placeholder^='/media/']")
-  if (browse) {
-    // The folder picker: go to the media folder by its path, select the library's folder in it, Choose.
-    await dialog.getByRole("button", { name: "Browse" }).click()
-    const picker = page.getByRole("dialog", { name: "Choose a folder" })
-    await picker.getByLabel("Path").fill(dirname(path))
-    await picker.getByLabel("Path").press("Enter")
-    const entry = picker
-      .getByTestId("browse-entry")
-      .filter({ hasText: new RegExp(`^${basename(path)}$`) })
-    await entry.click()
-    // The libraries already added are places of their own.
-    await picker.getByRole("button", { name: "Films", exact: true }).waitFor()
-    await page.waitForTimeout(200)
-    await shot("02-setup-folder-picker")
-    await picker.getByRole("button", { name: "Choose" }).click()
-    await picker.waitFor({ state: "detached" })
-    if ((await field.inputValue()) !== path)
-      throw new Error(`Browse filled in ${await field.inputValue()}`)
-  } else await field.fill(path)
-  await dialog.getByText(/^\d+ items?$/).waitFor()
+// The folder picker: go to the media folder by its path, select the library's folder in it, Choose. `place`: a library
+// that's there already, a place of its own.
+async function browseTo(path, { place, shotName } = {}) {
+  await page.getByRole("button", { name: "Browse" }).click()
+  const picker = page.getByRole("dialog", { name: "Choose a folder" })
+  await picker.getByTestId("browse-entry").first().waitFor()
+  await picker.getByLabel("Path").fill(dirname(path))
+  await picker.getByLabel("Path").press("Enter")
+  const entry = picker
+    .getByTestId("browse-entry")
+    .filter({ hasText: new RegExp(`^${basename(path)}$`) })
+  await entry.click()
+  if (place)
+    await picker.getByRole("button", { name: place, exact: true }).waitFor()
+  await page.waitForTimeout(200)
   if (shotName) await shot(shotName)
-  await dialog.getByRole("button", { name: "Add library", exact: true }).click()
-  await dialog.waitFor({ state: "detached" })
-  await page.getByRole("listitem").filter({ hasText: name }).waitFor()
-  step(
-    `added ${name} (${type})${browse ? ", its folder picked with Browse" : ""}`
-  )
+  await picker.getByRole("button", { name: "Choose" }).click()
+  await picker.waitFor({ state: "detached" })
+  const value = await page.getByLabel("Folder", { exact: true }).inputValue()
+  if (value !== path) throw new Error(`Browse filled in ${value}`)
 }
-await addLibrary({
-  type: "Movies",
-  name: "Films",
-  path: `${MEDIA}/Films`,
-  shotName: "02-setup-add-dialog",
-})
-await addLibrary({
-  type: "Shows",
-  name: "Series",
-  path: `${MEDIA}/Series`,
-  browse: true,
-})
-await addLibrary({ type: "Movies", name: "Oops", path: `${MEDIA}/Other` })
-await page.getByRole("button", { name: "Remove Oops" }).click()
-await page
-  .getByRole("listitem")
-  .filter({ hasText: "Oops" })
-  .waitFor({ state: "detached" })
-step("removed Oops")
-const rows = await page.getByRole("listitem").allInnerTexts()
-if (rows.length !== 2 || !rows[1].includes("TV shows"))
-  throw new Error(`unexpected library list: ${JSON.stringify(rows)}`)
-await shot("02-setup-libraries")
+
+await page.getByRole("checkbox", { name: "Movies" }).click()
+await page.getByRole("checkbox", { name: "TV shows" }).click()
+await page.getByRole("checkbox", { name: "Music" }).click() // by accident
+await shot("02-setup-media")
+await next()
+await heading("Your movies")
+const folder = page.getByLabel("Folder", { exact: true })
+await folder.fill(`${MEDIA}/Nowhere`)
+await next()
+await page.getByText("Folder not found or not reachable.").waitFor()
+await heading("Your movies")
+await folder.fill(`${MEDIA}/Films`)
+// What's switched off here is off on the next page too, until it's switched on there.
+const tmdb = page.getByRole("switch", { name: /from TMDB/ })
+const tmdbIs = (on) =>
+  page.getByRole("switch", { name: /from TMDB/, checked: on }).waitFor()
+await page.getByRole("button", { name: "Options" }).click()
+await tmdbIs(true)
+await tmdb.click()
+await next()
+await heading("Your TV shows")
+await tmdbIs(false)
+await tmdb.click()
+await page.getByRole("button", { name: "Back" }).click()
+await heading("Your movies")
+await tmdbIs(false)
+await tmdb.click()
+step("options carry over to the next page")
+await next()
+await heading("Your TV shows")
+{
+  await page.getByRole("button", { name: "Browse" }).click()
+  const picker = page.getByRole("dialog", { name: "Choose a folder" })
+  await picker.getByTestId("browse-entry").first().waitFor()
+  const opened = await picker.getByLabel("Path").inputValue()
+  if (opened !== MEDIA)
+    throw new Error(`Browse opened at ${opened}, not next to the films`)
+  await picker.getByRole("button", { name: "Cancel" }).click()
+  await picker.waitFor({ state: "detached" })
+  step("Browse opens next to the folder of the page before")
+}
+// The films' folder: the server turns it down at the end, and the wizard comes back here.
+await folder.fill(`${MEDIA}/Films`)
+await next()
+await heading("Your music")
+await page.getByRole("button", { name: "Skip" }).click()
+await heading("Ready")
+refusingFolder = true
+await page.getByRole("button", { name: "Finish" }).click()
+await page.getByText(/^Already used by the library/).waitFor()
+refusingFolder = false
+await heading("Your TV shows")
+await browseTo(`${MEDIA}/Series`, { shotName: "02-setup-folder-picker" })
+await next()
+await heading("Ready")
+await shot("02-setup-ready")
 await page.getByRole("button", { name: "Finish" }).click()
 await page.waitForURL(BASE + "/")
+step("libraries added")
+await page.getByRole("link", { name: "All tasks" }).waitFor()
+step("the homepage opens the tasks menu after the wizard")
+// The wizard names them Movies and TV shows; the rest of the walkthrough has names of its own.
+for (const l of await (
+  await page.request.get(`${BASE}/api/libraries`)
+).json()) {
+  const renamed = await page.request.put(`${BASE}/api/libraries/${l.id}`, {
+    headers: { "X-StroopwafelCast-Request": "1" },
+    data: { ...l, name: l.type === "Movies" ? "Films" : "Series" },
+  })
+  if (!renamed.ok()) throw new Error(`renaming ${l.name}: ${renamed.status()}`)
+}
+await page.reload()
 await page
   .getByTestId("home-empty")
   .or(page.getByRole("region", { name: /^Recently added/ }).first())
@@ -268,7 +310,7 @@ await page.getByRole("tab", { name: "Libraries" }).click()
 await page.getByRole("button", { name: "Add library", exact: true }).click()
 const addDialog = page.getByRole("dialog")
 await addDialog.getByLabel("Name", { exact: true }).fill("Temp")
-await addDialog.locator("input[placeholder^='/media/']").fill(`${MEDIA}/Other`)
+await browseTo(`${MEDIA}/Other`, { place: "Films" })
 await addDialog.getByText(/^\d+ items?$/).waitFor()
 await addDialog
   .getByRole("button", { name: "Add library", exact: true })
@@ -282,6 +324,8 @@ await page
   .getByRole("alertdialog")
   .getByRole("button", { name: "Remove" })
   .click()
+// The message comes when the server removed it. The table is hidden from getByRole while the dialog is open.
+await page.getByText("Removed Temp").waitFor()
 await page
   .getByRole("cell", { name: "Temp", exact: true })
   .waitFor({ state: "detached" })
@@ -835,27 +879,99 @@ await page.getByRole("button", { name: "Back", exact: true }).click()
 await page.getByRole("button", { name: /^Resume 0:1\d/ }).waitFor()
 step("direct play, sidecar subtitles, seek, resume point, controls hide")
 
-// Big Buck again: Quality 480p transcodes a file that plays directly, and its Blu-ray subtitle (a white box, 1–15 s,
-// authored on a 1920×1080 frame) is drawn into the picture. Both are stored per device, so they're undone after.
-await page.goto(filmPlayerUrl)
-// A page load isn't a click: Chrome may refuse to start it (whether depends on what came before; against the image it
-// did), and the player offers its Play button, as it does to anyone opening a player link.
-await page.waitForFunction(
-  () =>
-    document.querySelector("video")?.currentTime > 0.3 ||
-    document.querySelector("[data-testid=tap-to-play]")
-)
-if (await page.getByTestId("tap-to-play").isVisible())
-  await page.getByTestId("tap-to-play").click()
-await page.waitForFunction(
-  () => document.querySelector("video")?.currentTime > 0.3
-)
+// Big Buck again: its Blu-ray subtitle (a white box, 1–15 s, authored on a 1920×1080 frame) is drawn by the player over
+// the picture, without touching the stream. Where full screen is the system's (an iPhone, faked here with
+// e2e-system-fullscreen) it's drawn into the picture instead, so Quality 480p transcodes a file that plays directly with
+// it burned in. Both are stored per device, so they're undone after.
+await page.addInitScript(() => {
+  if (sessionStorage.getItem("e2e-system-fullscreen"))
+    Object.defineProperty(Document.prototype, "fullscreenEnabled", {
+      get: () => false,
+    })
+})
+const playFilm = async () => {
+  await page.goto(filmPlayerUrl)
+  // A page load isn't a click: Chrome may refuse to start it (whether depends on what came before; against the image
+  // it did), and the player offers its Play button, as it does to anyone opening a player link.
+  await page.waitForFunction(
+    () =>
+      document.querySelector("video")?.currentTime > 0.3 ||
+      document.querySelector("[data-testid=tap-to-play]")
+  )
+  if (await page.getByTestId("tap-to-play").isVisible())
+    await page.getByTestId("tap-to-play").click()
+  await page.waitForFunction(
+    () => document.querySelector("video")?.currentTime > 0.3
+  )
+}
 const pickFromMenu = async (button, item) => {
   await showControls()
   await page.getByRole("button", { name: button, exact: true }).click()
   await page.getByRole("menuitemradio", { name: item }).click()
   await page.getByRole("menu").waitFor({ state: "hidden" })
 }
+await playFilm()
+const directSrc = await video.evaluate((v) => v.dataset.src)
+await pickFromMenu("Subtitles", /Dutch/)
+await page.waitForFunction(
+  () => {
+    const v = document.querySelector("video")
+    return (
+      document.querySelector('[data-testid="picture-subtitle"]') &&
+      v.currentTime > 1 &&
+      v.currentTime < 14
+    )
+  },
+  null,
+  { timeout: 30_000 }
+)
+// The box lands where it was authored (660–1260 × 900–980 of 1920×1080), on the same stream.
+const placed = await page.evaluate(() => {
+  const v = document.querySelector("video")
+  const box = v.getBoundingClientRect()
+  const r = document
+    .querySelector('[data-testid="picture-subtitle"]')
+    .getBoundingClientRect()
+  const aspect = v.videoWidth / v.videoHeight
+  let w = box.width
+  let h = w / aspect
+  if (h > box.height) {
+    h = box.height
+    w = h * aspect
+  }
+  return {
+    x: (r.left - box.left - (box.width - w) / 2) / w,
+    y: (r.top - box.top - (box.height - h) / 2) / h,
+    width: r.width / w,
+    src: v.dataset.src,
+    method: v.dataset.method,
+  }
+})
+if (
+  Math.abs(placed.x - 660 / 1920) > 0.01 ||
+  Math.abs(placed.y - 900 / 1080) > 0.01 ||
+  Math.abs(placed.width - 600 / 1920) > 0.01
+)
+  throw new Error(
+    `the drawn subtitle isn't where it was authored: ${JSON.stringify(placed)}`
+  )
+if (placed.src !== directSrc || placed.method !== "direct")
+  throw new Error(
+    `picking a picture subtitle changed the stream: ${placed.method} ${placed.src}`
+  )
+await showControls()
+await page.waitForTimeout(200)
+await shot("15b-player-picture-subtitle")
+await pickFromMenu("Subtitles", "Off")
+await page
+  .locator('[data-testid="picture-subtitle"]')
+  .waitFor({ state: "detached" })
+step(
+  "a Blu-ray subtitle is drawn by the player where it was authored, on the same stream"
+)
+
+await page.evaluate(() => sessionStorage.setItem("e2e-system-fullscreen", "1"))
+await playFilm()
 await pickFromMenu("Quality", "480p")
 await page.waitForFunction(
   () => {
@@ -912,7 +1028,7 @@ if (burned < 0.9)
   )
 await showControls()
 await page.waitForTimeout(200)
-await shot("15b-player-burn-in")
+await shot("15c-player-burn-in")
 await pickFromMenu("Subtitles", "Off")
 await pickFromMenu("Quality", /^Auto/)
 await page.waitForFunction(
@@ -920,11 +1036,12 @@ await page.waitForFunction(
   null,
   { timeout: 30_000 }
 )
+await page.evaluate(() => sessionStorage.removeItem("e2e-system-fullscreen"))
 await showControls()
 await page.getByRole("button", { name: "Back", exact: true }).click()
 await page.getByRole("button", { name: /^Resume/ }).waitFor()
 step(
-  "quality 480p transcodes; a Blu-ray subtitle is burned in where it was authored"
+  "with the system's full screen: quality 480p transcodes; a Blu-ray subtitle is burned in where it was authored"
 )
 
 // Léon (the identified Second Movie, 120 s): AC-3 audio is converted and fed through MSE on the film's timeline. A
@@ -2457,7 +2574,7 @@ await radioBar.waitFor({ state: "detached" })
   const dialog = page.getByRole("dialog")
   await dialog.getByRole("button", { name: "Music" }).click()
   await dialog.getByLabel("Name", { exact: true }).fill("Music")
-  await dialog.locator("input[placeholder^='/media/']").fill(`${MEDIA}/Music`)
+  await dialog.getByLabel("Folder", { exact: true }).fill(`${MEDIA}/Music`)
   await dialog.getByText(/^\d+ items?$/).waitFor()
   await dialog.getByRole("button", { name: "Add library", exact: true }).click()
   await dialog.waitFor({ state: "detached" })
@@ -2921,10 +3038,10 @@ step(
     .getByRole("button", { name: "Change password" })
     .click()
   await john.getByText("Password changed").waitFor()
-  // Music apps…, in the same menu: an app password of his own, which signs in to the Subsonic API (no cookie needed there).
+  // Subsonic API…, in the same menu: an app password of his own, which signs in to the Subsonic API (no cookie needed there).
   await john.getByRole("button", { name: "John" }).click()
-  await john.getByRole("menuitem", { name: "Music apps…" }).click()
-  const musicApps = john.getByRole("dialog", { name: "Music apps" })
+  await john.getByRole("menuitem", { name: "Subsonic API…" }).click()
+  const musicApps = john.getByRole("dialog", { name: "Subsonic API" })
   await musicApps.getByRole("button", { name: "Make an app password" }).click()
   const appPassword = await musicApps
     .getByRole("textbox", { name: "App password", exact: true })
@@ -2969,7 +3086,7 @@ step(
   await john.keyboard.press("Escape")
   await musicApps.waitFor({ state: "hidden" })
   step(
-    "music apps: an app password from Music apps… signs in to the Subsonic API, radio included"
+    "music apps: an app password from Subsonic API… signs in to the Subsonic API, radio included"
   )
 
   // Administration → Music turns music apps off: apps are refused, the radio link goes and the menu leaves them out.
@@ -2995,8 +3112,8 @@ step(
   await john.reload()
   await john.getByRole("button", { name: "John" }).click()
   await john.getByRole("menuitem", { name: "Profile…" }).waitFor()
-  if (await john.getByRole("menuitem", { name: "Music apps…" }).count())
-    throw new Error("the user menu offers Music apps… while they're off")
+  if (await john.getByRole("menuitem", { name: "Subsonic API…" }).count())
+    throw new Error("the user menu offers Subsonic API… while music apps are off")
   await john.keyboard.press("Escape")
   await musicAppsSwitch(false).click()
   await musicAppsSwitch(true).waitFor()
@@ -3884,8 +4001,9 @@ await throttle(0)
 
 // ---- DVD menu ----
 // A DVD (made by scripts/make-test-dvd.sh: a 2 s intro, a root menu with Play, Resume, Chapters, Extra and German, a
-// moving chapters menu, a 12 s film with chapters at 0, 4 and 8 s) copied into Films. Play opens the disc: the intro
-// is skipped, the menu runs in the browser, its buttons lead into the film player and back.
+// moving chapters menu, a 12 s film with chapters at 0, 4 and 8 s) copied into Films. Play starts the film. Its Disc
+// menu button opens the disc: the intro is skipped, the menu runs in the browser, its buttons lead into the film
+// player and back.
 await throttle(0)
 {
   // "Disc" in a folder name reads as a part ("Disc 1"): the film gets a name of its own.
@@ -3962,10 +4080,19 @@ await throttle(0)
   await page.goto(`${BASE}/items/${film.id}`)
   await page.getByRole("button", { name: "Play", exact: true }).click()
   await page.waitForURL("**/disc/**")
+  const straight = await playing()
+  if (!straight.includes("title=1%3A2") || !straight.includes("start=0"))
+    throw new Error(`Play didn't start the disc's film: ${straight}`)
+  await page.waitForURL(`**/items/${film.id}`, { timeout: 30_000 })
+  step("Play on a DVD starts its film, and the film's end leaves the disc")
+  await page.getByRole("button", { name: "Play", exact: true }).click()
+  await playing()
+  await page.mouse.move(900, 500)
+  await page.getByTestId("disc-menu-button").click()
   const root = await atRoot()
   await page.waitForTimeout(300)
   await shot("60-disc-menu")
-  step(`Play opens the disc on its root menu (${root}), the intro skipped`)
+  step(`Disc menu opens the disc's root menu (${root}), the intro skipped`)
 
   await select(3)
   await page.keyboard.press("Enter")
@@ -4654,6 +4781,9 @@ step("Logs finds the scan, filters errors, and downloads every day zipped")
     ).json()
   ).find((f) => f.title === "Paper Planes")
   await tv.goto(`${BASE}/disc/${paper.id}`)
+  await tv.getByTestId("player").waitFor()
+  await tv.mouse.move(900, 500)
+  await tv.getByTestId("disc-menu-button").click()
   const discMenu = tv.getByTestId("disc-menu")
   const discCell = () => discMenu.getAttribute("data-cell")
   await tv.waitForFunction(
@@ -4876,9 +5006,19 @@ step("Logs finds the scan, filters errors, and downloads every day zipped")
   await second.tv.getByText("The code was denied.").waitFor({ timeout: 10_000 })
   await second.context.close()
   await phone.goto(`${BASE}/link`)
-  await phone.fill("#code", "AAAAAA")
-  await phone.click("button[type=submit]")
+  // The dash comes by itself, and the last character goes on without Next.
+  await phone.locator("#code").pressSequentially("aaaa")
+  if ((await phone.locator("#code").inputValue()) !== "AAA-A")
+    throw new Error("sign in with a code: no dash while typing")
+  await phone.locator("#code").pressSequentially("aa")
   await phone.getByText("That code isn't valid or has expired.").waitFor()
+  // It stays there to correct: Backspace takes the error away and the last character out.
+  await phone.keyboard.press("Backspace")
+  await phone
+    .getByText("That code isn't valid or has expired.")
+    .waitFor({ state: "detached" })
+  if ((await phone.locator("#code").inputValue()) !== "AAA-AA")
+    throw new Error("sign in with a code: a wrong code can't be corrected")
   await phoneContext.close()
   step(
     "sign in with a code: a denied code says so on the TV, a wrong one on the phone"

@@ -92,7 +92,7 @@ const inMenu = (el: Element | null) => !!el?.closest(MENU)
  * or only what's in the toolbars ("only", while focus is in one; the person's menu counts though the tab bar around
  * it is skipped). Never a tab panel: Base UI makes the open one focusable (the tabs pattern), but it's only the box
  * around its items; on a show's page ↓ landed on a season's whole episode list, and the next ↓, measured from its
- * middle, on the fourth episode (the user's Xbox, 2026-12-04).
+ * middle, on the fourth episode (the user's Xbox, 2026-12-04). Nor a notice's own box: only its buttons do something.
  */
 export function focusables(
   scope: ParentNode,
@@ -102,6 +102,7 @@ export function focusables(
     (el) =>
       el.tabIndex >= 0 &&
       el.getAttribute("role") !== "tabpanel" &&
+      !el.matches("[data-sonner-toast]") &&
       !(el as HTMLButtonElement).disabled &&
       !el.closest("[inert]") &&
       (toolbars === "only"
@@ -171,8 +172,7 @@ export function scrollStep(
   direction: Direction
 ): number {
   if (direction !== "up" && direction !== "down") return 0
-  const room =
-    direction === "down" ? scrollHeight - clientHeight - top : top
+  const room = direction === "down" ? scrollHeight - clientHeight - top : top
   if (room < 1) return 0
   const step = Math.min(room, Math.max(1, Math.round(clientHeight * 0.8)))
   return direction === "down" ? step : -step

@@ -142,7 +142,7 @@ internal static class ItemQueries
             files.Select(f => new FileDetail(f.Id, f.RelativePath, folders.GetValueOrDefault(f.LibraryFolderId) ?? "", f.Size, f.Container,
                 f.DurationTicks, f.Bitrate, f.VideoCodec, f.VideoProfile, f.Width, f.Height, f.BitDepth, f.Hdr, f.AudioCodecs,
                 f.DefaultAudioCodec, f.AudioChannels, f.Playability, f.ProbeError, f.MissingSince != null,
-                StroopwafelCast.Core.Discs.DvdProbe.IsDisc(f.RelativePath))).ToList(),
+                StroopwafelCast.Core.Discs.DvdProbe.IsDisc(f.RelativePath) && f.Container != "bluray")).ToList(),
             seasons, extras,
             credits.Where(c => c.Kind == CreditKind.Actor).ToList(),
             credits.Where(c => c.Kind != CreditKind.Actor).ToList(),

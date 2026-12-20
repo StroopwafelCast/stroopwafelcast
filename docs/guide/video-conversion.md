@@ -1,61 +1,69 @@
 # Video conversion
 
-Browsers play only some kinds of video. StroopwafelCast converts the rest while you watch, on NVIDIA, Intel or AMD
-graphics or the processor, and only as much as it has to.
+Browsers can play only some types of video. StroopwafelCast converts the other types while you watch. It uses NVIDIA,
+Intel or AMD graphics, or the processor. It converts only the parts that the browser cannot play.
 
-- **Played as it is:** H.264 video with AAC or MP3 sound in MP4, VP9 or AV1 in WebM, and HEVC or AV1 where the
-  browser and the device can decode them.
-- **Repackaged:** the same video and sound in another container (MKV, AVI, TS). That costs almost nothing.
-- **Sound converted:** AC-3, E-AC-3, DTS and TrueHD become stereo AAC; the picture is copied. Also cheap.
-- **Picture converted** to H.264: video the browser can't decode (MPEG-2, VC-1, HEVC on older browsers), a
-  picture subtitle (Blu-ray and DVD subtitles are drawn into the picture), a smaller size from the Quality menu,
-  interlaced video (TV recordings, DVDs), and HDR on a screen that can't show it (it's turned into normal colours).
-  This is the heavy kind.
+- **No conversion:** H.264 video with AAC or MP3 sound in MP4, and VP9 or AV1 in WebM. Also HEVC or AV1, if the browser
+  and the device can decode them.
+- **New container:** the video and sound stay the same, but the container changes (MKV, AVI, TS). This needs almost no
+  processor time.
+- **Sound conversion:** AC-3, E-AC-3, DTS and TrueHD become stereo AAC. The picture does not change. This also needs
+  little processor time.
+- **Picture conversion** to H.264: this is the heavy type. StroopwafelCast does it for:
+  - Video that the browser cannot decode (MPEG-2, VC-1, HEVC on older browsers).
+  - A picture subtitle (Blu-ray or DVD) on an iPhone, where it becomes part of the picture. On other devices, the player
+    draws it.
+  - A smaller size from the Quality menu.
+  - Interlaced video (TV recordings, DVDs).
+  - HDR on a screen that cannot show it. The conversion changes HDR to normal colours.
 
 ## NVIDIA
 
-The card converts several films at once, many times faster than they play, while the processor stays free.
+The card converts several films at the same time, much faster than they play. The processor stays free.
 
-1. Install the NVIDIA driver on the computer and the
+1. Install the NVIDIA driver on the computer.
+2. Install the
    [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
-2. In `compose.yaml`, remove the `#` in front of the `deploy:` block, and `docker compose up -d`.
+3. In `compose.yaml`, remove the `#` in front of the `deploy:` block.
+4. Run `docker compose up -d`.
 
-The log says right after starting whether the card works: "Transcodes use NVENC on …", or "No NVIDIA encoder (…)".
-Administration → System → **Status** shows it too. On TrueNAS, see [TrueNAS SCALE](truenas.md).
+Immediately after the start, the log shows if the card works: "Transcodes use NVENC on …", or "No NVIDIA encoder (…)".
+Administration → System → **Status** also shows it. On TrueNAS, see [TrueNAS SCALE](truenas.md).
 
 ## Intel
 
-The graphics built into most Intel processors (and Intel Arc cards) convert several films at once, 4K HDR too.
-Nothing needs installing: the drivers come with StroopwafelCast.
+Most Intel processors have built-in graphics. These graphics, and Intel Arc cards, convert several films at the same
+time, also in 4K HDR. You do not need to install drivers, because StroopwafelCast includes them.
 
-1. In `compose.yaml`, remove the `#` in front of `devices:` and in front of the `/dev/dri` line, and
-   `docker compose up -d`.
+1. In `compose.yaml`, remove the `#` in front of `devices:` and in front of the `/dev/dri` line.
+2. Run `docker compose up -d`.
 
-The log says right after starting whether it works: "Transcodes use VAAPI on Intel graphics (…)". Administration →
-System → **Status** shows it too.
+Immediately after the start, the log shows if the graphics work: "Transcodes use VAAPI on Intel graphics (…)".
+Administration → System → **Status** also shows it.
 
 > [!NOTE]
-> Linux only for now: on Windows, StroopwafelCast converts on NVIDIA or the processor.
+> This works only on Linux at this time. On Windows, StroopwafelCast converts on NVIDIA or the processor.
 
 ## AMD
 
-AMD graphics (built into Ryzen processors with Radeon graphics, or a Radeon card) work the same way as Intel: remove
-the `#` in front of `devices:` and in front of the `/dev/dri` line in `compose.yaml`. The log then says "Transcodes use
-VAAPI on AMD Radeon …".
+AMD graphics work the same way as Intel graphics. Use a Radeon card, or a Ryzen processor with Radeon graphics.
+In `compose.yaml`, remove the `#` in front of `devices:` and in front of the `/dev/dri` line. The log then says
+"Transcodes use VAAPI on AMD Radeon …".
 
 > [!WARNING]
-> AMD hasn't been tried yet. If the log says it's used but videos don't play, choose **Processor** (see below) and
-> [open an issue](https://github.com/StroopwafelCast/stroopwafelcast/issues) with the log.
+> Nobody has tested AMD graphics yet. If the log shows AMD but videos do not play, choose **Processor** (see below).
+> Then [open an issue](https://github.com/StroopwafelCast/stroopwafelcast/issues) with the log.
 
 ## More than one
 
-With an NVIDIA card and Intel or AMD graphics, StroopwafelCast uses the NVIDIA card. To use another, pick it next to
-**Transcoding** in Administration → System → **Status**: Automatic, the card, the graphics, or Processor. The change
-applies to the next video.
+If the computer has an NVIDIA card and Intel or AMD graphics, StroopwafelCast uses the NVIDIA card. To change this, go
+to Administration → System → **Status** and use the menu next to **Transcoding**. Choose Automatic, the card, the
+graphics, or Processor. The change applies to the next video.
 
 ## Without any
 
-The processor does it, at most two films at a time and at most at 1080p. A recent desktop processor keeps up easily;
-on a small NAS processor a 4K or HEVC film may not.
+Without a graphics card, the processor converts the video. It converts a maximum of two films at the same time, at a
+maximum of 1080p. A recent desktop processor is fast enough. A small NAS processor can be too slow for a 4K or HEVC film.
 
-When every conversion is in use, the next person gets "Too many videos are being converted" until one stops.
+When all conversions are in use, the next person gets "Too many videos are being converted". This person must wait until
+one conversion stops.

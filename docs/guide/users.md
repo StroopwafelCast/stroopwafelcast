@@ -1,33 +1,40 @@
 # People
 
-Everyone in the house gets an account of their own, with their own watch history, resume points, favourites,
+Each person in the house gets their own account. Each account has its own watch history, resume points, favourites,
 playlists and subtitle choices.
 
 ## Accounts
 
-- The first account, made when StroopwafelCast starts for the first time, is an administrator.
-- Administration → **Users** → **Add user**: a username and a password you tell them. Administrators also rename
-  people, make them administrator, reset a password, give them a picture, and remove them (their history goes with
-  them).
-- Everyone changes their own name and picture in their name's menu → **Profile…**, and their password in
-  **Change password…**. Changing it signs out their other devices.
-- A password has at least 12 characters, isn't the username, and isn't one of the passwords people use most ("That
-  password is too common. Choose another.").
-- With StroopwafelCast on the internet, administrators sign in at home, and Administration → **Sign-in** shows failed
-  sign-ins and accounts paused after wrong passwords: see [What works only at home](away-from-home.md#what-works-only-at-home).
-- Administrators also get Administration (libraries, people, live TV, radio, the recorder) and can fix a film's match
-  or edit collections. Everyone watches, listens and records.
+- You create the first account when StroopwafelCast starts for the first time. This account is an administrator.
+- To add a person, go to Administration → **Users** → **Add user**. Enter a username and a password, and give them to the
+  person.
+- Administrators can also rename people, make them administrator, reset a password, give them a picture, and remove them.
+  If you remove a person, you also remove their history.
+- Each person can change their own name and picture in the menu under their name → **Profile…**. They can change their
+  password in **Change password…**. A new password signs out their other devices.
+- A password must have a minimum of 12 characters, and must not be the username. It must not be a very common password
+  ("That password is too common. Choose another.").
+- If StroopwafelCast is on the internet, administrators sign in at home. Administration → **Sign-in** shows failed
+  sign-ins, and accounts that are paused after wrong passwords. See
+  [What works only at home](away-from-home.md#what-works-only-at-home).
+- Only administrators have Administration (libraries, people, live TV, radio, the recorder). Only they can correct the
+  match of a film or edit collections. Everyone can watch, listen and record.
 
 ## Bringing your history from Jellyfin, Emby or Plex
 
-Administration → **Import** brings what each person watched over from another media server: played, play count,
-last played, where they were, and favourites. Your libraries, posters and collections stay StroopwafelCast's own.
+Administration → **Import** copies the watch history of each person from another media server. It copies the played state,
+the play count, the last played date, the resume point and the favourites. It does not change your libraries, posters and
+collections in StroopwafelCast.
 
 1. Choose **Jellyfin or Emby** (sign in with an account there) or **Plex** (**Sign in with Plex**).
-2. Say who is who: each person there becomes someone here (matched by name), a **New account…**, or is skipped.
-3. **Preview** shows what will be imported for each person, and what couldn't be matched. Nothing is written yet.
-4. **Import**.
+2. Choose an account here for each person there. StroopwafelCast matches people by name. You can also choose
+   **New account…** or skip a person.
+3. Look at the **Preview**. It shows what the import will add for each person, and what has no match. At this point,
+   StroopwafelCast has not changed anything.
+4. Select **Import**.
 
-It works best when StroopwafelCast has the same media folders as the other server. Importing merges: nothing already
-here is lost, and you can import again later.
-Signed in to Jellyfin or Emby as an administrator, you import everyone; as someone else, only yourself.
+The import works best when StroopwafelCast has the same media folders as the other server. It adds to the history that is
+already here and removes nothing. You can import again later.
+
+If you sign in to Jellyfin or Emby as an administrator, you can import everyone. With another account, you can import only
+yourself.

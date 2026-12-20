@@ -3,7 +3,8 @@
 - **What** (the user's choices, 2026-12-12): the phone app downloads films, episodes, seasons and whole series to watch
   without a connection, at a quality picked each time (the original or a Quality menu size). The pick is a ceiling the
   app remembers: the next download starts on it when the item is bigger, and on its original when it isn't. Every audio
-  track goes in, and every text subtitle beside it; picture subtitles don't. Downloads wait for Wi-Fi unless the app
+  track goes in, and every text subtitle beside it; picture subtitles (PGS, DVD) the app saves as their pages from
+  `/subtitles/{key}/pictures` (feature `picture-subtitles`) and draws itself. Downloads wait for Wi-Fi unless the app
   allows mobile data. The app's side: its `README.md` and the server's [phone-app.md](phone-app.md).
 - **Why the server makes a file:** a stream (`/remux`) comes at the speed of playback with pauses, and its parts start
   wherever the player seeks. A download is a **fragmented MP4 of the whole file**, made once on the server, and the app

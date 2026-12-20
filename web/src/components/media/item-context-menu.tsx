@@ -24,6 +24,7 @@ import {
   SearchIcon,
   UnplayedIcon,
 } from "@/lib/icons"
+import { markablePlayed, partlyWatched } from "@/components/media/played-state"
 import { formatClock, ticksToSeconds } from "@/lib/format"
 import { useMe } from "@/lib/use-me"
 
@@ -85,16 +86,6 @@ export function ItemContextMenu({
       )}
     </>
   )
-}
-
-/** Started but not played: a resume point, or some of a show's or season's episodes played. Such an item offers both
- * Mark played and Mark unplayed (which clears the resume point or the episodes). */
-export function partlyWatched(item: {
-  played: boolean
-  positionTicks?: number | null
-  playedCount?: number | null
-}) {
-  return !item.played && (!!item.positionTicks || !!item.playedCount)
 }
 
 /** Mounted only while the menu is open, so a grid of cards doesn't hold a mutation per card. */
@@ -160,7 +151,7 @@ function ItemMenuItems({
           <ContextMenuSeparator />
         </>
       )}
-      {playable && !item.played && (
+      {playable && markablePlayed(item) && (
         <ContextMenuItem onClick={() => userData.mutate({ played: true })}>
           <Icon icon={CheckCircleIcon} />
           Mark played

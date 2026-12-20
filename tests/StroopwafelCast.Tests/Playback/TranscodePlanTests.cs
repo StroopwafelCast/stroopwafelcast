@@ -30,8 +30,8 @@ public sealed class TranscodePlanTests
     {
         var (args, output) = Plan(Video(), Auto1080, start: 1800.5);
 
-        Assert.Equal(["-init_hw_device", "cuda=cu:0", "-filter_hw_device", "cu", "-hwaccel", "cuda", "-hwaccel_output_format", "cuda", "-ss", "1800.5"],
-            args.Skip(4).Take(10));
+        Assert.Equal(["-init_hw_device", "cuda=cu:0", "-filter_hw_device", "cu", "-hwaccel", "cuda", "-hwaccel_output_format", "cuda", "-threads", "1", "-ss", "1800.5"],
+            args.Skip(4).Take(12));
         Assert.Equal("[0:0]format=nv12|p010le|cuda,hwupload,scale_cuda=w=1920:h=1040:format=nv12:reset_sar=1[v]", Graph(args));
         Assert.Contains("h264_nvenc", args);
         Assert.Equal("48", args[args.IndexOf("-g") + 1]); // 2 s at 23.976
@@ -83,6 +83,8 @@ public sealed class TranscodePlanTests
 
         var avi = Plan(Video("mpeg4", 720, 528, "yuv420p", 8, field: "unknown"), Auto1080);
         Assert.Contains("bwdif_cuda=0:-1:1", Graph(avi.Args)); // unknown: only frames flagged interlaced
+        var hevc = Plan(Video(width: 3840, height: 2160, field: "unknown"), Auto1080);
+        Assert.DoesNotContain("bwdif", Graph(hevc.Args)); // it never says "progressive", and the step holds a lot of video memory
 
         var phone = Plan(Video("h264", 1920, 1080, "yuv420p", 8, rotation: 90), Auto1080);
         Assert.Contains("-noautorotate", phone.Args);

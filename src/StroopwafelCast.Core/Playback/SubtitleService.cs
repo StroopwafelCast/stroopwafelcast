@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Discs;
 using StroopwafelCast.Core.Naming;
@@ -29,8 +30,10 @@ public sealed record SubtitleStatus(SubtitleState State, string? Message = null)
 /// The subtitles of a file and their WebVTT. Sidecar SRT is converted on every request (small, and a replaced file shows
 /// at once); other sidecars go through ffmpeg and are cached by their own size and date. Embedded text tracks need
 /// the whole file read, so they're extracted on first use: one ffmpeg pass writes all of a file's text tracks to
-/// <c>cache/subtitles</c>, flushing as it goes, so the player can show what's there while it runs. One extraction at
-/// a time; it's stopped when nobody has asked for a minute, and a failure is remembered for ten minutes.
+/// <c>cache/subtitles</c>, flushing as it goes, so the player can show what's there while it runs. The same pass copies
+/// the picture tracks the player draws (PGS to <c>.sup</c>, DVD to an MPEG program stream), which are decoded page by
+/// page when asked for (<see cref="PicturesAsync"/>). One extraction at a time; it's stopped when nobody has asked for a
+/// minute, and a failure is remembered for ten minutes.
 /// </summary>
 public sealed class SubtitleService(StroopwafelCastPaths paths, FfmpegLocator locator, TimeProvider time, ILogger<SubtitleService> logger) : IAsyncDisposable
 {
@@ -38,6 +41,18 @@ public sealed class SubtitleService(StroopwafelCastPaths paths, FfmpegLocator lo
     private static readonly TimeSpan FailureMemory = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan ListTimeout = TimeSpan.FromSeconds(5);
     private static readonly HashSet<string> TextCodecs = ["subrip", "ass", "ssa", "mov_text", "webvtt", "text"];
+
+    /// <summary>Picture subtitles the player draws (the rest, DVB and XSUB, are drawn into the video by a transcode).</summary>
+    public static readonly IReadOnlySet<string> DrawnCodecs = new HashSet<string> { "hdmv_pgs_subtitle", "dvd_subtitle" };
+
+    /// <summary>
+    /// Seconds added to a copied picture track's times: ffmpeg's program stream muxer moves the first packets of a track
+    /// starting near 0 (by half a second), but leaves times past its preload alone.
+    /// </summary>
+    private const double PictureShift = 10;
+
+    /// <summary>How much of a picture track one page decodes (more when a page holds no place to stop).</summary>
+    private const int PageBytes = 1024 * 1024;
 
     private readonly Dictionary<Guid, Extraction> _extractions = []; // guarded by lock (_extractions)
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -69,6 +84,11 @@ public sealed class SubtitleService(StroopwafelCastPaths paths, FfmpegLocator lo
         }
         return tracks;
     }
+
+    /// <summary>A picture track the player can draw (<see cref="PicturesAsync"/>): PGS or DVD, embedded or a sidecar.</summary>
+    public static bool Drawable(PlaybackSource source, SubtitleTrack track) =>
+        !track.IsText && track.DiscStream is null && (track.Sidecar is { Format: SidecarFormat.Image }
+            || track.StreamIndex is { } index && source.Streams.FirstOrDefault(s => s.Index == index)?.Codec is { } codec && DrawnCodecs.Contains(codec));
 
     /// <summary>
     /// A DVD title's subpicture streams the PGC offers (keys <c>dvd:{logical}</c>), named by the title set's attributes.
@@ -173,6 +193,105 @@ public sealed class SubtitleService(StroopwafelCastPaths paths, FfmpegLocator lo
         }
     }
 
+    // ---- Pictures --------------------------------------------------------------------------------
+
+    /// <summary>
+    /// A page of a picture track's subtitles, decoded from byte <paramref name="offset"/> of the track (an embedded
+    /// one as extracted so far, which asking keeps going; a sidecar as it is). Ask again from <c>Next</c> until
+    /// <c>Complete</c>.
+    /// </summary>
+    public async Task<PictureSubtitlePage> PicturesAsync(PlaybackSource source, SubtitleTrack track, long offset, CancellationToken ct)
+    {
+        if (!Drawable(source, track)) throw new InvalidOperationException("The player can't draw these subtitles.");
+        if (track.Sidecar is { } sidecar)
+        {
+            var path = Path.Combine(Path.GetDirectoryName(source.FullPath)!, sidecar.RelativePath);
+            if (path.EndsWith(".sup", StringComparison.OrdinalIgnoreCase))
+                return await Task.Run(() => Page(path, null, final: true, shift: 0, offset), ct);
+            var idx = Directory.EnumerateFiles(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path) + ".*")
+                .FirstOrDefault(f => f.EndsWith(".idx", StringComparison.OrdinalIgnoreCase))
+                ?? throw new FileNotFoundException("The subtitles' .idx file is gone.", sidecar.RelativePath);
+            var index = VobSubIndex.Parse(await File.ReadAllTextAsync(idx, Encoding.Latin1, ct));
+            return await Task.Run(() => Page(path, index, final: true, shift: 0, offset), ct);
+        }
+
+        var stream = source.Streams.First(s => s.Index == track.StreamIndex);
+        var dir = ExtractionDir(source);
+        var name = Path.Combine(dir, TrackName(stream.Index, stream.Codec));
+        var finished = File.Exists(Path.Combine(dir, ".pictures"));
+        if (!finished && Ensure(source, dir).Failure is { } failure) throw new IOException(failure);
+        VobSubIndex? header = null;
+        if (stream.Codec == "dvd_subtitle")
+        {
+            var idx = Path.Combine(dir, $"e{stream.Index}.idx");
+            var text = File.Exists(idx) ? await File.ReadAllTextAsync(idx, Encoding.Latin1, ct) : "";
+            if (!text.Contains("size:", StringComparison.Ordinal) && stream.Width is { } w && stream.Height is { } h) text = $"size: {w}x{h}\n" + text;
+            header = VobSubIndex.Parse(text);
+        }
+        try
+        {
+            // The finished file once it's there (renamed at the end of the pass), else what's written so far.
+            return await Task.Run(() => File.Exists(name)
+                ? Page(name, header, finished, PictureShift, offset)
+                : Page(name + ".part", header, final: false, PictureShift, offset), ct);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            // Not written yet (from its start, whatever an earlier pass had), or renamed between the check and the open.
+            return new PictureSubtitlePage(false, 0, header?.Width ?? 1920, header?.Height ?? 1080, []);
+        }
+    }
+
+    /// <summary>
+    /// Decodes a page from <paramref name="path"/> (PGS, or DVD with <paramref name="vobSub"/>): about a megabyte, more
+    /// when that holds no place to stop.
+    /// </summary>
+    private static PictureSubtitlePage Page(string path, VobSubIndex? vobSub, bool final, double shift, long offset)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var length = file.Length;
+        if (offset > length || offset < 0) offset = 0; // a pass that started over
+        int width, height;
+        if (vobSub is null)
+        {
+            var head = new byte[64];
+            file.Position = 0;
+            var read = file.Read(head);
+            (width, height) = TranscodePlan.PgsCanvas(head.AsSpan(0, read)) ?? (1920, 1080);
+        }
+        else (width, height) = (vobSub.Width, vobSub.Height);
+
+        var size = (int)Math.Min(length - offset, PageBytes);
+        while (true)
+        {
+            var bytes = new byte[size];
+            file.Position = offset;
+            file.ReadExactly(bytes);
+            var last = final && offset + size >= length;
+            List<PictureSubtitle> subtitles;
+            int next;
+            if (vobSub is null)
+            {
+                var result = PgsDecoder.Decode(bytes, last, shift);
+                (subtitles, next) = (result.Subtitles, result.Next);
+            }
+            else
+            {
+                var times = vobSub.Entries.Count > 0 ? vobSub.Entries.ToDictionary(e => e.FilePos, e => e.Time) : null;
+                var start = offset;
+                var result = DvdPictureDecoder.Decode(bytes, vobSub.Substream, vobSub.Palette, last, shift,
+                    times is null ? null : at => times.TryGetValue(start + at, out var t) ? t : null);
+                (subtitles, next) = (result.Subtitles, result.Next);
+            }
+            if (next == 0 && !last && offset + size < length && size < int.MaxValue / 2)
+            {
+                size = (int)Math.Min(length - offset, (long)size * 2); // no place to stop in this much: read more
+                continue;
+            }
+            return new PictureSubtitlePage(last, offset + next, width, height, subtitles.Select(s => s.ToUnit()).ToList());
+        }
+    }
+
     private async Task<string> SidecarVttAsync(PlaybackSource source, Sidecar sidecar, CancellationToken ct)
     {
         var path = Path.Combine(Path.GetDirectoryName(source.FullPath)!, sidecar.RelativePath);
@@ -238,6 +357,9 @@ public sealed class SubtitleService(StroopwafelCastPaths paths, FfmpegLocator lo
             if (!_extractions.TryGetValue(source.File.Id, out var extraction)
                 || (extraction.Failure is not null && now - extraction.FinishedAt > FailureMemory))
             {
+                // What a stopped pass left: this one starts over, so nobody may read that file while it's emptied, or go on in it.
+                if (Directory.Exists(dir))
+                    foreach (var part in Directory.EnumerateFiles(dir, "*.part")) File.Delete(part);
                 extraction = new Extraction(dir) { LastAsked = now };
                 _extractions[source.File.Id] = extraction;
                 var started = extraction;
@@ -256,28 +378,38 @@ public sealed class SubtitleService(StroopwafelCastPaths paths, FfmpegLocator lo
         }
     }
 
+    /// <summary>
+    /// Copies the file's subtitle tracks into the cache in one pass: text as WebVTT (unless an earlier pass did,
+    /// <c>.done</c>), pictures as they are (<c>.pictures</c>; passes before the player drew them left them out).
+    /// </summary>
     private async Task ExtractAsync(PlaybackSource source, Extraction extraction)
     {
-        var streams = source.Streams.Where(s => s.Type == "subtitle" && s.Codec is not null && TextCodecs.Contains(s.Codec)).ToList();
+        var textDone = File.Exists(Path.Combine(extraction.Dir, ".done"));
+        var streams = source.Streams.Where(s => s.Type == "subtitle" && s.Codec is not null
+            && (!textDone && TextCodecs.Contains(s.Codec) || DrawnCodecs.Contains(s.Codec))).ToList();
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token);
         try
         {
-            await _gate.WaitAsync(cancel.Token);
+            // One full-speed pass at a time. A Blu-ray's is slow on purpose, so it may not hold up the others.
+            var queued = source.Bluray is null;
+            if (queued) await _gate.WaitAsync(cancel.Token);
             try
             {
                 if (locator.FfmpegPath is null) throw new IOException("ffmpeg isn't available.");
                 Directory.CreateDirectory(extraction.Dir);
                 if (streams.Count == 0)
                 {
-                    await File.WriteAllTextAsync(Path.Combine(extraction.Dir, ".done"), "", CancellationToken.None);
+                    await MarkDoneAsync(extraction.Dir);
                     Forget(source.File.Id, extraction);
                     return;
                 }
-                var args = new List<string> { "-nostdin", "-v", "error", "-i", "file:" + source.FullPath };
-                foreach (var s in streams)
-                    args.AddRange(["-map", $"0:{s.Index}", "-c:s", "webvtt", "-flush_packets", "1", "-f", "webvtt", Path.Combine(extraction.Dir, $"e{s.Index}.vtt.part")]);
-
-                var run = RunAsync(args, cancel.Token);
+                var run = source.Bluray is { } bluray
+                    ? Task.Run(() =>
+                    {
+                        BluraySubtitles.Write(bluray, streams.ToDictionary(s => s.Index, s => Path.Combine(extraction.Dir, PartName(s))), PictureShift, cancel.Token);
+                        return (0, "", "");
+                    }, cancel.Token)
+                    : CopyTracksAsync(source, streams, extraction.Dir, cancel.Token);
                 // Stop when nobody has asked for a while (the player went away).
                 while (!run.IsCompleted)
                 {
@@ -286,21 +418,22 @@ public sealed class SubtitleService(StroopwafelCastPaths paths, FfmpegLocator lo
                     {
                         logger.LogInformation("Stopped extracting subtitles from {Path}: nobody is watching", source.File.RelativePath);
                         await cancel.CancelAsync();
+                        break;
                     }
                 }
                 var (exit, _, error) = await run;
                 if (exit != 0) throw new IOException(error.Length > 0 ? error : $"ffmpeg exited with code {exit}.");
                 foreach (var s in streams)
                 {
-                    var part = Path.Combine(extraction.Dir, $"e{s.Index}.vtt.part");
+                    var part = Path.Combine(extraction.Dir, PartName(s));
                     if (File.Exists(part)) SharedFile.Replace(part, part[..^5]);
                 }
-                await File.WriteAllTextAsync(Path.Combine(extraction.Dir, ".done"), "", CancellationToken.None);
+                await MarkDoneAsync(extraction.Dir);
                 Forget(source.File.Id, extraction);
             }
             finally
             {
-                _gate.Release();
+                if (queued) _gate.Release();
             }
         }
         catch (OperationCanceledException)
@@ -316,9 +449,75 @@ public sealed class SubtitleService(StroopwafelCastPaths paths, FfmpegLocator lo
         }
     }
 
-    private async Task<(int Exit, string Output, string Error)> RunAsync(List<string> args, CancellationToken ct)
+    /// <summary>One ffmpeg pass over a file, each track into its own <see cref="PartName"/>.</summary>
+    private async Task<(int Exit, string Output, string Error)> CopyTracksAsync(PlaybackSource source, List<ProbeStream> streams, string dir, CancellationToken ct)
     {
-        var psi = new ProcessStartInfo(locator.FfmpegPath ?? throw new IOException("ffmpeg isn't available."))
+        await WriteDvdHeadersAsync(source, streams.Where(s => s.Codec == "dvd_subtitle").ToList(), dir, ct);
+        var args = new List<string> { "-nostdin", "-v", "error", "-i", "file:" + source.FullPath };
+        foreach (var s in streams)
+        {
+            var name = Path.Combine(dir, PartName(s));
+            args.AddRange(s.Codec switch
+            {
+                "hdmv_pgs_subtitle" => ["-map", $"0:{s.Index}", "-c:s", "copy", "-output_ts_offset", "10", "-flush_packets", "1", "-f", "sup", name],
+                "dvd_subtitle" => ["-map", $"0:{s.Index}", "-c:s", "copy", "-output_ts_offset", "10", "-flush_packets", "1", "-f", "vob", name],
+                _ => ["-map", $"0:{s.Index}", "-c:s", "webvtt", "-flush_packets", "1", "-f", "webvtt", name],
+            });
+        }
+        return await RunAsync(args, ct);
+    }
+
+    /// <summary>A track's file while it's written: <c>e{index}.vtt</c>, <c>.sup</c> (PGS) or <c>.sub</c> (DVD), and <c>.part</c>.</summary>
+    private static string PartName(ProbeStream s) => $"{TrackName(s.Index, s.Codec)}.part";
+
+    private static string TrackName(int index, string? codec) => codec switch
+    {
+        "hdmv_pgs_subtitle" => $"e{index}.sup",
+        "dvd_subtitle" => $"e{index}.sub",
+        _ => $"e{index}.vtt",
+    };
+
+    private static async Task MarkDoneAsync(string dir)
+    {
+        await File.WriteAllTextAsync(Path.Combine(dir, ".done"), "", CancellationToken.None);
+        await File.WriteAllTextAsync(Path.Combine(dir, ".pictures"), "", CancellationToken.None);
+    }
+
+    /// <summary>
+    /// A DVD track's palette and frame size, from the idx-like header Matroska keeps (ffprobe's extradata), as
+    /// <c>e{index}.idx</c>; empty when there's none (ffmpeg's palette is used then).
+    /// </summary>
+    private async Task WriteDvdHeadersAsync(PlaybackSource source, List<ProbeStream> streams, string dir, CancellationToken ct)
+    {
+        if (streams.Count == 0) return;
+        var headers = streams.ToDictionary(s => s.Index, _ => "");
+        if (locator.FfprobePath is not null)
+        {
+            var (exit, output, _) = await RunAsync(["-v", "error", "-show_entries", "stream=index,extradata", "-show_data", "-of", "json", "file:" + source.FullPath],
+                ct, locator.FfprobePath);
+            try
+            {
+                if (exit == 0 && JsonDocument.Parse(output).RootElement.TryGetProperty("streams", out var list))
+                {
+                    foreach (var entry in list.EnumerateArray())
+                    {
+                        if (entry.TryGetProperty("index", out var index) && headers.ContainsKey(index.GetInt32())
+                            && entry.TryGetProperty("extradata", out var extradata) && extradata.GetString() is { } dump)
+                            headers[index.GetInt32()] = Encoding.UTF8.GetString(PlaybackService.HexDump(dump));
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+            }
+        }
+        foreach (var (index, header) in headers)
+            await File.WriteAllTextAsync(Path.Combine(dir, $"e{index}.idx"), header, CancellationToken.None);
+    }
+
+    private async Task<(int Exit, string Output, string Error)> RunAsync(List<string> args, CancellationToken ct, string? exe = null)
+    {
+        var psi = new ProcessStartInfo(exe ?? locator.FfmpegPath ?? throw new IOException("ffmpeg isn't available."))
         {
             RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
         };

@@ -367,6 +367,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/streams/{stream}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    stream: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/files/{id}/downloads": {
         parameters: {
             query?: never;
@@ -1020,7 +1055,26 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WaitingDevice"][];
+                    };
+                };
+            };
+        };
         put?: never;
         post: {
             parameters: {
@@ -1078,6 +1132,43 @@ export interface paths {
                     content: {
                         "application/json": components["schemas"]["SignInCodeStatus"];
                     };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/codes/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SignInCodeCancelRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -4039,6 +4130,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/files/{id}/hls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: {
+                    start?: number;
+                    audio?: number;
+                    aac?: boolean;
+                    session?: string;
+                    video?: string;
+                    quality?: string;
+                    box?: string;
+                    burn?: string;
+                    title?: string;
+                    angle?: number;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HlsStreamResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/files/{id}/keyframe": {
         parameters: {
             query?: never;
@@ -4104,6 +4243,46 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["SubtitleStatusResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/{id}/subtitles/{key}/pictures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    offset?: number;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PictureSubtitlePage"];
                     };
                 };
             };
@@ -7707,6 +7886,7 @@ export interface components {
             path: string;
             group: string;
             network: boolean;
+            serverData: boolean;
         };
         BrowseResponse: {
             path: string;
@@ -7748,6 +7928,7 @@ export interface components {
             guideUrls: string[];
             groups: components["schemas"]["GroupCount"][];
             account: null | components["schemas"]["XtreamAccountResponse"];
+            server?: null | components["schemas"]["TvheadendServerResponse"];
         };
         ChooseLyricsRequest: {
             /** Format: int64 */
@@ -7840,6 +8021,8 @@ export interface components {
             fetchLyrics: boolean;
             /** @default true */
             measureLoudness: boolean;
+            /** @default true */
+            preferLocalArt: boolean;
         };
         CreatePlaylistRequest: {
             name: string;
@@ -7879,6 +8062,8 @@ export interface components {
         };
         /** @enum {unknown} */
         DeliverySystem: "DvbT" | "DvbT2" | "DvbC";
+        /** @enum {unknown} */
+        DeviceKind: "Browser" | "Phone" | "Tablet" | "Tv" | "Xbox";
         DiscExtraResponse: {
             title: string;
             /** Format: int32 */
@@ -8329,6 +8514,10 @@ export interface components {
             features: string[];
             minAppVersion: null | string;
         };
+        HlsStreamResponse: {
+            id: string;
+            url: string;
+        };
         HomeEntry: {
             item: components["schemas"]["ItemSummary"];
             thumb: null | components["schemas"]["ImageRef"];
@@ -8744,7 +8933,7 @@ export interface components {
             signal: null | components["schemas"]["SignalLevel"];
         };
         /** @enum {unknown} */
-        LiveSourceKind: "Playlist" | "Guide" | "Xtream";
+        LiveSourceKind: "Playlist" | "Guide" | "Xtream" | "Tvheadend";
         LiveTvSourcesResponse: {
             playlists: components["schemas"]["PlaylistResponse"][];
             guides: components["schemas"]["GuideSourceResponse"][];
@@ -8888,11 +9077,48 @@ export interface components {
             name: string;
             image: null | components["schemas"]["ImageRef"];
         };
+        PictureArea: {
+            /** Format: double */
+            x: number;
+            /** Format: double */
+            y: number;
+            /** Format: double */
+            width: number;
+            /** Format: double */
+            height: number;
+        };
+        PictureSubtitlePage: {
+            complete: boolean;
+            /** Format: int64 */
+            next: number;
+            /** Format: int32 */
+            width: number;
+            /** Format: int32 */
+            height: number;
+            units: components["schemas"]["PictureUnit"][];
+        };
+        PictureUnit: {
+            /** Format: double */
+            start: number;
+            /** Format: double */
+            end: null | number;
+            forced: boolean;
+            /** Format: int32 */
+            x: number;
+            /** Format: int32 */
+            y: number;
+            /** Format: int32 */
+            width: number;
+            /** Format: int32 */
+            height: number;
+            png: string;
+        };
         PlatformResponse: {
             os: string;
             separator: string;
             tvTuners: boolean;
             radioTuners: boolean;
+            container: boolean;
         };
         /** @enum {unknown} */
         Playability: "Unknown" | "DirectPlay" | "ContainerUnsupported" | "VideoUnsupported" | "AudioUnsupported" | null;
@@ -8990,6 +9216,7 @@ export interface components {
             burnable: boolean;
             /** Format: int32 */
             discStream: null | number;
+            pictures: boolean;
         };
         PlaybackVideo: {
             /** Format: int32 */
@@ -9011,6 +9238,7 @@ export interface components {
             /** Format: int64 */
             bitrate: null | number;
             interlaced: boolean;
+            codecTag: null | string;
         };
         PlaylistAddResponse: {
             /** Format: int32 */
@@ -9028,7 +9256,7 @@ export interface components {
             track: components["schemas"]["TrackSummary"];
         };
         /** @enum {unknown} */
-        PlaylistKind: "M3u" | "Xtream";
+        PlaylistKind: "M3u" | "Xtream" | "Tvheadend";
         PlaylistOrderRequest: {
             entryIds: string[];
         };
@@ -9081,6 +9309,7 @@ export interface components {
             groups: components["schemas"]["GroupCount"][];
             includedGroups: null | string[];
             newGroups: string[];
+            server?: null | components["schemas"]["TvheadendServerResponse"];
         };
         PlaylistSummary: {
             /** Format: uuid */
@@ -9666,9 +9895,14 @@ export interface components {
             paused: components["schemas"]["PausedAccount"][];
             failures: components["schemas"]["FailedSignIn"][];
         };
+        SignInCodeCancelRequest: {
+            secret: null | string;
+        };
         SignInCodeInfo: {
             code: string;
             device: null | string;
+            kind: components["schemas"]["DeviceKind"];
+            address: null | string;
             network: string;
             sameNetwork: boolean;
             /** Format: date-time */
@@ -9678,6 +9912,8 @@ export interface components {
         };
         SignInCodePollRequest: {
             secret: null | string;
+            /** @default true */
+            showing: boolean;
         };
         SignInCodeStart: {
             code: string;
@@ -9743,6 +9979,7 @@ export interface components {
             key: string;
             group: string;
             name: string;
+            description: string;
             state: components["schemas"]["SystemTaskState"];
             /** Format: int32 */
             done: null | number;
@@ -9886,6 +10123,7 @@ export interface components {
             /** Format: int32 */
             total: number;
             version: string;
+            picture: null | components["schemas"]["PictureArea"];
         };
         TunerDeviceResponse: {
             key: string;
@@ -9965,6 +10203,12 @@ export interface components {
             state: string;
             multiplex: null | string;
             signal: null | components["schemas"]["SignalLevel"];
+        };
+        TvheadendServerResponse: {
+            name: string;
+            version: string;
+            /** Format: date-time */
+            checkedAt: string;
         };
         UnpauseRequest: {
             key: string;
@@ -10059,6 +10303,12 @@ export interface components {
             error: null | string;
             /** Format: int32 */
             entryCount: null | number;
+        };
+        WaitingDevice: {
+            code: string;
+            device: null | string;
+            kind: components["schemas"]["DeviceKind"];
+            address: null | string;
         };
         WatchWait: {
             /** Format: uuid */
