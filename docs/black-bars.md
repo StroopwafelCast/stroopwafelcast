@@ -9,6 +9,7 @@
 - **When:** once all previews of a video are made, the first `GET /api/files/{id}/trickplay` measures it (about 0.1 s) and keeps it in `manifest.json`. The answer has `picture`: fractions of the frame, null without bars. Feature `picture-area`. A video without seek previews stays as it was.
 - **The players:** `frameRect` (web `disc/picture-rect.ts`, the same in the app) gives the place of the frame when the picture fits the window. The web scales the video element with a transform (`useFrameRect`). The app gives the video view that size.
 - **Subtitles:** a Blu-ray can put a line in the lower bar. `keptInside` moves a line that falls outside the window back into it. Subtitles that the server draws into the video can be in the bars too, so then the bars stay.
-- **Not:** the full-screen player of the iPhone's browser, and downloads played offline (they have no seek previews).
+- **Downloads:** the app saves the seek previews and the area beside a download, so the bars also go away offline ([phone-app.md](phone-app.md)).
+- **Not:** the full-screen player of the iPhone's browser.
 - **Tests:** `BlackBarsTests`, vitest `picture-units.test.ts`, jest `picture-place.test.ts`.
 - **Verified** (2026-12-19): on the previews of 1001 videos, the wide films had their edge in about 90 % of the thumbnails, and films with mixed shapes were left alone. An Ultra HD image and generated films in a headless browser and in the app on an emulator, with subtitles and seeks.
