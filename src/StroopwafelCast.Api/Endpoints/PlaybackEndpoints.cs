@@ -44,7 +44,7 @@ public static class PlaybackEndpoints
 
     // ---- Info --------------------------------------------------------------------------------------
 
-    /// <param name="title">For a DVD: the title to play ("1:1", title set and PGC); the main title when left out.</param>
+    /// <param name="title">For a disc: the title to play (a DVD's "1:1", title set and PGC; a Blu-ray's "0:121", its playlist); the film when left out.</param>
     /// <param name="angle">For a DVD: the angle (1–9) its angle blocks play; the first when left out.</param>
     private static async Task<Results<Ok<PlaybackInfo>, NotFound, ProblemHttpResult>> InfoAsync(
         Guid id, Guid? fileId, string? title, int? angle, ClaimsPrincipal principal, HttpContext http, StroopwafelCastDbContext db, PlaybackService playback,
@@ -125,7 +125,8 @@ public static class PlaybackEndpoints
             recording,
             source.Disc is { } disc ? new PlaybackDisc(disc.Title.ToString(), disc.IsMain, disc.Angle, disc.Angles) : null,
             showSubtitles,
-            FileVersion.Of(source.File.Id, source.File.Size, source.File.ModifiedAt)));
+            FileVersion.Of(source.File.Id, source.File.Size, source.File.ModifiedAt),
+            source.BlurayExtra?.ToString()));
     }
 
     private static SubtitleChoice? ReadChoice(string? json)
@@ -517,11 +518,11 @@ public static class PlaybackEndpoints
     }
 
     private static async Task<Results<Ok<KeyframeResponse>, ProblemHttpResult>> KeyframeAsync(
-        Guid id, double t, PlaybackService playback, CancellationToken ct)
+        Guid id, double t, string? title, PlaybackService playback, CancellationToken ct)
     {
         try
         {
-            var source = await playback.ForFileAsync(id, ct);
+            var source = await playback.ForFileAsync(id, ct, TitleOf(title));
             return TypedResults.Ok(new KeyframeResponse(Math.Round(await playback.KeyframeAsync(source, t, ct), 3)));
         }
         catch (PlaybackException ex)
@@ -530,14 +531,20 @@ public static class PlaybackEndpoints
         }
     }
 
+    /// <summary>A disc's title from the query; null when it's left out (the film).</summary>
+    private static DvdTitleRef? TitleOf(string? title) =>
+        string.IsNullOrEmpty(title) ? null
+        : DvdTitleRef.TryParse(title, out var parsed) ? parsed
+        : throw new PlaybackException(SourceProblem.NotFound, "The disc has no such title.");
+
     // ---- Subtitles ---------------------------------------------------------------------------------
 
     private static async Task<(PlaybackSource? Source, SubtitleTrack? Track, ProblemHttpResult? Problem)> TrackAsync(
-        Guid id, string key, PlaybackService playback, SubtitleService subtitles, CancellationToken ct)
+        Guid id, string key, string? title, PlaybackService playback, SubtitleService subtitles, CancellationToken ct)
     {
         try
         {
-            var source = await playback.ForFileAsync(id, ct);
+            var source = await playback.ForFileAsync(id, ct, TitleOf(title));
             var track = (await subtitles.ListAsync(source, ct)).FirstOrDefault(t => t.Key == key);
             return track is null
                 ? (null, null, TypedResults.Problem(statusCode: StatusCodes.Status404NotFound, title: "No such subtitle track."))
@@ -551,9 +558,9 @@ public static class PlaybackEndpoints
 
     /// <summary>Whether a track can be fetched; for an embedded one this starts its extraction (poll until ready).</summary>
     private static async Task<Results<Ok<SubtitleStatusResponse>, ProblemHttpResult>> SubtitleStatusAsync(
-        Guid id, string key, PlaybackService playback, SubtitleService subtitles, CancellationToken ct)
+        Guid id, string key, string? title, PlaybackService playback, SubtitleService subtitles, CancellationToken ct)
     {
-        var (source, track, problem) = await TrackAsync(id, key, playback, subtitles, ct);
+        var (source, track, problem) = await TrackAsync(id, key, title, playback, subtitles, ct);
         if (problem is not null) return problem;
         var status = subtitles.Status(source!, track!);
         return TypedResults.Ok(new SubtitleStatusResponse(status.State, status.Message));
@@ -561,9 +568,9 @@ public static class PlaybackEndpoints
 
     /// <summary>The track's WebVTT; while extracting, the cues so far (header <c>X-Subtitle-Complete: false</c>).</summary>
     private static async Task<IResult> SubtitleVttAsync(
-        Guid id, string key, HttpContext http, PlaybackService playback, SubtitleService subtitles, CancellationToken ct)
+        Guid id, string key, string? title, HttpContext http, PlaybackService playback, SubtitleService subtitles, CancellationToken ct)
     {
-        var (source, track, problem) = await TrackAsync(id, key, playback, subtitles, ct);
+        var (source, track, problem) = await TrackAsync(id, key, title, playback, subtitles, ct);
         if (problem is not null) return problem;
         if (!track!.IsText)
             return TypedResults.Problem(statusCode: StatusCodes.Status422UnprocessableEntity, title: "Picture subtitles are drawn into the video while it plays, not sent as text.");
@@ -587,9 +594,9 @@ public static class PlaybackEndpoints
     /// few seconds).
     /// </summary>
     private static async Task<Results<Ok<PictureSubtitlePage>, ProblemHttpResult>> SubtitlePicturesAsync(
-        Guid id, string key, long? offset, HttpContext http, PlaybackService playback, SubtitleService subtitles, CancellationToken ct)
+        Guid id, string key, long? offset, string? title, HttpContext http, PlaybackService playback, SubtitleService subtitles, CancellationToken ct)
     {
-        var (source, track, problem) = await TrackAsync(id, key, playback, subtitles, ct);
+        var (source, track, problem) = await TrackAsync(id, key, title, playback, subtitles, ct);
         if (problem is not null) return problem;
         if (!SubtitleService.Drawable(source!, track!))
             return TypedResults.Problem(statusCode: StatusCodes.Status422UnprocessableEntity, title: "These subtitles aren't drawn by the player.");

@@ -352,6 +352,8 @@ public sealed record PersonDetail(
 /// network, to know when to test the connection before a film starts on Auto. <c>ShowSubtitles</c>: for an episode,
 /// the subtitles this user last picked in its show. <c>Version</c> is the file's (its id, size and modification time,
 /// <c>FileVersion</c>): the phone app compares a download's with it to know whether the server's copy changed since.
+/// <c>BlurayTitle</c>: a Blu-ray's video besides the film ("0:121"). It plays like a file, with this as <c>title</c> on every
+/// request, and keeps no resume point (the item is the film).
 /// </summary>
 public sealed record PlaybackInfo(
     Guid ItemId,
@@ -379,7 +381,8 @@ public sealed record PlaybackInfo(
     PlaybackRecording? Recording,
     PlaybackDisc? Disc,
     SubtitleChoice? ShowSubtitles,
-    string Version);
+    string Version,
+    string? BlurayTitle);
 
 /// <summary>
 /// The file is a DVD (an ISO image or a VIDEO_TS folder): <c>Title</c> is the title playing ("1:1", title set and PGC),

@@ -54,7 +54,7 @@ public sealed class SubtitleService(StroopwafelCastPaths paths, FfmpegLocator lo
     /// <summary>How much of a picture track one page decodes (more when a page holds no place to stop).</summary>
     private const int PageBytes = 1024 * 1024;
 
-    private readonly Dictionary<Guid, Extraction> _extractions = []; // guarded by lock (_extractions)
+    private readonly Dictionary<string, Extraction> _extractions = new(StringComparer.Ordinal); // guarded by lock (_extractions)
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly CancellationTokenSource _stopping = new();
 
@@ -73,6 +73,7 @@ public sealed class SubtitleService(StroopwafelCastPaths paths, FfmpegLocator lo
             var label = LabelOf(language, s.Title, s.Forced);
             tracks.Add(new SubtitleTrack($"e{s.Index}", s.Codec is not null && TextCodecs.Contains(s.Codec), false, language, label, s.Forced, s.Default, s.Index, null));
         }
+        if (source.BlurayExtra is not null) return tracks; // the files next to the disc are the film's
         try
         {
             var sidecars = await Task.Run(() => FindSidecars(source.FullPath), ct).WaitAsync(ListTimeout, ct);
@@ -342,8 +343,15 @@ public sealed class SubtitleService(StroopwafelCastPaths paths, FfmpegLocator lo
 
     // ---- Extraction ------------------------------------------------------------------------------
 
-    /// <summary><c>cache/subtitles/{file}-{stamp}</c>: a new stamp when the video changes (size or date).</summary>
-    private string ExtractionDir(PlaybackSource source) => Path.Combine(Root, DirName(source.File.Id, source.File.Size, source.File.ModifiedAt));
+    /// <summary>
+    /// <c>cache/subtitles/{file}-{stamp}</c>: a new stamp when the video changes (size or date). Another video on a
+    /// Blu-ray has a folder inside it (<c>0-121</c>).
+    /// </summary>
+    private string ExtractionDir(PlaybackSource source)
+    {
+        var dir = Path.Combine(Root, DirName(source.File.Id, source.File.Size, source.File.ModifiedAt));
+        return source.BlurayExtra is { } extra ? Path.Combine(dir, $"{extra.Vts}-{extra.Pgcn}") : dir;
+    }
 
     public static string DirName(Guid fileId, long size, DateTime modifiedAt) =>
         $"{fileId:N}-{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{size}|{modifiedAt.Ticks}")))[..8]}";
@@ -354,14 +362,14 @@ public sealed class SubtitleService(StroopwafelCastPaths paths, FfmpegLocator lo
         var now = time.GetUtcNow().UtcDateTime;
         lock (_extractions)
         {
-            if (!_extractions.TryGetValue(source.File.Id, out var extraction)
+            if (!_extractions.TryGetValue(dir, out var extraction)
                 || (extraction.Failure is not null && now - extraction.FinishedAt > FailureMemory))
             {
                 // What a stopped pass left: this one starts over, so nobody may read that file while it's emptied, or go on in it.
                 if (Directory.Exists(dir))
                     foreach (var part in Directory.EnumerateFiles(dir, "*.part")) File.Delete(part);
                 extraction = new Extraction(dir) { LastAsked = now };
-                _extractions[source.File.Id] = extraction;
+                _extractions[dir] = extraction;
                 var started = extraction;
                 extraction.Task = Task.Run(() => ExtractAsync(source, started));
             }
@@ -370,11 +378,11 @@ public sealed class SubtitleService(StroopwafelCastPaths paths, FfmpegLocator lo
         }
     }
 
-    private void Forget(Guid fileId, Extraction extraction)
+    private void Forget(Extraction extraction)
     {
         lock (_extractions)
         {
-            if (_extractions.TryGetValue(fileId, out var current) && ReferenceEquals(current, extraction)) _extractions.Remove(fileId);
+            if (_extractions.TryGetValue(extraction.Dir, out var current) && ReferenceEquals(current, extraction)) _extractions.Remove(extraction.Dir);
         }
     }
 
@@ -400,7 +408,7 @@ public sealed class SubtitleService(StroopwafelCastPaths paths, FfmpegLocator lo
                 if (streams.Count == 0)
                 {
                     await MarkDoneAsync(extraction.Dir);
-                    Forget(source.File.Id, extraction);
+                    Forget(extraction);
                     return;
                 }
                 var run = source.Bluray is { } bluray
@@ -429,7 +437,7 @@ public sealed class SubtitleService(StroopwafelCastPaths paths, FfmpegLocator lo
                     if (File.Exists(part)) SharedFile.Replace(part, part[..^5]);
                 }
                 await MarkDoneAsync(extraction.Dir);
-                Forget(source.File.Id, extraction);
+                Forget(extraction);
             }
             finally
             {
@@ -439,7 +447,7 @@ public sealed class SubtitleService(StroopwafelCastPaths paths, FfmpegLocator lo
         catch (OperationCanceledException)
         {
             // Stopped (idle or shutting down): forget it, so the next request starts again.
-            Forget(source.File.Id, extraction);
+            Forget(extraction);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
@@ -548,7 +556,7 @@ public sealed class SubtitleService(StroopwafelCastPaths paths, FfmpegLocator lo
     {
         if (!Directory.Exists(Root)) return;
         HashSet<string> running;
-        lock (_extractions) running = _extractions.Values.Select(e => Path.GetFileName(e.Dir)).ToHashSet();
+        lock (_extractions) running = _extractions.Values.Select(e => Path.GetRelativePath(Root, e.Dir).Split(Path.DirectorySeparatorChar)[0]).ToHashSet();
         foreach (var dir in Directory.EnumerateDirectories(Root))
         {
             var name = Path.GetFileName(dir);

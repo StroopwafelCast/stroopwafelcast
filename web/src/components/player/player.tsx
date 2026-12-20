@@ -303,6 +303,7 @@ export function Player({
   startAt,
   startRate = 1,
   fileId,
+  title,
   disc,
 }: {
   itemId: string
@@ -310,9 +311,11 @@ export function Player({
   /** The speed it starts at (the previous episode's, passed on in the URL). */
   startRate?: number
   fileId?: string
+  /** A Blu-ray's video besides the film ("0:121"). */
+  title?: string
   disc?: DiscPlayback
 }) {
-  const info = useQuery(playbackQuery(itemId, fileId, disc?.title))
+  const info = useQuery(playbackQuery(itemId, fileId, disc?.title ?? title))
   const fallbackBack = useBack(itemId)
   const back = disc ? () => disc.onBack(startAt) : fallbackBack
   const navigate = useNavigate()
@@ -333,7 +336,7 @@ export function Player({
   }, [toDisc, navigate, itemId, startAt, fileId])
   // Once per film and file: a refetch of the info (after a failure) must not test again or remount the player.
   const start = useQuery({
-    queryKey: ["playback-start", itemId, data?.fileId, disc?.title],
+    queryKey: ["playback-start", itemId, data?.fileId, disc?.title ?? title],
     queryFn: ({ signal }) => startOf(data!, startRate, signal),
     enabled: !!data,
     staleTime: Infinity,
@@ -363,7 +366,7 @@ export function Player({
     )
   return (
     <PlayerView
-      key={`${itemId}:${data.fileId}:${disc?.title ?? ""}`}
+      key={`${itemId}:${data.fileId}:${disc?.title ?? title ?? ""}`}
       info={data}
       start={start.data ?? null}
       startAt={startAt}
@@ -522,13 +525,15 @@ function PlayerView({
   const [menus, setMenus] = useState(0)
   const [fullscreen, setFullscreen] = useState(false)
   const tv = useTv()
+  /** The disc's title playing: a DVD's, or a Blu-ray's video besides the film. Every request of the file names it. */
+  const discTitle = disc?.title ?? info.blurayTitle ?? undefined
   // Seek previews (a disc's: the title playing): the thumbnail above the seek bar.
-  const trickplay = useQuery(trickplayQuery(info.fileId, disc?.title)).data
+  const trickplay = useQuery(trickplayQuery(info.fileId, discTitle)).data
   const preview = trickplay
     ? {
-        at: (t: number) => tileAt(info.fileId, trickplay, t, disc?.title),
+        at: (t: number) => tileAt(info.fileId, trickplay, t, discTitle),
         sheets: Array.from({ length: sheetsMade(trickplay) }, (_, n) =>
-          sheetUrl(info.fileId, trickplay, n, disc?.title)
+          sheetUrl(info.fileId, trickplay, n, discTitle)
         ),
       }
     : undefined
@@ -609,7 +614,7 @@ function PlayerView({
     info.itemId,
     position,
     playing,
-    info.kind !== "Extra" && (!disc || disc.reportProgress)
+    info.kind !== "Extra" && !info.blurayTitle && (!disc || disc.reportProgress)
   )
   useActivityReport({
     player: sessionId,
@@ -626,7 +631,6 @@ function PlayerView({
   useEffect(() => {
     discRef.current = disc
   })
-  const discTitle = disc?.title
 
   // ---- Loading streams ---------------------------------------------------------------------------
 
@@ -699,7 +703,10 @@ function PlayerView({
         if (splice) start = at
         else if (at > 0.5) {
           const { data } = await fetchClient.GET("/api/files/{id}/keyframe", {
-            params: { path: { id: info.fileId }, query: { t: at } },
+            params: {
+              path: { id: info.fileId },
+              query: { t: at, title: discTitle },
+            },
           })
           start = data?.time ?? at
         }
@@ -709,6 +716,7 @@ function PlayerView({
           session: session.current,
         })
         if (audioIndex !== null) params.set("audio", String(audioIndex))
+        if (discTitle) params.set("title", discTitle)
         src = `/api/files/${info.fileId}/remux?${params}`
         mime = mimeFor(method)
       }
@@ -757,12 +765,15 @@ function PlayerView({
       const end = v.currentTime + ahead
       if (method === "transcode") return { method, at: end }
       const { data } = await fetchClient.GET("/api/files/{id}/keyframe", {
-        params: { path: { id: info.fileId }, query: { t: end } },
+        params: {
+          path: { id: info.fileId },
+          query: { t: end, title: discTitle },
+        },
       })
       if (data === undefined || data.time < v.currentTime + 2) return null
       return { method, at: data.time }
     },
-    [info, mimeFor]
+    [info, mimeFor, discTitle]
   )
 
   /** The current way failed before playing: try the next one, or say why nothing works. */
@@ -1750,6 +1761,7 @@ function PlayerView({
         <FilePictureSubtitles
           fileId={info.fileId}
           trackKey={subtitleTrack.key}
+          title={discTitle}
           video={{
             width: info.video?.width ?? 1920,
             height: info.video?.height ?? 1080,
@@ -2128,7 +2140,7 @@ function PlayerView({
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-            {info.files.length > 1 && !disc && (
+            {info.files.length > 1 && !discTitle && (
               <DropdownMenu onOpenChange={menuOpen}>
                 <DropdownMenuTrigger
                   render={

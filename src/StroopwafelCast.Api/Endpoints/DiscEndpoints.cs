@@ -1,12 +1,10 @@
 using System.Security.Claims;
 using StroopwafelCast.Api.Auth;
-using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.Discs;
 using StroopwafelCast.Core.Entities;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using StroopwafelCast.Api.Infrastructure;
 
@@ -28,22 +26,37 @@ public static class DiscEndpoints
         group.MapPost("/problems", ProblemAsync);
         group.MapGet("/subtitles", SubtitlesAsync);
         group.MapGet("/extras", ExtrasAsync);
+        group.MapGet("/extras/picture", ExtraPictureAsync).ExcludeFromDescription();
     }
 
-    /// <summary>The disc's titles besides the film, for the item page (see <see cref="DvdExtras"/>).</summary>
+    /// <summary>The videos on a DVD or Blu-ray besides the film, for the item page (see <see cref="DiscExtras"/>).</summary>
     private static async Task<Results<Ok<List<DiscExtraResponse>>, ProblemHttpResult>> ExtrasAsync(
-        Guid fileId, DvdMenuPreparer preparer, DvdCatalog catalog, IOptions<StroopwafelCastOptions> options, CancellationToken ct)
+        Guid fileId, DiscExtras discs, CancellationToken ct)
     {
         try
         {
-            var (fullPath, size, modified) = await preparer.DiscFileAsync(fileId, ct);
-            var (_, disc) = await Task.Run(() => catalog.Get(fullPath, size, modified), ct);
-            return TypedResults.Ok(DvdExtras.Of(disc, options.Value.Discs.MinExtraSeconds)
-                .Select(e => new DiscExtraResponse(e.Title.ToString(), e.Number, e.Duration, e.Chapters)).ToList());
+            var (extras, stamp) = await discs.ListAsync(fileId, ct);
+            return TypedResults.Ok(extras.Select(e => new DiscExtraResponse(e.Title.ToString(), e.Number, e.Duration, e.Chapters,
+                $"/api/discs/{fileId}/extras/picture?title={Uri.EscapeDataString(e.Title.ToString())}&v={stamp}")).ToList());
         }
         catch (Exception ex) when (ex is DvdException or IOException or UnauthorizedAccessException)
         {
             return TypedResults.Problem(statusCode: StatusCodes.Status422UnprocessableEntity, title: $"The disc couldn't be read: {ex.Message}");
+        }
+    }
+
+    /// <summary>A picture from an extra, made when first asked for; its address names the disc copy, so it's cached for good.</summary>
+    private static async Task<IResult> ExtraPictureAsync(Guid fileId, string title, string v, HttpContext http, DiscExtras discs, CancellationToken ct)
+    {
+        try
+        {
+            if (!DvdTitleRef.TryParse(title, out var parsed) || await discs.PictureAsync(fileId, parsed, v, ct) is not { } path) return TypedResults.NotFound();
+            http.Response.Headers.CacheControl = "private, max-age=31536000, immutable";
+            return new SharedFileResult(path, "image/jpeg", enableRangeProcessing: false);
+        }
+        catch (Exception ex) when (ex is DvdException or IOException or UnauthorizedAccessException)
+        {
+            return TypedResults.NotFound();
         }
     }
 
@@ -302,5 +315,8 @@ public static class DiscProblems
     }
 }
 
-/// <summary>A disc's title besides the film: <c>Title</c> its PGC ("1:3", to play), <c>Number</c> in the disc's title table.</summary>
-public sealed record DiscExtraResponse(string Title, int Number, double Duration, int Chapters);
+/// <summary>
+/// A disc's video besides the film: <c>Title</c> to play it with (a DVD's PGC, "1:3"; a Blu-ray's playlist, "0:121"),
+/// <c>Number</c> to show, <c>Picture</c> the path of a picture from it (404 when it gives none).
+/// </summary>
+public sealed record DiscExtraResponse(string Title, int Number, double Duration, int Chapters, string Picture);
