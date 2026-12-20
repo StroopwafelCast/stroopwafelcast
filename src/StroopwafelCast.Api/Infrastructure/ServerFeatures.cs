@@ -41,6 +41,12 @@ public static class ServerFeatures
     /// <summary>The devices that show a sign-in code now (<c>GET /api/auth/codes</c>), and the kind and address of a code's device (docs/sign-in-with-a-code.md).</summary>
     public const string DeviceNotices = "device-notices";
 
+    /// <summary>
+    /// A disc's extras have a picture (<c>DiscExtraResponse.Picture</c>), and a Blu-ray lists them too: they play with
+    /// <c>title</c> on every request of the file (<c>PlaybackInfo.BlurayTitle</c>, docs/blu-ray.md).
+    /// </summary>
+    public const string DiscExtras = "disc-extras";
+
     /// <summary>Every feature this server has.</summary>
-    public static IReadOnlyList<string> All { get; } = [SignInCodes, Downloads, DvdDownloads, DiscProblems, WatchSync, PictureSubtitles, HlsStreams, PictureArea, DeviceNotices];
+    public static IReadOnlyList<string> All { get; } = [SignInCodes, Downloads, DvdDownloads, DiscProblems, WatchSync, PictureSubtitles, HlsStreams, PictureArea, DeviceNotices, DiscExtras];
 }

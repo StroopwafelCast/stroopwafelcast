@@ -771,9 +771,11 @@ const EXTRA_TYPES: Record<NonNullable<ItemSummary["extraType"]>, string> = {
   Other: "Extra",
 }
 
-/** The item's extras: its extras' files, and for a film on a DVD the disc's other titles (asked for once it shows). */
+/** The item's extras: its extras' files, and for a film on a disc the disc's other videos (asked for once it shows). */
 function ItemExtras({ item }: { item: ItemDetail }) {
-  const disc = item.files.find((f) => f.disc && !f.isMissing)
+  const disc = item.files.find(
+    (f) => (f.disc || f.container === "bluray") && !f.isMissing
+  )
   const titles = $api.useQuery(
     "get",
     "/api/discs/{fileId}/extras",
@@ -785,7 +787,11 @@ function ItemExtras({ item }: { item: ItemDetail }) {
   return (
     <Extras
       extras={item.extras}
-      disc={onDisc.length ? { itemId: item.id, titles: onDisc } : undefined}
+      disc={
+        disc && onDisc.length
+          ? { itemId: item.id, file: disc, titles: onDisc }
+          : undefined
+      }
     />
   )
 }
@@ -796,8 +802,15 @@ function Extras({
   inline,
 }: {
   extras: ItemSummary[]
-  /** A DVD's titles besides the film ("Title 3"): they play in the disc's page and come back here. */
-  disc?: { itemId: string; titles: Schemas["DiscExtraResponse"][] }
+  /**
+   * A disc's videos besides the film ("Title 3"): a DVD's play in the disc's page, a Blu-ray's in the player. Both come
+   * back here.
+   */
+  disc?: {
+    itemId: string
+    file: ItemDetail["files"][number]
+    titles: Schemas["DiscExtraResponse"][]
+  }
   inline?: boolean
 }) {
   return (
@@ -849,17 +862,14 @@ function Extras({
           <li key={t.title}>
             {/* Like any extra: from the start, no resume point. */}
             <Link
-              to="/disc/$itemId"
+              to={disc.file.disc ? "/disc/$itemId" : "/play/$itemId"}
               params={{ itemId: disc.itemId }}
-              search={{ title: t.title }}
+              search={{ title: t.title, fileId: disc.file.id }}
               aria-label={`Play title ${t.number}`}
               data-testid="disc-extra"
               className="group/extra flex items-center gap-2 px-2.5 py-1.5 text-xs transition-colors outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             >
-              <Icon
-                icon={PlayIcon}
-                className="size-3 shrink-0 text-muted-foreground group-hover/extra:text-foreground"
-              />
+              <DiscPicture src={t.picture} />
               <Badge variant="outline" className="w-28 justify-center">
                 Disc
               </Badge>
@@ -872,6 +882,28 @@ function Extras({
         ))}
       </ul>
     </section>
+  )
+}
+
+/** A picture from a disc's video; the play icon until it's there, or when the video gives none. */
+function DiscPicture({ src }: { src: string }) {
+  const [loaded, setLoaded] = useState(false)
+  return (
+    <span className="relative flex aspect-video w-16 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-muted">
+      <img
+        src={src}
+        alt=""
+        data-testid="disc-extra-picture"
+        className={cn("size-full object-cover", !loaded && "invisible")}
+        onLoad={() => setLoaded(true)}
+      />
+      {!loaded && (
+        <Icon
+          icon={PlayIcon}
+          className="absolute size-3 text-muted-foreground"
+        />
+      )}
+    </span>
   )
 }
 

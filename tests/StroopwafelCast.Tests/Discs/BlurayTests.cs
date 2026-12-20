@@ -3,6 +3,7 @@ using System.Globalization;
 using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Discs;
 using StroopwafelCast.Core.Entities;
+using StroopwafelCast.Core.Images;
 using StroopwafelCast.Core.Playback;
 using StroopwafelCast.Core.Probing;
 using StroopwafelCast.Tests.Playback;
@@ -82,6 +83,36 @@ public sealed class BlurayTablesTests
         ranges.Add(0, 20);
         Assert.Null(ranges.Next(90));
     }
+
+    [Fact]
+    public void Extras_are_the_other_videos_with_sound_once_each()
+    {
+        var film = Parse(100, [new("00001", 0, 100 * Minute)], Video, English, Dutch);
+        var trailer = Parse(121, [new("00031", 0, 2 * Minute), new("00032", 0, Minute)], Video, English);
+        BlurayPlaylist[] playlists =
+        [
+            film,
+            Parse(101, [new("00001", 0, 100 * Minute)], Video, English), // the film again
+            Parse(102, [new("00001", 0, 90 * Minute), new("00030", 0, 5 * Minute)], Video, English), // another cut
+            Parse(7, [new("00040", 0, 5 * Minute)], Video), // no sound: a menu's background
+            Parse(8, [.. Enumerable.Repeat(new TestBluray.Item("00041", 0, Minute), 20)], Video, English), // a loop
+            Parse(9, [new("00042", 0, Minute / 4)], Video, English), // too short
+            Parse(130, [new("00031", 0, 2 * Minute), new("00032", 0, Minute)], Video, English), // the trailer again
+            trailer,
+            Parse(50, [new("00050", 0, Minute)], Video, English),
+        ];
+        Assert.Equal([50, 121], BlurayDisc.ExtrasOf(playlists, film, 30).Select(p => p.Number));
+    }
+
+    [Fact]
+    public void A_title_is_a_dvd_s_or_a_playlist()
+    {
+        Assert.True(DvdTitleRef.TryParse("0:121", out var title));
+        Assert.Equal((121, "0:121"), (title.Playlist, title.ToString()));
+        Assert.True(DvdTitleRef.TryParse("1:3", out title));
+        Assert.Null(title.Playlist);
+        Assert.All(["0:-1", "0:100000", "1:0", "-1:3", "100:1", "121", ""], t => Assert.False(DvdTitleRef.TryParse(t, out _)));
+    }
 }
 
 /// <summary>A generated film of two clips with the portable ffmpeg (<c>npm run get-ffmpeg</c>): 8 s of each, on their own clocks.</summary>
@@ -159,6 +190,8 @@ public sealed class BlurayFilmTests : IAsyncDisposable
             ["PLAYLIST/00100.mpls"] = TestBluray.Playlist(
                 [new("00001", one.Start, one.Start + 8 * BlurayDisc.Clock), new("00002", two.Start, two.Start + 8 * BlurayDisc.Clock)], tracks, (0, 0), (0, 5), (1, 2)),
             ["PLAYLIST/00007.mpls"] = TestBluray.Playlist([new("00002", two.Start, two.Start + 3 * BlurayDisc.Clock)], tracks[..2]),
+            // An extra of 2 s: the end of the first clip, which the film leaves out.
+            ["PLAYLIST/00120.mpls"] = TestBluray.Playlist([new("00001", one.Start + 8 * BlurayDisc.Clock, one.Start + 10 * BlurayDisc.Clock)], [tracks[0], tracks[2]]),
         };
         foreach (var clip in new[] { one, two })
         {
@@ -201,6 +234,28 @@ public sealed class BlurayFilmTests : IAsyncDisposable
         Assert.Equal((320, 180, 25.0), (source.Video!.Width, source.Video.Height, source.Video.FrameRate));
         Assert.Equal(1, source.DefaultAudio!.Index);
         Assert.Equal([0, 5, 10], source.Chapters.Select(c => c.Start));
+    }
+
+    [Fact]
+    public async Task An_extra_plays_by_itself_and_has_a_picture()
+    {
+        var (path, film) = await DiscAsync();
+        Assert.True(film.IsMain);
+        Assert.Equal([120], film.Extras(1).Select(p => p.Number));
+        Assert.Throws<DvdException>(() => BlurayDisc.Open(path, 999));
+
+        var disc = BlurayDisc.Open(path, 120);
+        var source = await SourceAsync(path, disc);
+        Assert.Equal((false, "0:120", 2.0), (disc.IsMain, source.BlurayExtra.ToString(), source.Duration));
+        Assert.Equal(["video", "audio"], source.Streams.Select(s => s.Type));
+        Assert.Equal("nld", source.DefaultAudio!.Language);
+        Assert.Equal(1, disc.KeyframeAt(1.5), 0.01);
+
+        var picture = Path.Combine(_dir, "extra.jpg");
+        var frames = new VideoFrames(new FfmpegLocator(_ffmpegDir), new CapturingLogger<VideoFrames>());
+        Assert.True(await frames.SaveDiscAsync(path, at => new BlurayStream(disc, [disc.Tracks[0]], at, onePicture: true), "mpegts", source.Video!, 2, 160, picture, Ct));
+        using var bitmap = SkiaSharp.SKBitmap.Decode(picture);
+        Assert.Equal((160, 90), (bitmap.Width, bitmap.Height));
     }
 
     [Fact]

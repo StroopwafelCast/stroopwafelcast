@@ -145,7 +145,7 @@ export function libraryCollectionsQuery(id: string) {
   })
 }
 
-/** `title`: a DVD's title to play ("1:1"); its main title when left out. */
+/** `title`: a disc's title to play (a DVD's "1:1", a Blu-ray's "0:121"); its film when left out. */
 export function playbackQuery(id: string, fileId?: string, title?: string) {
   return $api.queryOptions(
     "get",

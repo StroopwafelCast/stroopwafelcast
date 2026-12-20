@@ -3442,6 +3442,13 @@
               "type": "number",
               "format": "double"
             }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3477,6 +3484,13 @@
             "name": "key",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "title",
+            "in": "query",
             "schema": {
               "type": "string"
             }
@@ -3525,6 +3539,13 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -7868,7 +7889,8 @@
           "title",
           "number",
           "duration",
-          "chapters"
+          "chapters",
+          "picture"
         ],
         "type": "object",
         "properties": {
@@ -7886,6 +7908,9 @@
           "chapters": {
             "type": "integer",
             "format": "int32"
+          },
+          "picture": {
+            "type": "string"
           }
         }
       },
@@ -12284,7 +12309,8 @@
           "recording",
           "disc",
           "showSubtitles",
-          "version"
+          "version",
+          "blurayTitle"
         ],
         "type": "object",
         "properties": {
@@ -12451,6 +12477,12 @@
           },
           "version": {
             "type": "string"
+          },
+          "blurayTitle": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

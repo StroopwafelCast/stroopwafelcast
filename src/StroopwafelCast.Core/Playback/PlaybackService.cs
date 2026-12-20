@@ -38,6 +38,9 @@ public sealed record PlaybackSource(MediaFile File, string FullPath, IReadOnlyLi
     /// </summary>
     public bool Piped => Disc is not null || Bluray is not null;
 
+    /// <summary>The title of a Blu-ray's video besides the film ("0:121"); <see cref="File"/> then describes that video.</summary>
+    public DvdTitleRef? BlurayExtra => Bluray is { IsMain: false } bluray ? DvdTitleRef.OfPlaylist(bluray.Playlist) : null;
+
     /// <summary>What ffmpeg reads from its stdin for <paramref name="request"/>, and the time in the film it starts at.</summary>
     public (Stream Stream, double StartTime) OpenPipe(RemuxRequest request)
     {
@@ -116,13 +119,15 @@ public sealed class PlaybackService(
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var files = await db.MediaFiles.AsNoTracking().Where(f => f.ItemId == itemId)
             .OrderBy(f => f.MissingSince != null).ThenByDescending(f => f.Size)
-            .Select(f => f.Id).ToListAsync(ct);
+            .Select(f => new { f.Id, f.Container }).ToListAsync(ct);
         if (files.Count == 0) throw new PlaybackException(SourceProblem.NotFound, "This item has no video file.");
-        var chosen = fileId is { } id && files.Contains(id) ? id : files[0];
+        // A title is on the item's disc, which needn't be its largest file.
+        var disc = title is { } t ? files.FirstOrDefault(f => f.Container == (t.Playlist is null ? "dvd" : "bluray")) : null;
+        var chosen = fileId is { } id && files.Any(f => f.Id == id) ? id : (disc ?? files[0]).Id;
         return await ForFileAsync(chosen, ct, title, angle);
     }
 
-    /// <param name="title">For a DVD: the title to play (default: the main title).</param>
+    /// <param name="title">For a disc: the title to play (default: the main title, or a Blu-ray's film).</param>
     /// <param name="angle">For a DVD: the angle played in the title's angle blocks.</param>
     public async Task<PlaybackSource> ForFileAsync(Guid fileId, CancellationToken ct, DvdTitleRef? title = null, int angle = 1)
     {
@@ -166,7 +171,7 @@ public sealed class PlaybackService(
 
     /// <summary>
     /// A DVD: read from its info files (when the scan hasn't, or read it with an older version), then the title asked for
-    /// or the main title. A Blu-ray image: its main film.
+    /// or the main title. A Blu-ray image: its main film, or the playlist asked for.
     /// </summary>
     private async Task<PlaybackSource> ForDiscAsync(StroopwafelCastDbContext db, MediaFile file, string fullPath, DvdTitleRef? title, int angle, CancellationToken ct)
     {
@@ -192,8 +197,18 @@ public sealed class PlaybackService(
         {
             if (file.Container == "bluray")
             {
-                var bluray = await Task.Run(() => blurays.Get(fullPath, file.Size, file.ModifiedAt), ct);
-                return new PlaybackSource(file, fullPath, ProbeResults.Streams(file), Bluray: bluray);
+                if (title is { Playlist: null }) throw new DvdException($"The disc has no title {title}.");
+                var bluray = await Task.Run(() => blurays.Get(fullPath, file.Size, file.ModifiedAt, title?.Playlist), ct);
+                if (bluray.IsMain) return new PlaybackSource(file, fullPath, ProbeResults.Streams(file), Bluray: bluray);
+                // The row describes the film: the same file with this video's details (never saved).
+                var details = await bluray.DetailsAsync(ffprobe, ct);
+                var video = new MediaFile
+                {
+                    Id = file.Id, ItemId = file.ItemId, Item = file.Item, LibraryFolderId = file.LibraryFolderId,
+                    RelativePath = file.RelativePath, Size = file.Size, ModifiedAt = file.ModifiedAt,
+                };
+                ProbeResults.Apply(video, Path.GetFileName(fullPath), details);
+                return new PlaybackSource(video, fullPath, details.Streams, Bluray: bluray);
             }
             var (source, disc) = await Task.Run(() => discs.Get(fullPath, file.Size, file.ModifiedAt), ct);
             var main = DvdProbe.MainTitle(disc) ?? throw new DvdException("The disc has no titles to play.");
@@ -204,7 +219,7 @@ public sealed class PlaybackService(
             return new PlaybackSource(file, fullPath, probe.Streams,
                 new DiscTitle(source, disc, chosen, chosen == main, duration, ProbeResults.Chapters(probe), Math.Clamp(angle, 1, angles), angles));
         }
-        catch (Exception ex) when (ex is DvdException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is DvdException or ProbeException or IOException or UnauthorizedAccessException or JsonException)
         {
             throw new PlaybackException(SourceProblem.Unreadable, $"The disc couldn't be read: {ex.Message}");
         }

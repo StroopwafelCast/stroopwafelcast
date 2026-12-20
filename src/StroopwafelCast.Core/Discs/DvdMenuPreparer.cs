@@ -395,16 +395,19 @@ public sealed class DvdMenuPreparer(
     private async Task PassAsync(CancellationToken ct)
     {
         List<(Guid Id, string Path, long Size, DateTime Modified)> discs;
+        HashSet<string> live;
         await using (var db = await dbFactory.CreateDbContextAsync(ct))
         {
-            discs = (await db.MediaFiles.AsNoTracking()
-                    .Where(f => f.Container == "dvd" && f.MissingSince == null && f.ProbeError == null)
+            var files = await db.MediaFiles.AsNoTracking()
+                    .Where(f => (f.Container == "dvd" || f.Container == "bluray") && f.MissingSince == null && f.ProbeError == null)
                     .Join(db.LibraryFolders.Where(l => !l.IsOffline), f => f.LibraryFolderId, l => l.Id,
-                        (f, l) => new { f.Id, Folder = l.Path, f.RelativePath, f.Size, f.ModifiedAt })
-                    .ToListAsync(ct))
-                .Select(f => (f.Id, Path.Combine(f.Folder, f.RelativePath), f.Size, f.ModifiedAt)).ToList();
+                        (f, l) => new { f.Id, f.Container, Folder = l.Path, f.RelativePath, f.Size, f.ModifiedAt })
+                    .ToListAsync(ct);
+            // A Blu-ray has no menus to prepare, only the pictures of its extras (DiscExtras).
+            live = files.Select(f => Path.GetFileName(DirOf(f.Id, f.Size, f.ModifiedAt))).ToHashSet(StringComparer.Ordinal);
+            discs = files.Where(f => f.Container == "dvd").Select(f => (f.Id, Path.Combine(f.Folder, f.RelativePath), f.Size, f.ModifiedAt)).ToList();
         }
-        Sweep(discs.Select(d => Path.GetFileName(DirOf(d.Id, d.Size, d.Modified))).ToHashSet(StringComparer.Ordinal));
+        Sweep(live);
 
         using var run = board?.Begin(TaskKey);
         var pages = 0;

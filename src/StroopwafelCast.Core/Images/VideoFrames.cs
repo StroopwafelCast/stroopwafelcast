@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using StroopwafelCast.Core.Discs;
 using StroopwafelCast.Core.IO;
 using StroopwafelCast.Core.Probing;
 using StroopwafelCast.Core.Playback;
@@ -9,8 +10,8 @@ using SkiaSharp;
 namespace StroopwafelCast.Core.Images;
 
 /// <summary>
-/// Takes a frame out of a video for an episode without a picture (<see cref="Entities.ArtworkSource.Frame"/>). It reads
-/// one keyframe per try, as the seek previews do (<see cref="TrickplayPlan"/>). Videos are opened read-only.
+/// Takes a frame out of a video for an episode without a picture (<see cref="Entities.ArtworkSource.Frame"/>) or a disc's
+/// extra (<see cref="Discs.DiscExtras"/>). It reads one keyframe per try, as the seek previews do (<see cref="TrickplayPlan"/>). Videos are opened read-only.
 /// </summary>
 public sealed class VideoFrames(FfmpegLocator locator, ILogger<VideoFrames> logger)
 {
@@ -32,31 +33,45 @@ public sealed class VideoFrames(FfmpegLocator locator, ILogger<VideoFrames> logg
     public bool Available => locator.FfmpegPath is not null;
 
     /// <summary>Saves a frame of the video as JPEG: the first that isn't dark, else the brightest. False when there's none.</summary>
-    public async Task<bool> SaveAsync(string path, string? container, ProbeStream video, double duration, string destination, CancellationToken ct)
+    public Task<bool> SaveAsync(string path, string? container, ProbeStream video, double duration, string destination, CancellationToken ct)
+    {
+        var quick = TrickplayPlan.QuickOpen(container);
+        return SaveAsync(path, video, duration, MaxSide, destination, async (ffmpeg, at, filters, size) =>
+        {
+            var frame = quick ? await GrabAsync(ffmpeg, TrickplayPlan.Arguments(path, video, at, filters, quick: true), size, null, ct) : null;
+            if (frame is not null) return frame;
+            // Its header didn't tell ffmpeg enough: the usual open.
+            quick = false;
+            return await GrabAsync(ffmpeg, TrickplayPlan.Arguments(path, video, at, filters), size, null, ct);
+        }, ct);
+    }
+
+    /// <summary>
+    /// The same of a disc's video: <paramref name="open"/> gives the disc's stream from a moment (seconds), in ffmpeg's
+    /// <paramref name="format"/>, which goes to its stdin.
+    /// </summary>
+    public Task<bool> SaveDiscAsync(string path, Func<double, Stream> open, string format, ProbeStream video, double duration, int maxSide,
+        string destination, CancellationToken ct) =>
+        SaveAsync(path, video, duration, maxSide, destination, (ffmpeg, at, filters, size) =>
+            GrabAsync(ffmpeg, TrickplayPlan.DiscArguments(filters, format), size, () => open(at), ct), ct);
+
+    private async Task<bool> SaveAsync(string path, ProbeStream video, double duration, int maxSide, string destination,
+        Func<string, double, string, int, Task<byte[]?>> grab, CancellationToken ct)
     {
         if (locator.FfmpegPath is not { } ffmpeg) return false;
         var (shownWidth, shownHeight) = TranscodePlan.DisplaySize(video);
         var longest = Math.Max(shownWidth, shownHeight);
-        var (width, height) = TrickplayPlan.Size(video, longest > 0 ? Math.Min(longest, MaxSide) : MaxSide);
+        var (width, height) = TrickplayPlan.Size(video, longest > 0 ? Math.Min(longest, maxSide) : maxSide);
         var filters = TrickplayPlan.Filters(video, width, height);
         await _limit.WaitAsync(ct);
         try
         {
             byte[]? best = null;
             var brightest = -1.0;
-            var quick = TrickplayPlan.QuickOpen(container);
             foreach (var moment in Moments)
             {
                 if (moment == 0 && best is not null) break;
-                var at = duration * moment;
-                var frame = quick ? await GrabAsync(ffmpeg, TrickplayPlan.Arguments(path, video, at, filters, quick: true), width * height * 4, ct) : null;
-                if (frame is null)
-                {
-                    // Its header didn't tell ffmpeg enough: the usual open.
-                    quick = false;
-                    frame = await GrabAsync(ffmpeg, TrickplayPlan.Arguments(path, video, at, filters), width * height * 4, ct);
-                }
-                if (frame is null) continue;
+                if (await grab(ffmpeg, duration * moment, filters, width * height * 4) is not { } frame) continue;
                 var brightness = Brightness(frame);
                 if (brightness > brightest) (best, brightest) = (frame, brightness);
                 if (brightness >= Dark) break;
@@ -96,15 +111,19 @@ public sealed class VideoFrames(FfmpegLocator locator, ILogger<VideoFrames> logg
         SharedFile.Replace(temp, destination);
     }
 
-    /// <summary>One frame as raw RGBA; null when ffmpeg gives none.</summary>
-    private static async Task<byte[]?> GrabAsync(string ffmpeg, List<string> arguments, int size, CancellationToken ct)
+    /// <summary>One frame as raw RGBA (of a disc: from the stream <paramref name="disc"/> opens); null when ffmpeg gives none.</summary>
+    private static async Task<byte[]?> GrabAsync(string ffmpeg, List<string> arguments, int size, Func<Stream>? disc, CancellationToken ct)
     {
-        var psi = new ProcessStartInfo(ffmpeg) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        var psi = new ProcessStartInfo(ffmpeg)
+        {
+            RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = disc is not null, UseShellExecute = false,
+        };
         foreach (var arg in arguments) psi.ArgumentList.Add(arg);
         using var process = Process.Start(psi.Utf8()) ?? throw new InvalidOperationException("Could not start ffmpeg.");
         var errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(Timeout);
+        var feed = disc is null ? Task.FromResult<string?>(null) : Task.Run(() => DiscFeed.Run(process, disc, timeout.Token), CancellationToken.None);
         try
         {
             var frame = new byte[size];
@@ -112,11 +131,13 @@ public sealed class VideoFrames(FfmpegLocator locator, ILogger<VideoFrames> logg
             await process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, timeout.Token);
             await process.WaitForExitAsync(timeout.Token);
             await errors;
+            if (await feed is { } error) throw new IOException(error);
             return read == size ? frame : null;
         }
         catch (OperationCanceledException)
         {
             try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+            await feed;
             ct.ThrowIfCancellationRequested();
             return null;
         }

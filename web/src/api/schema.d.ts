@@ -4189,6 +4189,7 @@ export interface paths {
             parameters: {
                 query: {
                     t: number;
+                    title?: string;
                 };
                 header?: never;
                 path: {
@@ -4226,7 +4227,9 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    title?: string;
+                };
                 header?: never;
                 path: {
                     id: string;
@@ -4266,6 +4269,7 @@ export interface paths {
             parameters: {
                 query?: {
                     offset?: number;
+                    title?: string;
                 };
                 header?: never;
                 path: {
@@ -8072,6 +8076,7 @@ export interface components {
             duration: number;
             /** Format: int32 */
             chapters: number;
+            picture: string;
         };
         DiscProblemRequest: {
             problem: string;
@@ -9187,6 +9192,7 @@ export interface components {
             disc: null | components["schemas"]["PlaybackDisc"];
             showSubtitles: null | components["schemas"]["SubtitleChoice"];
             version: string;
+            blurayTitle: null | string;
         };
         PlaybackNext: {
             /** Format: uuid */

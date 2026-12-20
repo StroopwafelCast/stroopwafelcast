@@ -20,6 +20,7 @@ const NONE: Unit[] = []
 export function FilePictureSubtitles({
   fileId,
   trackKey,
+  title,
   video,
   picture,
   box,
@@ -29,6 +30,8 @@ export function FilePictureSubtitles({
 }: {
   fileId: string
   trackKey: string
+  /** A Blu-ray's video besides the film. */
+  title?: string
   /** The file's coded size, which the frame is fitted to. */
   video: { width: number; height: number }
   /** Where the video's frame is in the player, and the player's size (useFrameRect). */
@@ -55,7 +58,7 @@ export function FilePictureSubtitles({
         .GET("/api/files/{id}/subtitles/{key}/pictures", {
           params: {
             path: { id: fileId, key: trackKey },
-            query: { offset: next },
+            query: { offset: next, title },
           },
         })
         .catch(() => ({ data: undefined, error: undefined }))
@@ -88,7 +91,7 @@ export function FilePictureSubtitles({
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [fileId, trackKey, onState])
+  }, [fileId, trackKey, title, onState])
 
   // The unit on screen, looked up every frame; React only hears of a change.
   const [shown, setShown] = useState<Unit | null>(null)

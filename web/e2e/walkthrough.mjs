@@ -4240,6 +4240,12 @@ await throttle(0)
     !/Title 3/.test(await extras.first().innerText())
   )
     throw new Error(`the disc's extras: ${await extras.allInnerTexts()}`)
+  // With a picture out of it.
+  await page.waitForFunction(
+    () =>
+      document.querySelector('[data-testid="disc-extra-picture"]')
+        ?.naturalWidth > 0
+  )
   await shot("64-disc-extras")
   await extras.click()
   const extra = await playing()
