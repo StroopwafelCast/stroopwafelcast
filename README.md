@@ -10,8 +10,8 @@ service on Windows, and plays in the browser: on a computer, a phone or a TV.
 - **Works out of the box:** one container, or an installer on Windows. You need no database, API key or online account.
   A short setup adds your media, and the posters come by themselves.
 - **Movies and TV shows** from your own folders, with posters, descriptions and cast from TMDB.
-- **Plays what a browser can't:** HEVC, DTS and MKV are converted while you watch, on NVIDIA, Intel or AMD graphics or the processor.
-  Auto quality follows the connection. Subtitles, chapters, skip intro and credits, and seek previews.
+- **Plays what a browser can't:** transcodes on your GPU. Subtitles, chapters, seek previews and Skip intro come from
+  your own files.
 - **DVD copies with their menus:** an unencrypted `.iso` or `VIDEO_TS` plays its movie, and the disc's own menu is one button away.
 - **Blu-ray images:** the main movie of an unencrypted Blu-ray or Ultra HD Blu-ray `.iso` plays like any movie, and its other videos are extras.
 - **Live TV:** bring your own channels if you want them: M3U playlists with XMLTV guides, Xtream Codes accounts, a
