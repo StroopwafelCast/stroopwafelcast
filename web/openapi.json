@@ -3442,6 +3442,13 @@
               "type": "number",
               "format": "double"
             }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3477,6 +3484,13 @@
             "name": "key",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "title",
+            "in": "query",
             "schema": {
               "type": "string"
             }
@@ -3525,6 +3539,13 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -4552,6 +4573,44 @@
         }
       }
     },
+    "/api/livetv/channels/{id}/logo": {
+      "delete": {
+        "tags": [
+          "Live TV"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/livetv/channels/restore": {
+      "post": {
+        "tags": [
+          "Live TV"
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/livetv/channels/{id}/move": {
       "post": {
         "tags": [
@@ -5477,6 +5536,44 @@
         }
       }
     },
+    "/api/radio/stations/{id}/logo": {
+      "delete": {
+        "tags": [
+          "Radio"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/radio/stations/restore": {
+      "post": {
+        "tags": [
+          "Radio"
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/radio/stations/{id}/move": {
       "post": {
         "tags": [
@@ -5569,6 +5666,84 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RadioDevicesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/radio/tuners/network": {
+      "post": {
+        "tags": [
+          "Radio"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NetworkStickRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RadioDeviceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/radio/tuners/antenna": {
+      "post": {
+        "tags": [
+          "Radio"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AntennaRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AntennaReading"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }
@@ -6521,7 +6696,13 @@
           "xmltvId",
           "guideChannelName",
           "programmeCount",
-          "signal"
+          "signal",
+          "ownName",
+          "ownGroup",
+          "ownNumber",
+          "chosenNumber",
+          "customLogo",
+          "ownLogo"
         ],
         "type": "object",
         "properties": {
@@ -6623,6 +6804,43 @@
                 "$ref": "#/components/schemas/SignalLevel"
               }
             ]
+          },
+          "ownName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ownGroup": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ownNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "chosenNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "customLogo": {
+            "type": "boolean"
+          },
+          "ownLogo": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ImageRef"
+              }
+            ]
           }
         }
       },
@@ -6641,7 +6859,11 @@
           "receptions",
           "preferFm",
           "hidden",
-          "live"
+          "live",
+          "ownName",
+          "ownGroup",
+          "customLogo",
+          "ownLogo"
         ],
         "type": "object",
         "properties": {
@@ -6708,6 +6930,31 @@
           },
           "live": {
             "type": "boolean"
+          },
+          "ownName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ownGroup": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "customLogo": {
+            "type": "boolean"
+          },
+          "ownLogo": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ImageRef"
+              }
+            ]
           }
         }
       },
@@ -6819,6 +7066,107 @@
           "Single",
           "Compilation"
         ]
+      },
+      "AntennaBand": {
+        "required": [
+          "band",
+          "progress",
+          "missed",
+          "signals"
+        ],
+        "type": "object",
+        "properties": {
+          "band": {
+            "$ref": "#/components/schemas/RadioBand"
+          },
+          "progress": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missed": {
+            "type": "boolean"
+          },
+          "signals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AntennaSignal"
+            }
+          }
+        }
+      },
+      "AntennaReading": {
+        "required": [
+          "problem",
+          "bands"
+        ],
+        "type": "object",
+        "properties": {
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "bands": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AntennaBand"
+            }
+          }
+        }
+      },
+      "AntennaRequest": {
+        "required": [
+          "deviceKey",
+          "fm",
+          "dab"
+        ],
+        "type": "object",
+        "properties": {
+          "deviceKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fm": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "dab": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
+      "AntennaSignal": {
+        "required": [
+          "label",
+          "signal",
+          "percent",
+          "bestPercent"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "signal": {
+            "$ref": "#/components/schemas/SignalLevel"
+          },
+          "percent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bestPercent": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "AppPasswordResponse": {
         "required": [
@@ -7868,7 +8216,8 @@
           "title",
           "number",
           "duration",
-          "chapters"
+          "chapters",
+          "picture"
         ],
         "type": "object",
         "properties": {
@@ -7886,6 +8235,9 @@
           "chapters": {
             "type": "integer",
             "format": "int32"
+          },
+          "picture": {
+            "type": "string"
           }
         }
       },
@@ -11843,6 +12195,20 @@
           }
         }
       },
+      "NetworkStickRequest": {
+        "required": [
+          "address"
+        ],
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "NowPlayingItem": {
         "required": [
           "at",
@@ -12112,7 +12478,8 @@
           "separator",
           "tvTuners",
           "radioTuners",
-          "container"
+          "container",
+          "networkRadio"
         ],
         "type": "object",
         "properties": {
@@ -12129,6 +12496,9 @@
             "type": "boolean"
           },
           "container": {
+            "type": "boolean"
+          },
+          "networkRadio": {
             "type": "boolean"
           }
         }
@@ -12284,7 +12654,8 @@
           "recording",
           "disc",
           "showSubtitles",
-          "version"
+          "version",
+          "blurayTitle"
         ],
         "type": "object",
         "properties": {
@@ -12451,6 +12822,12 @@
           },
           "version": {
             "type": "string"
+          },
+          "blurayTitle": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -14003,7 +14380,8 @@
           "scanning",
           "progress",
           "summary",
-          "state"
+          "state",
+          "address"
         ],
         "type": "object",
         "properties": {
@@ -14070,6 +14448,12 @@
             ]
           },
           "state": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "address": {
             "type": [
               "null",
               "string"
@@ -16604,6 +16988,24 @@
               "null",
               "boolean"
             ]
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "group": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "number": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -16735,6 +17137,12 @@
             "type": [
               "null",
               "boolean"
+            ]
+          },
+          "group": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }

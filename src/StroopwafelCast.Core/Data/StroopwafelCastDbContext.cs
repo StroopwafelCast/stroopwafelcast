@@ -383,9 +383,12 @@ public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbC
             e.Property(x => x.TvgId).HasMaxLength(256);
             e.Property(x => x.TvgName).HasMaxLength(256);
             e.Property(x => x.Name).HasMaxLength(256);
+            e.Property(x => x.SourceName).HasMaxLength(256);
             e.Property(x => x.Number).HasMaxLength(16);
             e.Property(x => x.SourceNumber).HasMaxLength(16);
+            e.Property(x => x.ChosenNumber).HasMaxLength(16);
             e.Property(x => x.Group).HasMaxLength(256);
+            e.Property(x => x.SourceGroup).HasMaxLength(256);
             e.Property(x => x.LogoUrl).HasMaxLength(2048);
             e.Property(x => x.LogoImageHash).HasMaxLength(16);
             e.Property(x => x.StreamUrl).HasMaxLength(4096);
@@ -417,7 +420,9 @@ public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbC
             e.HasOne<M3uSource>().WithMany().HasForeignKey(x => x.M3uSourceId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<RadioTunerSource>().WithMany().HasForeignKey(x => x.RadioTunerSourceId).OnDelete(DeleteBehavior.Cascade);
             e.Property(x => x.Name).HasMaxLength(256);
+            e.Property(x => x.SourceName).HasMaxLength(256);
             e.Property(x => x.Group).HasMaxLength(256);
+            e.Property(x => x.SourceGroup).HasMaxLength(256);
             e.Property(x => x.StreamUrl).HasMaxLength(4096);
             e.Property(x => x.TvgId).HasMaxLength(256);
             e.Property(x => x.UserAgent).HasMaxLength(512);

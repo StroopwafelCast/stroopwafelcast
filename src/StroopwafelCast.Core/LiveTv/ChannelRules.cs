@@ -5,9 +5,9 @@ namespace StroopwafelCast.Core.LiveTv;
 
 /// <summary>
 /// Channel numbers, unique over every source. A number the source gives (a playlist's tvg-chno, the broadcast's LCN)
-/// goes to the first channel that claims it (<see cref="ClaimOrder"/>). The others (no number, or theirs was claimed
+/// goes to the first channel that claims it (<see cref="ClaimOrder"/>); a number an admin gave claims before those. The others (no number, or theirs was claimed
 /// first) follow the highest number kept: first those of sources that number their channels, then sources that don't,
-/// hidden channels last. So the antenna keeps 1, 2, 3, a playlist without numbers follows it, and of the regional
+/// deleted channels last. So the antenna keeps 1, 2, 3, a playlist without numbers follows it, and of the regional
 /// channels every mast calls 23, the one from the strongest mast is 23.
 /// </summary>
 public static class ChannelNumbering
@@ -24,8 +24,9 @@ public static class ChannelNumbering
     {
         var ordered = ClaimOrder(channels, sourceCreated, muxQuality);
         var numbering = ordered.Where(c => IsNumber(c.SourceNumber)).Select(SourceOf).ToHashSet();
-        var numbers = Assign(ordered.Select(c => c.SourceNumber).ToList(),
-            ordered.Select(c => (c.Hidden ? 2 : 0) + (numbering.Contains(SourceOf(c)) ? 0 : 1)).ToList());
+        var numbers = Assign(ordered.Select(c => c.ChosenNumber ?? c.SourceNumber).ToList(),
+            ordered.Select(c => (c.Hidden ? 2 : 0) + (numbering.Contains(SourceOf(c)) ? 0 : 1)).ToList(),
+            ordered.Select(c => c.ChosenNumber is not null).ToList());
         for (var i = 0; i < ordered.Count; i++)
         {
             ordered[i].Number = numbers[i].Number;
@@ -36,16 +37,19 @@ public static class ChannelNumbering
     /// <summary>
     /// The number to show and to sort by, per entry of <paramref name="given"/> (in claim order). Entries without a
     /// number of their own are numbered after the highest kept, lowest <paramref name="rank"/> first, then in claim order.
+    /// An admin's number (<paramref name="chosen"/>) doesn't count as that highest: the others go around it.
     /// </summary>
-    public static IReadOnlyList<(string Number, double Sort)> Assign(IReadOnlyList<string?> given, IReadOnlyList<int>? rank = null)
+    public static IReadOnlyList<(string Number, double Sort)> Assign(IReadOnlyList<string?> given, IReadOnlyList<int>? rank = null,
+        IReadOnlyList<bool>? chosen = null)
     {
         var taken = new HashSet<double>();
         var result = given.Select(g => IsNumber(g) && taken.Add(double.Parse(g!.Trim(), CultureInfo.InvariantCulture))
             ? (g!.Trim(), double.Parse(g!.Trim(), CultureInfo.InvariantCulture))
             : ((string, double)?)null).ToArray();
-        var next = Math.Floor(taken.DefaultIfEmpty(0).Max()) + 1;
+        var next = Math.Floor(result.Where((r, i) => r is not null && chosen?[i] != true).Select(r => r!.Value.Item2).DefaultIfEmpty(0).Max()) + 1;
         foreach (var i in Enumerable.Range(0, given.Count).Where(i => result[i] is null).OrderBy(i => rank?[i] ?? 0))
         {
+            while (taken.Contains(next)) next++;
             result[i] = (next.ToString(CultureInfo.InvariantCulture), next);
             next++;
         }
@@ -53,13 +57,14 @@ public static class ChannelNumbering
     }
 
     /// <summary>
-    /// Who claims a number first: shown channels before hidden ones (nobody sees those), older sources first; within a
+    /// Who claims a number first: shown channels before deleted ones (nobody sees those), admins' numbers, older sources first; within a
     /// tuner the stronger multiplex (signal quality), then scan order; within a playlist its order.
     /// </summary>
     public static IReadOnlyList<TvChannel> ClaimOrder(IEnumerable<TvChannel> channels, IReadOnlyDictionary<Guid, DateTime> sourceCreated,
         IReadOnlyDictionary<Guid, double?> muxQuality) =>
         channels
             .OrderBy(c => c.Hidden)
+            .ThenBy(c => c.ChosenNumber is null)
             .ThenBy(c => sourceCreated.GetValueOrDefault(SourceOf(c)))
             .ThenBy(SourceOf)
             .ThenByDescending(c => c.TunerMuxId is { } mux ? muxQuality.GetValueOrDefault(mux) ?? double.MinValue : 0)

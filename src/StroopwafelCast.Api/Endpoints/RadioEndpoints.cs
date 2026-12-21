@@ -1,3 +1,4 @@
+using StroopwafelCast.Core.Scanning;
 using System.Globalization;
 using System.Security.Claims;
 using StroopwafelCast.Api.Auth;
@@ -8,6 +9,7 @@ using StroopwafelCast.Core.LiveTv;
 using StroopwafelCast.Core.LiveTv.Hls;
 using StroopwafelCast.Core.LiveTv.Tuners;
 using StroopwafelCast.Core.Radio;
+using StroopwafelCast.Core.Radio.Sdr;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 
@@ -59,6 +61,13 @@ public static class RadioEndpoints
         admin.MapGet("/sources", Sources);
         admin.MapGet("/admin/stations", AdminStations);
         admin.MapPut("/stations/{id:guid}", UpdateStation);
+        admin.MapPut("/stations/{id:guid}/logo", SetLogo).ExcludeFromDescription();
+        admin.MapDelete("/stations/{id:guid}/logo", RemoveLogo);
+        admin.MapPost("/stations/restore", async (StroopwafelCastDbContext db, CancellationToken ct) =>
+        {
+            await db.RadioStations.Where(s => s.Hidden).ExecuteUpdateAsync(s => s.SetProperty(x => x.Hidden, false), ct);
+            return TypedResults.NoContent();
+        });
         admin.MapPost("/stations/{id:guid}/move", MoveStation);
         admin.MapDelete("/stations/order", async (StroopwafelCastDbContext db, CancellationToken ct) =>
         {
@@ -72,6 +81,17 @@ public static class RadioEndpoints
             var devices = pool.Discover();
             return new RadioDevicesResponse(devices.Select(d => new RadioDeviceResponse(d.Key, d.Name, added.Contains(d.Key))).ToList(),
                 devices.Count == 0 ? pool.Backend.Problem : null, pool.Dab.Problem);
+        });
+        admin.MapPost("/tuners/network", CheckNetworkStick);
+        admin.MapPost("/tuners/antenna", Results<Ok<AntennaReading>, ValidationProblem> (AntennaRequest request, AntennaMeter meter) =>
+        {
+            var errors = new Dictionary<string, string[]>();
+            if (string.IsNullOrEmpty(request.DeviceKey)) errors["deviceKey"] = ["Pick a radio tuner."];
+            var fm = request.Fm ?? true;
+            var dab = request.Dab ?? true;
+            if (!fm && !dab) errors["dab"] = ["Pick FM, DAB+ or both."];
+            if (errors.Count > 0) return TypedResults.ValidationProblem(errors);
+            return TypedResults.Ok(meter.Read(request.DeviceKey!, fm, dab));
         });
         admin.MapPost("/tuners", CreateTuner);
         admin.MapPut("/tuners/{id:guid}", UpdateTuner);
@@ -221,13 +241,33 @@ public static class RadioEndpoints
 
     private static RadioTunerResponse TunerResponse(RadioTunerSource t, RadioQueue queue, RadioPool pool) => new(
         t.Id, t.Name, t.DeviceKey, t.DeviceName, pool.IsConnected(t.DeviceKey), t.ScanFm, t.ScanDab, t.StationCount, t.LastScanAt, t.LastError,
-        queue.IsScanning(t.Id), queue.Progress(t.Id), RadioStore.Summary(t.ScanSummaryJson), pool.Describe(t.DeviceKey));
+        queue.IsScanning(t.Id), queue.Progress(t.Id), RadioStore.Summary(t.ScanSummaryJson), pool.Describe(t.DeviceKey),
+        NetworkStick.Address(t.DeviceKey));
+
+    /// <summary>Whether rtl_tcp answers at an address; its key is what a radio tuner is then added (or moved) with.</summary>
+    private static async Task<Results<Ok<RadioDeviceResponse>, ValidationProblem>> CheckNetworkStick(
+        NetworkStickRequest request, StroopwafelCastDbContext db, RadioPool pool, CancellationToken ct)
+    {
+        static ValidationProblem No(string why) => TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["address"] = [why] });
+        if (NetworkStick.KeyOf(request.Address) is not { } key) return No("An address like 192.168.1.20, or with a port: 192.168.1.20:1234.");
+        if (await db.RadioTunerSources.AnyAsync(t => t.DeviceKey == key, ct)) return No("That radio tuner is added already.");
+        try
+        {
+            await pool.CheckAsync(key);
+        }
+        catch (RadioTunerException ex)
+        {
+            return No(ex.Message);
+        }
+        return TypedResults.Ok(new RadioDeviceResponse(key, NetworkStick.Device(key).Name, false));
+    }
 
     private static async Task<Results<Created<RadioTunerResponse>, ValidationProblem>> CreateTuner(
         RadioTunerRequest request, StroopwafelCastDbContext db, RadioPool pool, RadioQueue queue, CancellationToken ct)
     {
         var errors = new Dictionary<string, string[]>();
-        var device = pool.Discover().FirstOrDefault(d => d.Key == request.DeviceKey);
+        var device = NetworkStick.IsKey(request.DeviceKey) ? NetworkStick.Device(request.DeviceKey!)
+            : pool.Discover().FirstOrDefault(d => d.Key == request.DeviceKey);
         if (device is null) errors["deviceKey"] = ["That radio tuner isn't connected."];
         else if (await db.RadioTunerSources.AnyAsync(t => t.DeviceKey == device.Key, ct)) errors["deviceKey"] = ["That radio tuner is added already."];
         var name = (request.Name ?? "").Trim();
@@ -254,6 +294,13 @@ public static class RadioEndpoints
             if (name.Length is 0 or > 128)
                 return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["name"] = ["A name of 1 to 128 characters."] });
             source.Name = name;
+        }
+        // A stick on another device can get another address; it stays the same tuner.
+        if (request.DeviceKey is { } key && key != source.DeviceKey && NetworkStick.IsKey(key) && NetworkStick.IsKey(source.DeviceKey))
+        {
+            if (await db.RadioTunerSources.AnyAsync(t => t.DeviceKey == key, ct))
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["address"] = ["That radio tuner is added already."] });
+            (source.DeviceKey, source.DeviceName) = (key, NetworkStick.Device(key).Name);
         }
         var bands = (request.Fm ?? source.ScanFm, request.Dab ?? source.ScanDab);
         if (!bands.Item1 && !bands.Item2)
@@ -282,6 +329,7 @@ public static class RadioEndpoints
         var receptions = (await db.RadioReceptions.AsNoTracking().ToListAsync(ct)).ToLookup(r => r.StationId);
         var playlists = await db.M3uSources.AsNoTracking().Where(s => s.Purpose == SourcePurpose.Radio).ToDictionaryAsync(s => s.Id, s => s.Name, ct);
         var tuners = await db.RadioTunerSources.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        var logos = (await db.Artwork.AsNoTracking().Where(a => a.RadioStationId != null).ToListAsync(ct)).ToLookup(a => a.RadioStationId!.Value);
         return stations.Select(s => new AdminRadioStation(s.Id, s.Name, s.NameLocked, s.Group, ItemQueries.Ref(s.LogoImageId, s.LogoImageHash),
             s.RadioTunerSourceId is null ? StationSource.Internet : StationSource.Tuner,
             s.M3uSourceId ?? s.RadioTunerSourceId!.Value,
@@ -289,7 +337,8 @@ public static class RadioEndpoints
             s.RadioTunerSourceId is null ? s.StreamUrl : null, s.ServiceId,
             receptions[s.Id].OrderBy(r => r.Band).Select(r => new RadioReceptionResponse(r.Band, r.Label, r.FrequencyHz, r.EnsembleLabel,
                 r.SignalDb is not { } db ? null : r.Band == RadioBand.Dab ? SignalBars.Dab(db) : SignalBars.Fm(db), r.Quality)).ToList(),
-            s.PreferFm, s.Hidden, hub.IsStreaming(s.Id))).ToList();
+            s.PreferFm, s.Hidden, hub.IsStreaming(s.Id), s.SourceName, s.SourceGroup, logos[s.Id].Any(ChannelLogos.IsChosen),
+            ChannelEdits.OwnLogo(logos[s.Id]))).ToList();
     }
 
     /// <summary>Moves a station right after another (or first) in the admin's order, which then covers every station.</summary>
@@ -313,21 +362,50 @@ public static class RadioEndpoints
         if (station is null) return TypedResults.NotFound();
         if (request.Name is { } name)
         {
-            name = name.Trim();
-            if (name.Length > 256) return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["name"] = ["At most 256 characters."] });
-            if (name.Length == 0) station.NameLocked = false; // its own name comes back with the next refresh or scan
-            else
-            {
-                station.Name = name;
-                station.NameLocked = true;
-            }
+            if (name.Trim().Length > 256) return Invalid("name", "At most 256 characters.");
+            (var shown, station.NameLocked) = ChannelEdits.Text(name, station.SourceName, station.Name);
+            station.Name = shown!;
+        }
+        if (request.Group is { } group)
+        {
+            if (group.Trim().Length > 256) return Invalid("group", "At most 256 characters.");
+            (station.Group, station.GroupLocked) = ChannelEdits.Text(group, station.SourceGroup, null);
         }
         if (request.Hidden is { } hidden) station.Hidden = hidden;
         if (request.PreferFm is { } preferFm) station.PreferFm = preferFm;
         await db.SaveChangesAsync(ct);
-        if (station.Hidden) await hub.StopAsync([station.Id], "it was hidden");
+        if (station.Hidden) await hub.StopAsync([station.Id], "it was deleted");
         return TypedResults.NoContent();
     }
+
+    /// <summary>The logo an admin chose (the request body: a picture Skia reads, up to 20 MB), over the station's own.</summary>
+    private static async Task<Results<NoContent, NotFound, ValidationProblem>> SetLogo(
+        Guid id, HttpRequest http, StroopwafelCastDbContext db, ChannelLogos logos, CancellationToken ct)
+    {
+        var station = await db.RadioStations.FirstOrDefaultAsync(s => s.Id == id, ct);
+        if (station is null) return TypedResults.NotFound();
+        var (logo, problem) = await ChannelEdits.ChooseLogoAsync(http, db, logos, a => a.RadioStationId == id,
+            hash => new Artwork { RadioStationId = id, Kind = ArtKind.Logo, Source = ArtworkSource.Stored, Hash = hash }, ct);
+        if (logo is null) return Invalid("image", problem!);
+        station.LogoImageId = logo.Id;
+        station.LogoImageHash = logo.Hash;
+        await db.SaveChangesAsync(ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<Results<NoContent, NotFound>> RemoveLogo(Guid id, StroopwafelCastDbContext db, CancellationToken ct)
+    {
+        var station = await db.RadioStations.FirstOrDefaultAsync(s => s.Id == id, ct);
+        if (station is null) return TypedResults.NotFound();
+        var own = await ChannelEdits.OwnLogoAsync(db, a => a.RadioStationId == id, ct);
+        station.LogoImageId = own?.Id;
+        station.LogoImageHash = own?.Hash;
+        await db.SaveChangesAsync(ct);
+        return TypedResults.NoContent();
+    }
+
+    private static ValidationProblem Invalid(string field, string message) =>
+        TypedResults.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] });
 }
 
 public sealed record RadioSourcesResponse(IReadOnlyList<PlaylistResponse> Playlists, IReadOnlyList<RadioTunerResponse> Tuners, bool Busy);

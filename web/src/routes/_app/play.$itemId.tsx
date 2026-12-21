@@ -3,7 +3,8 @@ import { playbackQuery } from "@/api/queries"
 import { Player } from "@/components/player/player"
 import { RATES } from "@/components/player/speed-menu"
 
-type Search = { t?: number; fileId?: string; rate?: number }
+/** `title` ("0:121"): a Blu-ray's video besides the film, from the item page's extras. */
+type Search = { t?: number; fileId?: string; rate?: number; title?: string }
 
 export const Route = createFileRoute("/_app/play/$itemId")({
   staticData: { fullscreen: true },
@@ -16,11 +17,15 @@ export const Route = createFileRoute("/_app/play/$itemId")({
       RATES.includes(search.rate)
         ? search.rate
         : undefined,
+    title:
+      typeof search.title === "string" && /^0:\d+$/.test(search.title)
+        ? search.title
+        : undefined,
   }),
-  loaderDeps: ({ search }) => ({ fileId: search.fileId }),
+  loaderDeps: ({ search }) => ({ fileId: search.fileId, title: search.title }),
   loader: ({ context, params, deps }) => {
     void context.queryClient.prefetchQuery(
-      playbackQuery(params.itemId, deps.fileId)
+      playbackQuery(params.itemId, deps.fileId, deps.title)
     )
   },
   component: PlayPage,
@@ -28,14 +33,15 @@ export const Route = createFileRoute("/_app/play/$itemId")({
 
 function PlayPage() {
   const { itemId } = Route.useParams()
-  const { t, fileId, rate } = Route.useSearch()
+  const { t, fileId, rate, title } = Route.useSearch()
   return (
     <Player
-      key={itemId}
+      key={`${itemId}:${title ?? ""}`}
       itemId={itemId}
       startAt={t ?? 0}
       startRate={rate}
       fileId={fileId}
+      title={title}
     />
   )
 }

@@ -47,10 +47,17 @@ public sealed record AdminRadioStation(
     IReadOnlyList<RadioReceptionResponse> Receptions,
     bool PreferFm,
     bool Hidden,
-    bool Live);
+    bool Live,
+    string? OwnName,
+    string? OwnGroup,
+    bool CustomLogo,
+    ImageRef? OwnLogo);
 
-/// <summary>An admin's change to a station. A name renames it (refreshes keep it); an empty name gives it back its own.</summary>
-public sealed record UpdateRadioStationRequest(string? Name, bool? Hidden, bool? PreferFm);
+/// <summary>
+/// An admin's change to a station. A name or group stays over refreshes; an empty one gives the station back its own.
+/// <c>Hidden</c>: deleted (true) or restored (false).
+/// </summary>
+public sealed record UpdateRadioStationRequest(string? Name, bool? Hidden, bool? PreferFm, string? Group = null);
 
 /// <summary>A listener's sleep timer: its playlists end after <c>Seconds</c> (null clears it).</summary>
 public sealed record RadioSleepRequest(string Viewer, int? Seconds);
@@ -62,7 +69,13 @@ public sealed record RadioDeviceResponse(string Key, string Name, bool Added);
 /// <summary>Sticks found now, and why none can be used or DAB+ can't be decoded (missing librtlsdr or welle-cli).</summary>
 public sealed record RadioDevicesResponse(IReadOnlyList<RadioDeviceResponse> Devices, string? Problem, string? DabProblem);
 
+/// <summary>Where rtl_tcp runs with a stick: "192.168.1.20" or with a port.</summary>
+public sealed record NetworkStickRequest(string? Address);
+
 public sealed record RadioTunerRequest(string? Name, string? DeviceKey, bool? Fm, bool? Dab);
+
+/// <summary>The stick and bands to measure while its antenna is placed; asked again and again, it stops when that ends.</summary>
+public sealed record AntennaRequest(string? DeviceKey, bool? Fm, bool? Dab);
 
 public sealed record RadioTunerResponse(
     Guid Id,
@@ -78,4 +91,5 @@ public sealed record RadioTunerResponse(
     bool Scanning,
     StroopwafelCast.Core.Radio.RadioScanProgress? Progress,
     StroopwafelCast.Core.Radio.RadioScanSummary? Summary,
-    string? State);
+    string? State,
+    string? Address); // a stick on another device: "192.168.1.20:1234"

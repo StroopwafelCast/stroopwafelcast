@@ -1,4 +1,5 @@
-import { $api } from "./client"
+import { queryOptions } from "@tanstack/react-query"
+import { $api, fetchClient, unwrap } from "./client"
 
 /**
  * Query options shared by route loaders (which prefetch on hover) and components, so both build the same cache key.
@@ -145,7 +146,7 @@ export function libraryCollectionsQuery(id: string) {
   })
 }
 
-/** `title`: a DVD's title to play ("1:1"); its main title when left out. */
+/** `title`: a disc's title to play (a DVD's "1:1", a Blu-ray's "0:121"); its film when left out. */
 export function playbackQuery(id: string, fileId?: string, title?: string) {
   return $api.queryOptions(
     "get",
@@ -358,6 +359,26 @@ export function radioDevicesQuery() {
     {},
     { refetchInterval: 3000, staleTime: 0 }
   )
+}
+
+/** A stick's signal while its antenna is placed. Asking keeps the server measuring, so it stops with the page. */
+export function radioAntennaQuery(
+  deviceKey: string,
+  fm: boolean,
+  dab: boolean
+) {
+  return queryOptions({
+    queryKey: ["radio-antenna", deviceKey, fm, dab],
+    queryFn: () =>
+      unwrap(
+        fetchClient.POST("/api/radio/tuners/antenna", {
+          body: { deviceKey, fm, dab },
+        })
+      ),
+    refetchInterval: 500,
+    staleTime: 0,
+    gcTime: 0,
+  })
 }
 
 export function radioAdminStationsQuery() {

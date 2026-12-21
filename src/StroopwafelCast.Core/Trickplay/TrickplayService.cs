@@ -50,9 +50,6 @@ public sealed class TrickplayService(
     private static readonly TimeSpan RetryAfter = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan GrabTimeout = TimeSpan.FromSeconds(30);
 
-    /// <summary>How much of a disc title is fed to ffmpeg for one thumbnail before it counts as giving none.</summary>
-    private const int MaxDiscFeed = 8 * 1024 * 1024;
-
     /// <summary>The pause between thumbnails while someone watches (tests shorten it).</summary>
     public static TimeSpan GiveWayDelay { get; set; } = TimeSpan.FromSeconds(1);
 
@@ -528,7 +525,7 @@ public sealed class TrickplayService(
         var errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(GrabTimeout);
-        var feed = c.Piped ? Task.Run(() => FeedDisc(process, c, at, timeout.Token), CancellationToken.None) : Task.FromResult<string?>(null);
+        var feed = c.Piped ? Task.Run(() => DiscFeed.Run(process, () => OpenDisc(c, at), timeout.Token), CancellationToken.None) : Task.FromResult<string?>(null);
         try
         {
             var read = await process.StandardOutput.BaseStream.ReadAtLeastAsync(frame, frame.Length, throwOnEndOfStream: false, timeout.Token);
@@ -548,6 +545,7 @@ public sealed class TrickplayService(
         }
     }
 
+    /// <summary>A disc title from the VOBU at or before <paramref name="at"/>; of a Blu-ray, that one picture.</summary>
     private Stream OpenDisc(Candidate c, double at)
     {
         if (c.Title is not { } title)
@@ -557,43 +555,5 @@ public sealed class TrickplayService(
         }
         var (source, disc) = discs.Get(c.FullPath, c.Size, c.Modified);
         return new DvdTitleStream(source, disc.TitleSet(title.Vts), title.Pgcn, 0, at);
-    }
-
-    /// <summary>
-    /// Feeds ffmpeg a disc title from the VOBU at or before <paramref name="at"/> (of a Blu-ray, that one picture) until it has its picture (it exits) or
-    /// <see cref="MaxDiscFeed"/> went in; the disc reader's error when it couldn't be read.
-    /// </summary>
-    private string? FeedDisc(Process process, Candidate c, double at, CancellationToken ct)
-    {
-        var input = process.StandardInput.BaseStream;
-        try
-        {
-            using var stream = OpenDisc(c, at);
-            var buffer = new byte[64 * 1024];
-            for (var fed = 0; fed < MaxDiscFeed && !ct.IsCancellationRequested;)
-            {
-                var n = stream.Read(buffer);
-                if (n == 0) break;
-                try
-                {
-                    input.Write(buffer, 0, n);
-                }
-                catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
-                {
-                    return null; // ffmpeg has its picture and went
-                }
-                fed += n;
-            }
-            return null;
-        }
-        catch (Exception ex) when (ex is DvdException or IOException or UnauthorizedAccessException)
-        {
-            return ex.Message;
-        }
-        finally
-        {
-            try { input.Close(); }
-            catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException) { }
-        }
     }
 }

@@ -4189,6 +4189,7 @@ export interface paths {
             parameters: {
                 query: {
                     t: number;
+                    title?: string;
                 };
                 header?: never;
                 path: {
@@ -4226,7 +4227,9 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    title?: string;
+                };
                 header?: never;
                 path: {
                     id: string;
@@ -4266,6 +4269,7 @@ export interface paths {
             parameters: {
                 query?: {
                     offset?: number;
+                    title?: string;
                 };
                 header?: never;
                 path: {
@@ -5489,6 +5493,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/livetv/channels/{id}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/livetv/channels/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/livetv/channels/{id}/move": {
         parameters: {
             query?: never;
@@ -6702,6 +6781,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/radio/stations/{id}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/radio/stations/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/radio/stations/{id}/move": {
         parameters: {
             query?: never;
@@ -6854,6 +7008,102 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/radio/tuners/network": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NetworkStickRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RadioDeviceResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/radio/tuners/antenna": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AntennaRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AntennaReading"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -7761,6 +8011,12 @@ export interface components {
             /** Format: int32 */
             programmeCount: number;
             signal: null | components["schemas"]["SignalLevel"];
+            ownName: null | string;
+            ownGroup: null | string;
+            ownNumber: null | string;
+            chosenNumber: null | string;
+            customLogo: boolean;
+            ownLogo: null | components["schemas"]["ImageRef"];
         };
         AdminRadioStation: {
             /** Format: uuid */
@@ -7780,6 +8036,10 @@ export interface components {
             preferFm: boolean;
             hidden: boolean;
             live: boolean;
+            ownName: null | string;
+            ownGroup: null | string;
+            customLogo: boolean;
+            ownLogo: null | components["schemas"]["ImageRef"];
         };
         AlbumDetail: {
             album: components["schemas"]["AlbumSummary"];
@@ -7808,6 +8068,30 @@ export interface components {
         };
         /** @enum {unknown} */
         AlbumType: "Album" | "Single" | "Compilation";
+        AntennaBand: {
+            band: components["schemas"]["RadioBand"];
+            /** Format: int32 */
+            progress: number;
+            missed: boolean;
+            signals: components["schemas"]["AntennaSignal"][];
+        };
+        AntennaReading: {
+            problem: null | string;
+            bands: components["schemas"]["AntennaBand"][];
+        };
+        AntennaRequest: {
+            deviceKey: null | string;
+            fm: null | boolean;
+            dab: null | boolean;
+        };
+        AntennaSignal: {
+            label: string;
+            signal: components["schemas"]["SignalLevel"];
+            /** Format: int32 */
+            percent: number;
+            /** Format: int32 */
+            bestPercent: number;
+        };
         AppPasswordResponse: {
             password: null | string;
         };
@@ -8072,6 +8356,7 @@ export interface components {
             duration: number;
             /** Format: int32 */
             chapters: number;
+            picture: string;
         };
         DiscProblemRequest: {
             problem: string;
@@ -9039,6 +9324,9 @@ export interface components {
             radio: boolean;
             musicApps: boolean;
         };
+        NetworkStickRequest: {
+            address: null | string;
+        };
         NowPlayingItem: {
             /** Format: date-time */
             at: string;
@@ -9119,6 +9407,7 @@ export interface components {
             tvTuners: boolean;
             radioTuners: boolean;
             container: boolean;
+            networkRadio: boolean;
         };
         /** @enum {unknown} */
         Playability: "Unknown" | "DirectPlay" | "ContainerUnsupported" | "VideoUnsupported" | "AudioUnsupported" | null;
@@ -9187,6 +9476,7 @@ export interface components {
             disc: null | components["schemas"]["PlaybackDisc"];
             showSubtitles: null | components["schemas"]["SubtitleChoice"];
             version: string;
+            blurayTitle: null | string;
         };
         PlaybackNext: {
             /** Format: uuid */
@@ -9567,6 +9857,7 @@ export interface components {
             progress: null | components["schemas"]["RadioScanProgress"];
             summary: null | components["schemas"]["RadioScanSummary"];
             state: null | string;
+            address: null | string;
         };
         /** @enum {unknown} */
         ReceptionQuality: "Good" | "Weak";
@@ -10217,6 +10508,9 @@ export interface components {
             hidden: null | boolean;
             guide: null | components["schemas"]["ChannelGuideRequest"];
             convert?: null | boolean;
+            name?: null | string;
+            group?: null | string;
+            number?: null | string;
         };
         UpdateCollectionRequest: {
             name: string;
@@ -10253,6 +10547,7 @@ export interface components {
             name: null | string;
             hidden: null | boolean;
             preferFm: null | boolean;
+            group?: null | string;
         };
         UpdateRecordingRuleRequest: {
             anyChannel: boolean;

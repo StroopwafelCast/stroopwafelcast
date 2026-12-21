@@ -67,9 +67,22 @@ public sealed class RadioStation
     /// <summary>Renamed by an admin: refreshes and rescans keep the name.</summary>
     public bool NameLocked { get; set; }
 
+    /// <summary>The name the source gives, also while an admin's shows. Null until the next refresh for stations renamed before it was kept.</summary>
+    public string? SourceName { get; set; }
+
     /// <summary>The playlist's group-title, or the programme type a tuner station sends ("Pop Music").</summary>
     public string? Group { get; set; }
 
+    /// <summary>The group is an admin's: refreshes and rescans keep it.</summary>
+    public bool GroupLocked { get; set; }
+
+    /// <summary>The group the source gives, also while an admin's shows.</summary>
+    public string? SourceGroup { get; set; }
+
+    /// <summary>
+    /// Deleted by an admin. The row stays, so a refresh or rescan recognises the station and leaves it deleted, and
+    /// restoring brings everything back.
+    /// </summary>
     public bool Hidden { get; set; }
 
     /// <summary>The order in the playlist (tuner stations: 0).</summary>

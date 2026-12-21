@@ -64,6 +64,12 @@ public sealed class RadioHub(
     private static readonly TimeSpan ListenerWindow = TimeSpan.FromSeconds(30);
     public const int SegmentSeconds = 2;
 
+    /// <summary>
+    /// Segments ready before a station plays: a player's reserve is what it starts with, as the rest comes in real time.
+    /// With one it ran dry within a minute, for about 0.8 s; with two it keeps more than a second.
+    /// </summary>
+    public const int FirstSegments = 2;
+
     private readonly ILogger _logger = loggers.CreateLogger<RadioHub>();
     private readonly HlsStreams<StationStream> _streams = new(Path.Combine(paths.CacheDir, "radio"), time, loggers.CreateLogger<RadioHub>());
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, NowPlaying> _nowPlaying = new();
@@ -76,7 +82,7 @@ public sealed class RadioHub(
     public void ClearCache() => _streams.ClearCache();
 
     /// <summary>
-    /// Starts the station's stream or joins it, once its first segment is there. Throws <see cref="StationUnavailableException"/>
+    /// Starts the station's stream or joins it, once its first segments are there. Throws <see cref="StationUnavailableException"/>
     /// or <see cref="RadioTunerBusyException"/>; a tuner held only by abandoned or paused streams is taken over first.
     /// </summary>
     public async Task StartOrJoinAsync(RadioStationInfo station, string viewer, CancellationToken ct)
@@ -240,7 +246,7 @@ public sealed class RadioHub(
             var args = Arguments(_input!.InputArgs, hub.Options.BitrateKbps, Folder, Prefix, window, append);
             _ffmpeg = HlsFfmpeg.Start(ffmpeg, args, _input.Data);
             if (append) return;
-            await _ffmpeg.WaitForFirstSegmentAsync(Folder, FirstSegmentTimeout, "The station took too long to start.", ct);
+            await _ffmpeg.WaitForFirstSegmentAsync(Folder, FirstSegmentTimeout, "The station took too long to start.", ct, FirstSegments);
             _firstSegment.TrySetResult();
         }
 

@@ -5,6 +5,12 @@ namespace StroopwafelCast.Core.Discs;
 /// <summary>A title's program chain: title set and PGC number (both 1-based), written "1:1".</summary>
 public readonly record struct DvdTitleRef(int Vts, int Pgcn)
 {
+    /// <summary>A Blu-ray's title is a playlist: "0:121" is <c>00121.mpls</c> (a DVD has no title set 0).</summary>
+    public static DvdTitleRef OfPlaylist(int number) => new(0, number);
+
+    /// <summary>The Blu-ray playlist this is, or null for a DVD's title.</summary>
+    public int? Playlist => Vts == 0 ? Pgcn : null;
+
     public override string ToString() => $"{Vts}:{Pgcn}";
 
     public static bool TryParse(string? text, out DvdTitleRef title)
@@ -12,7 +18,7 @@ public readonly record struct DvdTitleRef(int Vts, int Pgcn)
         title = default;
         var parts = text?.Split(':');
         if (parts is not { Length: 2 } || !int.TryParse(parts[0], out var vts) || !int.TryParse(parts[1], out var pgcn) ||
-            vts is < 1 or > 99 || pgcn is < 1 or > 999)
+            (vts == 0 ? pgcn is < 0 or > 99999 : vts is < 0 or > 99 || pgcn is < 1 or > 999))
             return false;
         title = new DvdTitleRef(vts, pgcn);
         return true;

@@ -178,6 +178,12 @@ public sealed class TvChannel
     public string? TvgName { get; set; }
     public required string Name { get; set; }
 
+    /// <summary>Renamed by an admin: refreshes and rescans keep the name.</summary>
+    public bool NameLocked { get; set; }
+
+    /// <summary>The name the source gives, also while an admin's shows. Null until the next refresh for channels renamed before it was kept.</summary>
+    public string? SourceName { get; set; }
+
     /// <summary>
     /// The channel number as shown ("5", "5.1"), unique over every source (<see cref="StroopwafelCast.Core.LiveTv.ChannelNumbering"/>, set when
     /// channels are mapped); <see cref="SortNumber"/> orders by it.
@@ -187,8 +193,17 @@ public sealed class TvChannel
     /// <summary>The number the source gives: the playlist's tvg-chno (or a numeric channel-id), the broadcast's LCN.</summary>
     public string? SourceNumber { get; set; }
 
+    /// <summary>The number an admin gave: it claims before every source's.</summary>
+    public string? ChosenNumber { get; set; }
+
     public double SortNumber { get; set; }
     public string? Group { get; set; }
+
+    /// <summary>The group is an admin's: refreshes and rescans keep it.</summary>
+    public bool GroupLocked { get; set; }
+
+    /// <summary>The group the source gives, also while an admin's shows.</summary>
+    public string? SourceGroup { get; set; }
 
     /// <summary>What the playlist's link says (its extension); <see cref="SniffedKind"/> overrides it.</summary>
     public ChannelKind Kind { get; set; }
@@ -215,6 +230,11 @@ public sealed class TvChannel
     public string? UserAgent { get; set; }
 
     public string? Referrer { get; set; }
+
+    /// <summary>
+    /// Deleted by an admin. The row stays, so a refresh or rescan recognises the channel and leaves it deleted, and
+    /// restoring brings everything back.
+    /// </summary>
     public bool Hidden { get; set; }
 
     /// <summary>

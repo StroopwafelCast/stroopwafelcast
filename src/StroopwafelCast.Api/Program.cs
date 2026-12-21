@@ -130,6 +130,7 @@ builder.Services.AddSingleton<LibraryWatcher>();
 builder.Services.AddSingleton<VideoFrames>();
 builder.Services.AddSingleton<ImageStore>();
 builder.Services.AddSingleton<CollectionImages>();
+builder.Services.AddSingleton<ChannelLogos>();
 builder.Services.AddSingleton<UserImages>();
 builder.Services.AddSingleton<ArtworkPrefetcher>();
 
@@ -170,6 +171,7 @@ builder.Services.AddSingleton<JellyfinSignIns>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Discs.DvdCatalog>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Discs.BlurayCatalog>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Discs.DvdMenuPreparer>();
+builder.Services.AddSingleton<StroopwafelCast.Core.Discs.DiscExtras>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Activity.MediaWorkGate>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Trickplay.TrickplayStore>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Trickplay.TrickplayService>();
@@ -267,22 +269,25 @@ builder.Services.AddSingleton<IHostPaths>(new HostPaths(builder.Environment.Cont
 builder.Services.AddSingleton<IRadioBackend>(sp =>
 {
     var o = sp.GetRequiredService<IOptions<StroopwafelCastOptions>>().Value.Radio.Tuners;
-    if (!o.Usable) return new NoRadioBackend();
+    if (!o.Enabled) return new NoRadioBackend();
+    var loggers = sp.GetRequiredService<ILoggerFactory>();
+    if (!o.Usable) return new NetworkRadioBackend(new NoRadioBackend(), loggers); // Windows: only sticks on other devices
     if (o.Simulate is { Length: > 0 } simulate)
     {
         simulate = Path.GetFullPath(simulate, sp.GetRequiredService<IWebHostEnvironment>().ContentRootPath);
-        sp.GetRequiredService<ILoggerFactory>().CreateLogger("StroopwafelCast.Radio").LogWarning("Radio tuners are simulated ({File})", simulate);
-        return new SimulatedRadioBackend(SimulatedRadioSetup.Load(simulate), sp.GetRequiredService<ILoggerFactory>());
+        loggers.CreateLogger("StroopwafelCast.Radio").LogWarning("Radio tuners are simulated ({File})", simulate);
+        return new NetworkRadioBackend(new SimulatedRadioBackend(SimulatedRadioSetup.Load(simulate), loggers), loggers);
     }
-    return new LibRtlSdrBackend(sp.GetRequiredService<ILoggerFactory>());
+    return new NetworkRadioBackend(new LibRtlSdrBackend(loggers), loggers);
 });
 builder.Services.AddSingleton<WelleDecoders>();
-builder.Services.AddSingleton<IDabDecoders>(sp => sp.GetRequiredService<IRadioBackend>() is SimulatedRadioBackend simulated
+builder.Services.AddSingleton<IDabDecoders>(sp => sp.GetRequiredService<IRadioBackend>() is NetworkRadioBackend { Sticks: SimulatedRadioBackend simulated }
     ? new SimulatedDabDecoders(simulated)
     : sp.GetRequiredService<WelleDecoders>());
 builder.Services.AddSingleton<RadioPool>();
 builder.Services.AddSingleton<IRadioTuners>(sp => sp.GetRequiredService<RadioPool>());
 builder.Services.AddSingleton<RadioScanner>();
+builder.Services.AddSingleton<AntennaMeter>();
 builder.Services.AddSingleton<RadioInbox>();
 builder.Services.AddSingleton<RadioStore>();
 builder.Services.AddSingleton<RadioLogos>();

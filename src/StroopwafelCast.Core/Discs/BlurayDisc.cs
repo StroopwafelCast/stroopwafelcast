@@ -58,9 +58,9 @@ public sealed record BlurayPart(string Clip, ClipReader File, long In, long Out,
 }
 
 /// <summary>
-/// A decrypted Blu-ray image's main film, read from the disc's own tables: the playlist (which parts of which clips, their
-/// tracks, languages and chapters) and each clip's seek table, so a stream starts at a picture without searching for
-/// it. Menus (often Java programs) and the disc's other videos aren't read.
+/// A video on a decrypted Blu-ray image (its main film, or one of its <see cref="Extras"/>), read from the disc's own
+/// tables: the playlist (which parts of which clips, their tracks, languages and chapters) and each clip's seek table, so
+/// a stream starts at a picture without searching for it. Menus (often Java programs) aren't read.
 /// </summary>
 public sealed class BlurayDisc
 {
@@ -70,8 +70,13 @@ public sealed class BlurayDisc
     /// <summary>A playlist with the same clip more often than this is a loop (a menu's background), not a film.</summary>
     private const int MaxRepeats = 2;
 
-    private BlurayDisc(int playlist, IReadOnlyList<BlurayPart> parts, IReadOnlyList<BlurayTrack> tracks, IReadOnlyList<double> chapters)
+    private readonly IReadOnlyList<BlurayPlaylist> _playlists;
+    private readonly BlurayPlaylist _main;
+
+    private BlurayDisc(IReadOnlyList<BlurayPlaylist> playlists, BlurayPlaylist main, int playlist, IReadOnlyList<BlurayPart> parts,
+        IReadOnlyList<BlurayTrack> tracks, IReadOnlyList<double> chapters)
     {
+        (_playlists, _main) = (playlists, main);
         Playlist = playlist;
         Parts = parts;
         Tracks = tracks;
@@ -80,6 +85,13 @@ public sealed class BlurayDisc
 
     /// <summary>The number of the film's playlist (<c>00100.mpls</c> is 100).</summary>
     public int Playlist { get; }
+
+    /// <summary>Whether this is the main film, not another video on the disc.</summary>
+    public bool IsMain => Playlist == _main.Number;
+
+    /// <summary>The disc's other videos (<see cref="ExtrasOf"/>).</summary>
+    public IReadOnlyList<BlurayPlaylist> Extras(double minSeconds) => ExtrasOf(_playlists, _main, minSeconds);
+
     public IReadOnlyList<BlurayPart> Parts { get; }
     public IReadOnlyList<BlurayTrack> Tracks { get; }
 
@@ -131,8 +143,11 @@ public sealed class BlurayDisc
         return Math.Max(part.Start, part.Start + part.KeyAt(at - part.Start).Pts - part.In) / (double)Clock;
     }
 
-    /// <summary>Reads the main film of the image at <paramref name="path"/>; throws <see cref="DvdException"/> with a message for Needs attention.</summary>
-    public static BlurayDisc Open(string path)
+    /// <summary>
+    /// Reads the main film of the image at <paramref name="path"/>, or the video of another <paramref name="playlist"/>;
+    /// throws <see cref="DvdException"/> with a message for Needs attention.
+    /// </summary>
+    public static BlurayDisc Open(string path, int? playlist = null)
     {
         using var stream = DvdSource.OpenRead(path);
         var udf = UdfReader.Read(stream);
@@ -145,16 +160,18 @@ public sealed class BlurayDisc
         {
             if (entry.IsDirectory || !entry.Name.EndsWith(".mpls", StringComparison.OrdinalIgnoreCase)) continue;
             if (!int.TryParse(entry.Name.AsSpan(0, entry.Name.Length - 5), out var number)) continue;
-            if (BlurayPlaylist.Parse(number, ReadFile(stream, entry)) is { } playlist) playlists.Add(playlist);
+            if (BlurayPlaylist.Parse(number, ReadFile(stream, entry)) is { } parsed) playlists.Add(parsed);
         }
         var main = MainOf(playlists) ?? throw new DvdException("The disc has no film to play.");
+        var chosen = playlist is not { } wanted ? main
+            : playlists.FirstOrDefault(p => p.Number == wanted && p.Tracks.Count > 0) ?? throw new DvdException($"The disc has no video {wanted}.");
 
         var clips = List("STREAM").Where(e => !e.IsDirectory).ToDictionary(e => e.Name, StringComparer.OrdinalIgnoreCase);
         var infos = List("CLIPINF").Where(e => !e.IsDirectory).ToDictionary(e => e.Name, StringComparer.OrdinalIgnoreCase);
-        var tracks = main.Tracks;
+        var tracks = chosen.Tracks;
         var parts = new List<BlurayPart>();
         long start = 0;
-        foreach (var item in main.Items)
+        foreach (var item in chosen.Items)
         {
             if (!clips.TryGetValue(item.Clip + ".m2ts", out var clip)) throw new DvdException($"The disc's clip {item.Clip} is missing.");
             if (!infos.TryGetValue(item.Clip + ".clpi", out var info)) throw new DvdException($"The disc's clip information {item.Clip} is missing.");
@@ -165,7 +182,7 @@ public sealed class BlurayDisc
         }
         foreach (var part in parts.DistinctBy(p => p.Clip))
             if (part.File.IsEncrypted()) throw new DvdException("Encrypted Blu-ray: only unencrypted copies can be played.");
-        return new BlurayDisc(main.Number, parts, tracks, main.ChapterTimes());
+        return new BlurayDisc(playlists, main, chosen.Number, parts, tracks, chosen.ChapterTimes());
     }
 
     /// <summary>
@@ -174,11 +191,32 @@ public sealed class BlurayDisc
     /// </summary>
     public static BlurayPlaylist? MainOf(IReadOnlyList<BlurayPlaylist> playlists)
     {
-        var films = playlists
-            .Where(p => p.Tracks.Count > 0 && p.Length > 0 && p.Items.GroupBy(i => (i.Clip, i.In)).All(g => g.Count() <= MaxRepeats)).ToList();
+        var films = playlists.Where(p => p.Tracks.Count > 0 && p.Length > 0 && !IsLoop(p)).ToList();
         if (films.Count == 0) return null;
         var longest = films.Max(p => p.Length);
         return films.Where(p => p.Length >= longest - Clock).OrderByDescending(p => p.Tracks.Count).ThenBy(p => p.Number).First();
+    }
+
+    private static bool IsLoop(BlurayPlaylist playlist) => playlist.Items.GroupBy(i => (i.Clip, i.In)).Any(g => g.Count() > MaxRepeats);
+
+    /// <summary>
+    /// The disc's other videos for the item page, as <see cref="DvdExtras"/> chooses a DVD's: at least
+    /// <paramref name="minSeconds"/> long, not a loop, not mostly the film (it again for another region, another cut), and
+    /// the same parts once. Those without sound are left out: they're menu backgrounds and warnings.
+    /// </summary>
+    public static IReadOnlyList<BlurayPlaylist> ExtrasOf(IReadOnlyList<BlurayPlaylist> playlists, BlurayPlaylist main, double minSeconds)
+    {
+        var extras = new List<BlurayPlaylist>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var p in playlists.OrderBy(p => p.Number))
+        {
+            if (p.Number == main.Number || p.Length < minSeconds * Clock || p.Tracks.All(t => t.Type != "audio") || IsLoop(p)) continue;
+            var shared = p.Items.Sum(i => main.Items.Where(m => m.Clip == i.Clip && m.Clock == i.Clock)
+                .Sum(m => Math.Max(0, Math.Min(i.Out, m.Out) - Math.Max(i.In, m.In))));
+            if (shared * 2 > p.Length) continue;
+            if (seen.Add(string.Join(',', p.Items.Select(i => $"{i.Clip}/{i.Clock}/{i.In}/{i.Out}")))) extras.Add(p);
+        }
+        return extras;
     }
 
     private static UdfReader.Entry? Folder(IReadOnlyList<UdfReader.Entry> entries, string name) =>
@@ -209,6 +247,10 @@ public sealed class BlurayDisc
         await using (var head = new BlurayStream(this, played, 0)) found = await ffprobe.ProbePipeAsync(head, "mpegts", ct);
         return Describe(found);
     }
+
+    /// <summary><see cref="ProbeAsync"/>, read once for this opened disc (an extra's isn't stored like the film's).</summary>
+    public async Task<ProbeResult> DetailsAsync(FfprobeService ffprobe, CancellationToken ct) => _details ??= await ProbeAsync(ffprobe, ct);
+    private ProbeResult? _details;
 
     /// <summary>Puts ffprobe's details (its streams are in <see cref="Tracks"/>' order) on the disc's tracks.</summary>
     internal ProbeResult Describe(ProbeResult found)
@@ -264,14 +306,18 @@ public sealed class BlurayCatalog
 
     private sealed record Entry(string Stamp, BlurayDisc Disc, DateTime UsedAt);
 
-    private readonly ConcurrentDictionary<string, Entry> _entries = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<(string Path, int? Playlist), Entry> _entries = new();
 
-    /// <summary>The film on the image at <paramref name="path"/>; throws <see cref="DvdException"/> or an I/O exception.</summary>
-    public BlurayDisc Get(string path, long size, DateTime modified)
+    /// <summary>
+    /// The film on the image at <paramref name="path"/>, or the video of another <paramref name="playlist"/>; throws
+    /// <see cref="DvdException"/> or an I/O exception.
+    /// </summary>
+    public BlurayDisc Get(string path, long size, DateTime modified, int? playlist = null)
     {
         var stamp = DvdCatalog.Stamp(size, modified);
-        if (!_entries.TryGetValue(path, out var entry) || entry.Stamp != stamp) entry = new Entry(stamp, BlurayDisc.Open(path), default);
-        _entries[path] = entry with { UsedAt = DateTime.UtcNow };
+        var key = (path, playlist);
+        if (!_entries.TryGetValue(key, out var entry) || entry.Stamp != stamp) entry = new Entry(stamp, BlurayDisc.Open(path, playlist), default);
+        _entries[key] = entry with { UsedAt = DateTime.UtcNow };
         if (_entries.Count > Keep)
             foreach (var old in _entries.OrderBy(e => e.Value.UsedAt).Take(_entries.Count - Keep).ToList())
                 _entries.TryRemove(old);
