@@ -37,6 +37,7 @@ public sealed class RadioScanner(ILogger<RadioScanner> logger)
     public static TimeSpan DabSlideListen { get; set; } = TimeSpan.FromSeconds(60);
     public static TimeSpan DabSlideQuiet { get; set; } = TimeSpan.FromSeconds(25);
     private const int FftSize = 2048;
+    private const double MonoQualityDb = 18;
 
     /// <param name="haveLogos">DAB+ stations (SId) that have a logo already: their pictures are taken if they come, not waited for.</param>
     public async Task<RadioScanResult> ScanAsync(RadioPool.ScanTuner tuner, bool fm, bool dab, IReadOnlySet<int> haveLogos,
@@ -45,6 +46,12 @@ public sealed class RadioScanner(ILogger<RadioScanner> logger)
         var fmStations = new List<ScannedFmStation>();
         var ensembles = new List<ScannedEnsemble>();
         var found = 0;
+        var codes = new HashSet<int>(); // a station on FM and DAB+ counts once
+        // One count over both bands, so the progress never goes back. FM: half for measuring the band, half for listening
+        // to its carriers (how many isn't known before).
+        var fmWindows = fm ? FmWindows().Count : 0;
+        var fmSteps = 2 * fmWindows;
+        var steps = fmSteps + (dab ? DabChannels.All.Count : 0);
         var cancelled = false;
         string? problem = null;
         try
@@ -53,14 +60,14 @@ public sealed class RadioScanner(ILogger<RadioScanner> logger)
             {
                 // A fixed gain for FM (~30 dB, as rtl_power found every station with); the tuner's AGC overloads on
                 // strong local transmitters and lifts the floor.
-                tuner.Source.SetGain(297);
+                tuner.Source.SetGain(RadioPool.FmGain);
                 var windows = FmWindows();
                 var spectrum = new Dictionary<long, double>();
                 for (var w = 0; w < windows.Count; w++)
                 {
                     ct.ThrowIfCancellationRequested();
                     var centre = windows[w];
-                    progress(new RadioScanProgress(w, windows.Count + 38, $"FM {Mhz(centre)} MHz", found));
+                    progress(new RadioScanProgress(w, steps, $"FM {Mhz(centre)} MHz", found));
                     var iq = await tuner.CaptureAsync(centre, RadioPool.FmRate, 0.25, ct);
                     // Windows overlap: a channel keeps its strongest measurement.
                     foreach (var (f, db) in ChannelPowers(iq, centre, RadioPool.FmRate))
@@ -71,13 +78,18 @@ public sealed class RadioScanner(ILogger<RadioScanner> logger)
                 logger.LogDebug("Radio scan: FM floor {Floor:0.0} dB; strongest {Channels}", floor,
                     string.Join(", ", spectrum.OrderByDescending(kv => kv.Value).Take(25).Select(kv => $"{Mhz(kv.Key)} +{kv.Value - floor:0}")));
                 logger.LogInformation("Radio scan: FM carriers at {Frequencies}", string.Join(", ", candidates.Select(c => Mhz(c.Frequency))));
-                foreach (var group in Groups(candidates))
+                var groups = Groups(candidates);
+                for (var g = 0; g < groups.Count; g++)
                 {
                     ct.ThrowIfCancellationRequested();
-                    progress(new RadioScanProgress(windows.Count, windows.Count + 38, $"FM {string.Join(", ", group.Members.Select(m => Mhz(m.Frequency)))} MHz", found));
-                    var heard = await ListenFmAsync(tuner, group.Centre, group.Members, ct);
+                    var group = groups[g];
+                    // Each station counts as soon as its code is in.
+                    void Heard(double share, IEnumerable<int> pis) => progress(new RadioScanProgress(fmWindows + (int)(fmWindows * (g + share) / groups.Count), steps,
+                        $"FM {string.Join(", ", group.Members.Select(m => Mhz(m.Frequency)))} MHz", found + pis.Distinct().Count(pi => !codes.Contains(pi))));
+                    Heard(0, []);
+                    var heard = await ListenFmAsync(tuner, group.Centre, group.Members, Heard, ct);
                     fmStations.AddRange(heard);
-                    found += heard.Count;
+                    found += heard.Count(s => s.Pi is not { } pi || codes.Add(pi));
                 }
             }
             if (dab)
@@ -88,18 +100,18 @@ public sealed class RadioScanner(ILogger<RadioScanner> logger)
                 {
                     ct.ThrowIfCancellationRequested();
                     var (channel, hz) = DabChannels.All[i];
-                    progress(new RadioScanProgress(i, DabChannels.All.Count, $"DAB+ {channel}", found));
+                    progress(new RadioScanProgress(fmSteps + i, steps, $"DAB+ {channel}", found));
                     var iq = await tuner.CaptureAsync(hz, RadioPool.DabRate, 0.3, ct);
                     if (!NullSymbols.Detect(iq)) continue;
-                    void Found(int n, string? more) =>
-                        progress(new RadioScanProgress(i, DabChannels.All.Count, $"DAB+ {channel} · {n} stations{more}", found + n));
+                    void Found(IReadOnlyList<DabService> stations, string? more) => progress(new RadioScanProgress(fmSteps + i, steps,
+                        $"DAB+ {channel} · {stations.Count} stations{more}", found + stations.Count(s => !codes.Contains(s.Sid & 0xFFFF))));
                     var (ensemble, snr) = await ReadEnsembleAsync(tuner, channel, hz, haveLogos, Found, ct);
                     // A marginal ensemble (SNR 8–9 here) doesn't always sync on the first go: once more with a fresh decoder.
                     if (ensemble is null && snr >= 6) (ensemble, _) = await ReadEnsembleAsync(tuner, channel, hz, haveLogos, Found, ct);
                     if (ensemble is not null)
                     {
                         ensembles.Add(ensemble);
-                        found += ensemble.Services.Count;
+                        found += ensemble.Services.Count(s => codes.Add(s.Sid & 0xFFFF));
                     }
                 }
             }
@@ -181,9 +193,10 @@ public sealed class RadioScanner(ILogger<RadioScanner> logger)
         return groups;
     }
 
-    private async Task<List<ScannedFmStation>> ListenFmAsync(RadioPool.ScanTuner tuner, long centre, List<(long Frequency, double Db)> members, CancellationToken ct)
+    private async Task<List<ScannedFmStation>> ListenFmAsync(RadioPool.ScanTuner tuner, long centre, List<(long Frequency, double Db)> members,
+        Action<double, IEnumerable<int>> heard, CancellationToken ct)
     {
-        tuner.Source.SetGain(297);
+        tuner.Source.SetGain(RadioPool.FmGain);
         tuner.Source.Tune(centre, RadioPool.FmRate);
         var receivers = members.Select(m => (m.Frequency, m.Db, Receiver: new FmReceiver(m.Frequency - centre, RadioPool.FmRate))).ToList();
         var subscriptions = receivers.Select(r =>
@@ -201,6 +214,7 @@ public sealed class RadioScanner(ILogger<RadioScanner> logger)
             while (clock.Elapsed < TimeSpan.FromSeconds(FmListenSeconds))
             {
                 await Task.Delay(250, ct);
+                heard(Math.Min(1, clock.Elapsed.TotalSeconds / FmListenSeconds), receivers.Select(r => r.Receiver.Rds.Pi).OfType<int>());
                 if (clock.Elapsed > TimeSpan.FromSeconds(3) && receivers.All(r => r.Receiver.Rds.Pi is not null && r.Receiver.Rds.Name is not null)) break;
             }
         }
@@ -208,15 +222,15 @@ public sealed class RadioScanner(ILogger<RadioScanner> logger)
         {
             foreach (var s in subscriptions) s.Dispose();
         }
-        // A station: it has RDS or a stereo pilot (a peak without either is noise or a neighbour's edge).
-        return receivers.Where(r => r.Receiver.Rds.Pi is not null || r.Receiver.Stereo)
+        // A station: it has RDS or a stereo pilot, or it's a clean mono one (else noise or a neighbour's edge).
+        return receivers.Where(r => r.Receiver.Rds.Pi is not null || r.Receiver.Stereo || r.Receiver.QualityDb >= MonoQualityDb)
             .Select(r => new ScannedFmStation(r.Frequency, r.Receiver.Rds.Pi, r.Receiver.Rds.Name, r.Receiver.Rds.DynamicName, r.Receiver.Rds.Pty,
                 Math.Round(r.Receiver.QualityDb, 1), r.Receiver.Stereo))
             .ToList();
     }
 
     private async Task<(ScannedEnsemble? Ensemble, double Snr)> ReadEnsembleAsync(RadioPool.ScanTuner tuner, string channel, long hz,
-        IReadOnlySet<int> haveLogos, Action<int, string?> found, CancellationToken ct)
+        IReadOnlySet<int> haveLogos, Action<IReadOnlyList<DabService>, string?> found, CancellationToken ct)
     {
         var (decoder, server) = await tuner.DecodeAsync(channel, hz, ct, everyService: true);
         await using (server)
@@ -237,8 +251,8 @@ public sealed class RadioScanner(ILogger<RadioScanner> logger)
             {
                 await Task.Delay(1000, ct);
                 if (await ReadAsync() is not { } ensemble) continue;
-                var audio = ensemble.Services.Count(s => s.Audio && s.Label.Length > 0);
-                if (best is null || audio > best.Services.Count(s => s.Audio && s.Label.Length > 0))
+                var audio = ensemble.Services.Where(s => s.Audio && s.Label.Length > 0).ToList();
+                if (best is null || audio.Count > best.Services.Count(s => s.Audio && s.Label.Length > 0))
                 {
                     best = ensemble;
                     stableSince.Restart();
@@ -246,14 +260,14 @@ public sealed class RadioScanner(ILogger<RadioScanner> logger)
                 }
                 else best = best with { Snr = Math.Max(best.Snr, ensemble.Snr) };
                 // Complete once the list hasn't grown for 4 s.
-                if (audio > 0 && stableSince.Elapsed > TimeSpan.FromSeconds(4)) break;
+                if (audio.Count > 0 && stableSince.Elapsed > TimeSpan.FromSeconds(4)) break;
             }
             if (best is null || best.Services.Count == 0)
                 logger.LogInformation("Radio scan: DAB+ {Channel} gave no stations (SNR {Snr}); decoder: {Log}", channel, best?.Snr,
                     (decoder as WelleDecoder)?.ErrorTail ?? "");
             if (best is null) return (null, 0);
             var stations = best.Services.Where(s => s.Audio && s.Label.Length > 0).ToList();
-            var slides = await SlidesAsync(ReadAsync, decoder, stations, haveLogos, n => found(stations.Count, n), ct);
+            var slides = await SlidesAsync(ReadAsync, decoder, stations, haveLogos, n => found(stations, n), ct);
             var services = stations.Select(s => new ScannedDabService(s.Sid, s.Label, s.Pty, s.Bitrate, slides.GetValueOrDefault(s.Sid))).ToList();
             logger.LogInformation("Radio scan: DAB+ {Channel} '{Label}' SNR {Snr} dB, {Count} stations, {Slides} with a slideshow picture",
                 channel, best.Label, best.Snr, services.Count, slides.Count);
@@ -308,11 +322,17 @@ public sealed class RadioScanner(ILogger<RadioScanner> logger)
 /// </summary>
 public static class NullSymbols
 {
-    public static bool Detect(ReadOnlySpan<byte> iq, int rate = RadioPool.DabRate)
+    public static bool Detect(ReadOnlySpan<byte> iq, int rate = RadioPool.DabRate) => SnrDb(iq, rate) is not null;
+
+    /// <summary>
+    /// The signal over the noise (dB), or null without a transmission: the null symbols hold only noise, the rest of the
+    /// frame signal and noise. Under about 3 dB no null symbol is found.
+    /// </summary>
+    public static double? SnrDb(ReadOnlySpan<byte> iq, int rate)
     {
         const int block = 128;
         var blocks = iq.Length / 2 / block;
-        if (blocks < 100) return false;
+        if (blocks < 100) return null;
         var power = new double[blocks];
         for (var b = 0; b < blocks; b++)
         {
@@ -326,7 +346,7 @@ public static class NullSymbols
             power[b] = sum / block;
         }
         var median = power.Order().ElementAt(blocks / 2);
-        var runs = new List<int>();
+        var runs = new List<(int Start, int End)>();
         var start = -1;
         for (var b = 0; b < blocks; b++)
         {
@@ -334,7 +354,7 @@ public static class NullSymbols
             if (quiet && start < 0) start = b;
             if (!quiet && start >= 0)
             {
-                if (b - start is >= 12 and <= 40) runs.Add(start);
+                if (b - start is >= 12 and <= 40) runs.Add((start, b));
                 start = -1;
             }
         }
@@ -342,9 +362,16 @@ public static class NullSymbols
         for (var i = 0; i < runs.Count; i++)
             for (var j = i + 1; j < runs.Count; j++)
             {
-                var gap = (runs[j] - runs[i]) / frame;
-                if (Math.Abs(gap - Math.Round(gap)) < 0.05 && Math.Round(gap) >= 1) return true;
+                var gap = (runs[j].Start - runs[i].Start) / frame;
+                if (Math.Abs(gap - Math.Round(gap)) < 0.05 && Math.Round(gap) >= 1)
+                {
+                    // Without the edge blocks, which hold some signal.
+                    var noise = (Mean(runs[i]) + Mean(runs[j])) / 2;
+                    return 10 * Math.Log10(median / Math.Max(noise, 1e-3) - 1);
+                }
             }
-        return false;
+        return null;
+
+        double Mean((int Start, int End) run) => power[(run.Start + 2)..(run.End - 2)].Average();
     }
 }

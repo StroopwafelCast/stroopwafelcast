@@ -26,9 +26,31 @@ These are the low-cost, generic radio sticks (RTL2832U).
 2. In `compose.yaml`, remove the `#` in front of the `/dev/bus/usb` line under `volumes:`. Also remove it in front of the
    `device_cgroup_rules:` lines.
 3. Run `docker compose up -d`. StroopwafelCast also finds a stick that you connect later.
-4. Go to Administration → **Radio** → **Add** → **Radio tuner**, choose the stick, and select **Scan**.
+4. Go to Administration → **Radio** → **Add** → **RTL-SDR stick**. Choose the stick, the bands and your antenna.
+5. Place the antenna as the drawing shows. Move it until the signal is as strong as possible.
+6. Select **Scan for stations**.
+
+If you move the antenna later, select the antenna icon next to the tuner. You see the signal again, and a new scan
+finds the stations. Nobody can listen to the stick during this time.
 
 While a channel or station of a stick plays, bars next to its name show the signal. Turn the antenna to get more bars.
+
+### A stick on another device
+
+The best place for the antenna is often not near the server. You can connect the stick to another device, for example a
+Raspberry Pi near a window. That device then sends the signal through your network.
+
+1. Install the `rtl-sdr` package on that device (Debian/Ubuntu: `apt install rtl-sdr`).
+2. Connect the stick to that device, and run `rtl_tcp -a 0.0.0.0`. Keep it running.
+3. Go to Administration → **Radio** → **Add** → **RTL-TCP server**, and enter the IP address of that device.
+
+Use a network cable. The device sends approximately 33 Mbit/s while a person listens, and Wi-Fi is often not stable
+enough. A scan takes longer than with a stick in the server.
+
+> [!WARNING]
+> `rtl_tcp` has no password. Use it only in your home network, and do not open its port to the internet.
+
+### Sharing the stick
 
 StroopwafelCast opens a stick only while a person uses it. Other programs can use the stick at all other times.
 StroopwafelCast never uses an RTL-SDR stick as a TV tuner.

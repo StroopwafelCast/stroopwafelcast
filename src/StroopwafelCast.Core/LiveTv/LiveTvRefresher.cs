@@ -270,7 +270,7 @@ public sealed class LiveTvRefresher(
 
         var existing = await db.TvChannels.Where(c => c.M3uSourceId == sourceId).ToListAsync(ct);
         var matches = ChannelMatcher.Match(
-            existing.Select(c => (c.Id, new ChannelIdentity(c.TvgId, c.StreamUrl, c.Name))).ToList(),
+            existing.Select(c => (c.Id, new ChannelIdentity(c.TvgId, c.StreamUrl, c.SourceName ?? c.Name))).ToList(),
             playlist.Entries.Select(e => new ChannelIdentity(e.TvgId, e.Url, e.Name)).ToList());
         var byId = existing.ToDictionary(c => c.Id);
         var kept = new HashSet<Guid>();
@@ -298,9 +298,11 @@ public sealed class LiveTvRefresher(
             channel.Position = i;
             channel.TvgId = Limit(entry.TvgId, 256);
             channel.TvgName = Limit(entry.TvgName, 256);
-            channel.Name = Limit(entry.Name, 256)!;
+            channel.SourceName = Limit(entry.Name, 256)!;
+            if (!channel.NameLocked) channel.Name = channel.SourceName;
             channel.SourceNumber = ChannelNumbering.Given(entry.Number); // the number shown is set by RemapAsync
-            channel.Group = Limit(entry.Group, 256);
+            channel.SourceGroup = Limit(entry.Group, 256);
+            if (!channel.GroupLocked) channel.Group = channel.SourceGroup;
             channel.Kind = entry.Kind;
             channel.LogoUrl = entry.Logo is { Length: <= 2048 } logo && LiveTvHttp.AsUrl(logo) is not null ? logo : null;
             channel.UserAgent = Limit(entry.UserAgent, 512);
@@ -562,7 +564,7 @@ public sealed class LiveTvRefresher(
         logger.LogInformation("Guide {Name}: {Count} programmes for {Channels} channels", source.Name, programmes.Count, wanted.Count);
     }
 
-    /// <summary>A channel's logo is the playlist's, else its guide channel's icon; one Remote artwork row per channel.</summary>
+    /// <summary>A channel's logo is the playlist's, else its guide channel's icon; an admin's choice shows instead (<see cref="ChannelLogos"/>).</summary>
     private static async Task SyncLogosAsync(StroopwafelCastDbContext db, List<TvChannel> channels, Dictionary<(Guid, string), string> icons, CancellationToken ct)
     {
         var artwork = await db.Artwork.Where(a => a.ChannelId != null).ToListAsync(ct);
@@ -572,30 +574,10 @@ public sealed class LiveTvRefresher(
             var url = channel.LogoUrl
                       ?? (channel.EpgSourceId is { } source && channel.XmltvId is { } xmltv ? icons.GetValueOrDefault((source, xmltv)) : null);
             var rows = byChannel.GetValueOrDefault(channel.Id) ?? [];
-            if (url is null)
-            {
-                db.Artwork.RemoveRange(rows);
-                channel.LogoImageId = null;
-                channel.LogoImageHash = null;
-                continue;
-            }
-            var art = rows.FirstOrDefault();
-            db.Artwork.RemoveRange(rows.Skip(1));
-            var hash = UrlHash(url);
-            if (art is null)
-            {
-                art = new Artwork { ChannelId = channel.Id, Kind = ArtKind.Logo, Source = ArtworkSource.Remote, Hash = hash, RemoteUrl = url };
-                db.Artwork.Add(art);
-            }
-            else if (art.RemoteUrl != url)
-            {
-                art.RemoteUrl = url;
-                art.Hash = hash;
-                art.Width = null;
-                art.Height = null;
-            }
-            channel.LogoImageId = art.Id;
-            channel.LogoImageHash = art.Hash;
+            var shown = ChannelLogos.Sync(db, rows, url,
+                hash => new Artwork { ChannelId = channel.Id, Kind = ArtKind.Logo, Source = ArtworkSource.Remote, Hash = hash, RemoteUrl = url });
+            channel.LogoImageId = shown?.Id;
+            channel.LogoImageHash = shown?.Hash;
         }
         // Rows of channels that no longer exist cascade away with them.
     }

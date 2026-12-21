@@ -10,6 +10,7 @@ using StroopwafelCast.Core.LiveTv;
 using StroopwafelCast.Core.LiveTv.Tuners;
 using StroopwafelCast.Core.Music;
 using StroopwafelCast.Core.Music.Online;
+using StroopwafelCast.Core.Radio;
 using StroopwafelCast.Core.Scanning;
 using StroopwafelCast.Core.Tasks;
 using StroopwafelCast.Core.Segments;
@@ -51,7 +52,7 @@ public static class TaskEndpoints
 
     private static async Task<List<SystemTask>> ListAsync(StroopwafelCastDbContext db, TaskBoard board, ScanProgress scans, ArtworkPrefetcher artwork,
         MusicInfoService music, DvdMenuPreparer discs, TrickplayService trickplay, SegmentService segments, LoudnessService loudness, LiveTvQueue liveTv,
-        TunerQueue tunerQueue, IOptions<StroopwafelCastOptions> options, CancellationToken ct)
+        TunerQueue tunerQueue, RadioQueue radioQueue, IOptions<StroopwafelCastOptions> options, CancellationToken ct)
     {
         var o = options.Value;
         var list = new List<SystemTask>();
@@ -115,6 +116,8 @@ public static class TaskEndpoints
                     g.LastError, $"{g.ProgrammeCount} programmes",
                     auto ? LiveTvRefreshService.NextDue(g.LastAttemptAt, g.LastError, g.RefreshHours) ?? DateTime.UtcNow : null, auto));
         }
+        foreach (var t in await db.RadioTunerSources.AsNoTracking().OrderBy(t => t.Name).ToListAsync(ct))
+            list.Add(RadioScan(t, radioQueue));
         if (playlists.Any(p => p.Purpose == SourcePurpose.Tv) || await db.TunerSources.AnyAsync(ct))
         {
             var last = board.Last(LiveTvRefreshService.PlanTaskKey);
@@ -143,6 +146,22 @@ public static class TaskEndpoints
         new(key, Live, name, description, busy ? SystemTaskState.Running : SystemTaskState.Idle, null, null, null, lastAttempt,
             lastAttempt is null ? null : error is null ? TaskResult.Ok : TaskResult.Failed, lastAttempt is null ? null : error ?? summary, next,
             auto ? null : "Off");
+
+    private static SystemTask RadioScan(RadioTunerSource t, RadioQueue queue)
+    {
+        var scanning = queue.IsScanning(t.Id);
+        // Without a total, it still waits for its turn.
+        var progress = queue.Progress(t.Id) is { Total: > 0 } p ? p : null;
+        TaskResult? last = t.LastScanAt is null ? null : t.LastError is null ? TaskResult.Ok
+            // An error next to stations found, or a scan someone stopped, is no failure.
+            : t.LastError == RadioStore.Stopped || RadioStore.Summary(t.ScanSummaryJson)?.At == t.LastScanAt ? TaskResult.Partial : TaskResult.Failed;
+        return new SystemTask($"radio-scan:{t.Id}", Live, $"Scan {t.Name}", "Looks for the radio stations that the stick receives.",
+            !scanning ? SystemTaskState.Idle : progress is null ? SystemTaskState.Queued : SystemTaskState.Running,
+            progress?.Done, progress?.Total,
+            // Where it is, until there is something to count: FM is measured whole before the first station.
+            progress?.Found switch { null => null, 0 => progress.Current, 1 => "1 station found", var n => $"{n} stations found" },
+            t.LastScanAt, last, t.LastScanAt is null ? null : t.LastError ?? $"{t.StationCount} stations", null, "When you start it");
+    }
 
     private static string ScanDescription(LibraryType type, bool online) => type switch
     {
@@ -196,7 +215,7 @@ public static class TaskEndpoints
 
     private static async Task<Results<Accepted, NotFound, Conflict<string>>> RunAsync(string key, StroopwafelCastDbContext db, ScanQueue scans,
         ArtworkPrefetcher artwork, MusicInfoService music, DvdMenuPreparer discs, TrickplayService trickplay, SegmentService segments,
-        LoudnessService loudness, LiveTvQueue liveTv, TunerQueue tunerQueue, CancellationToken ct)
+        LoudnessService loudness, LiveTvQueue liveTv, TunerQueue tunerQueue, RadioQueue radioQueue, CancellationToken ct)
     {
         var colon = key.IndexOf(':');
         var (kind, idText) = colon < 0 ? (key, null) : (key[..colon], key[(colon + 1)..]);
@@ -239,6 +258,9 @@ public static class TaskEndpoints
                                   && await db.EpgSources.Where(s => s.Id == air && s.Kind == EpgSourceKind.OverTheAir).Select(s => s.TunerSourceId)
                                       .FirstOrDefaultAsync(ct) is { } tuner:
                 tunerQueue.Enqueue(new TunerJob(TunerJobKind.Grab, tuner));
+                break;
+            case "radio-scan" when id is { } radio && await db.RadioTunerSources.AnyAsync(t => t.Id == radio, ct):
+                radioQueue.Enqueue(radio);
                 break;
             case "plan-recordings":
                 liveTv.Enqueue(new LiveTvJob(LiveTvJobKind.PlanRecordings));

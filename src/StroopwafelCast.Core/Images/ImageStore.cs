@@ -83,6 +83,9 @@ public sealed class ImageStore(
     /// <summary>Images admins chose for collections (<see cref="ArtworkSource.Stored"/>).</summary>
     private readonly string _collectionImageDir = Path.Combine(paths.ImagesDir, CollectionImageFolder);
     public const string CollectionImageFolder = "collections";
+    /// <summary>Logos admins chose for TV channels and radio stations (<see cref="ArtworkSource.Stored"/>).</summary>
+    private readonly string _logoDir = Path.Combine(paths.ImagesDir, LogoFolder);
+    public const string LogoFolder = "logos";
     /// <summary>Recordings' pictures: the programme's, and a frame of the recording (<see cref="ArtworkSource.Stored"/>).</summary>
     private readonly string _recordingImageDir = Path.Combine(paths.ImagesDir, RecordingImageFolder);
     public const string RecordingImageFolder = "recordings";
@@ -534,7 +537,7 @@ public sealed class ImageStore(
             // Stored images nothing shows any more (the station or collection went, or another image replaced it). A new
             // one is saved just before its artwork row is written, possibly by another writer: those are left alone for a while.
             var settled = time.GetUtcNow().UtcDateTime - TimeSpan.FromMinutes(10);
-            foreach (var dir in new[] { _radioLogoDir, _collectionImageDir, _recordingImageDir }.Where(Directory.Exists))
+            foreach (var dir in new[] { _radioLogoDir, _collectionImageDir, _logoDir, _recordingImageDir }.Where(Directory.Exists))
             {
                 foreach (var file in Directory.EnumerateFiles(dir))
                     if (!storedFiles.Contains(Path.GetFullPath(file)) && File.GetLastWriteTimeUtc(file) < settled) File.Delete(file);

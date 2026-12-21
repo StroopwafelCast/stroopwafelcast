@@ -2345,6 +2345,33 @@ step(
   "radio: a playlist of internet radio becomes stations; Radio joins the sidebar"
 )
 
+// A station gets another name and logo, goes back to its own, and is deleted and restored.
+const stationTable = page.getByTestId("admin-stations")
+const editDialog = page.getByRole("dialog")
+await page.getByRole("button", { name: "Edit Zulu FM" }).click()
+await editDialog.getByLabel("Name").fill("Renamed FM")
+await editDialog.getByTestId("channel-logo-file").setInputFiles({
+  name: "logo.png",
+  mimeType: "image/png",
+  buffer: Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+    "base64"
+  ),
+})
+await editDialog.getByRole("button", { name: "Save" }).click()
+await editDialog.waitFor({ state: "detached" })
+await page.getByRole("button", { name: "Edit Renamed FM" }).click()
+await editDialog.getByLabel("Name").fill("")
+await editDialog.getByRole("button", { name: "Reset logo" }).click()
+await editDialog.getByRole("button", { name: "Save" }).click()
+await editDialog.waitFor({ state: "detached" })
+await page.getByRole("button", { name: "Delete Zulu FM" }).click()
+await page.getByText("1 deleted · Restore").click()
+await page.getByRole("button", { name: "Restore Zulu FM" }).click()
+await stationTable.getByText("Zulu FM", { exact: true }).waitFor()
+await page.getByTestId("deleted-channels").waitFor({ state: "detached" })
+step("radio: a station is renamed, given a logo, reset, deleted and restored")
+
 await sidebarItem("Radio").click()
 await page.getByTestId("radio-station").filter({ hasText: "Zulu FM" }).click()
 const radioBar = page.getByTestId("radio-bar")
@@ -2476,11 +2503,23 @@ step("radio: a film starting stops the radio")
 await sidebarItem("Administration").click()
 await page.getByRole("tab", { name: "Radio" }).click()
 await page.getByRole("button", { name: "Add", exact: true }).click()
-await page.getByRole("menuitem", { name: "Radio tuner" }).click()
+await page.getByRole("menuitem", { name: "RTL-SDR stick" }).click()
 const tunerAdd = page.getByRole("dialog")
 await tunerAdd.getByRole("radio", { name: /Simulated RTL-SDR/ }).waitFor()
 await shot("26-radio-tuner-add")
-await tunerAdd.getByRole("button", { name: "Add and scan" }).click()
+const tunerNext = () => tunerAdd.getByRole("button", { name: "Next" }).click()
+await tunerNext()
+await tunerAdd.getByRole("radio", { name: /^DAB\+ and FM/ }).waitFor()
+await tunerNext()
+await tunerAdd.getByRole("radio", { name: /Dipole/ }).click()
+await tunerNext()
+// The live signal while placing the antenna: 98.9–104.4 MHz are equally strong here, 11C beats 12C.
+const meter = tunerAdd.getByTestId("antenna-meter")
+await meter.getByText(/^FM 1?\d\d\.\d$/).waitFor({ timeout: 60000 })
+await meter.getByText("DAB+ 11C").waitFor({ timeout: 60000 })
+await meter.getByText("DAB+ 12C").waitFor()
+await shot("26b-radio-antenna")
+await tunerAdd.getByRole("button", { name: "Scan for stations" }).click()
 await tunerAdd.getByTestId("radio-scan").waitFor()
 await page.waitForTimeout(1500)
 await shot("27-radio-tuner-scanning")
@@ -2499,7 +2538,7 @@ await stationRow("NPO Radio 1")
   .waitFor()
 await stationRow("NPO Radio 1").filter({ hasText: "98.9 MHz" }).waitFor()
 step(
-  "radio tuner: scanned, FM and DAB+ merged into one station each (5 stations, 3 on both)"
+  "radio tuner: antenna placed with a live signal, scanned, FM and DAB+ merged into one station each (5 stations, 3 on both)"
 )
 
 // The DAB+ stations have the logos their slideshow sent; Regio FM (FM only) has its initials.
@@ -2812,7 +2851,9 @@ const serverLicenses = page.getByTestId("licenses-server")
 await serverLicenses.getByRole("button", { name: /^Serilog \d/ }).click()
 await serverLicenses.getByText("Apache License").first().waitFor()
 await shot("12c-licenses")
-step("open-source licenses: the web app's and the server's packages, each with its license text")
+step(
+  "open-source licenses: the web app's and the server's packages, each with its license text"
+)
 
 // Logout → login
 await page.goto(BASE + "/")
@@ -2956,9 +2997,7 @@ await importResults.waitFor()
     .getByRole("row", { name: /^John/ })
     .innerText()
   // 5 items there: 4 matched (2 played, 1 resume point, 1 favourite), 1 not here.
-  if (
-    !/4\s+of 5\s+2\s+1\s+1\s+0\s+0\s+1/.test(johnRow.replace(/\n|\t/g, " "))
-  )
+  if (!/4\s+of 5\s+2\s+1\s+1\s+0\s+0\s+1/.test(johnRow.replace(/\n|\t/g, " ")))
     throw new Error(`unexpected preview for John: ${johnRow}`)
   await page
     .getByTestId("import-unmatched")
@@ -3113,7 +3152,9 @@ step(
   await john.getByRole("button", { name: "John" }).click()
   await john.getByRole("menuitem", { name: "Profile…" }).waitFor()
   if (await john.getByRole("menuitem", { name: "Subsonic API…" }).count())
-    throw new Error("the user menu offers Subsonic API… while music apps are off")
+    throw new Error(
+      "the user menu offers Subsonic API… while music apps are off"
+    )
   await john.keyboard.press("Escape")
   await musicAppsSwitch(false).click()
   await musicAppsSwitch(true).waitFor()
@@ -3189,9 +3230,7 @@ await plexWizard.waitFor({ state: "hidden" })
     .getByRole("row", { name: /^John/ })
     .innerText()
   // A resume point on S02E01 and Big Buck rated 5 stars (a favourite with the option), both matched by file.
-  if (
-    !/2\s+of 2\s+0\s+1\s+1\s+0\s+0\s+0/.test(johnRow.replace(/\n|\t/g, " "))
-  )
+  if (!/2\s+of 2\s+0\s+1\s+1\s+0\s+0\s+0/.test(johnRow.replace(/\n|\t/g, " ")))
     throw new Error(`unexpected Plex preview for John: ${johnRow}`)
 }
 await page.getByRole("button", { name: "Import", exact: true }).click()
@@ -4830,7 +4869,11 @@ step("Logs finds the scan, filters errors, and downloads every day zipped")
   // (`data-tv-scroll`), ↑ scrolls back, and only past its top goes on to the row again.
   await tv.goto(BASE + "/about")
   await tv.getByTestId("tmdb-notice").waitFor()
-  for (let i = 0; i < 6 && (await focused())?.label !== "Open-source licenses"; i++)
+  for (
+    let i = 0;
+    i < 6 && (await focused())?.label !== "Open-source licenses";
+    i++
+  )
     await press(DOWN)
   await waitFocus(
     (f) => f.label === "Open-source licenses",
@@ -4843,12 +4886,19 @@ step("Logs finds the scan, filters errors, and downloads every day zipped")
     .getByRole("button", { name: /^Serilog \d/ })
   await serilogRow.focus()
   await press(A)
-  await tv.getByTestId("licenses-server").getByText("Apache License").first().waitFor()
+  await tv
+    .getByTestId("licenses-server")
+    .getByText("Apache License")
+    .first()
+    .waitFor()
   await press(DOWN)
   await waitFocus((f) => f.tag === "pre", "↓ goes into the license's text")
   const textTop = () => tv.evaluate(() => document.activeElement.scrollTop)
   await press(DOWN)
-  await waitFocus((f) => f.tag === "pre", "↓ scrolls the text, focus stays in it")
+  await waitFocus(
+    (f) => f.tag === "pre",
+    "↓ scrolls the text, focus stays in it"
+  )
   if (!((await textTop()) > 0))
     throw new Error("TV: ↓ didn't scroll the license's text")
   await tv.screenshot({ path: `${OUT}/81c-tv-licenses.png` })
@@ -4943,23 +4993,31 @@ step("Logs finds the scan, filters errors, and downloads every day zipped")
     throw new Error(`TV sign-in: ${what}: ${JSON.stringify(await onForm())}`)
   }
   await first.tv.evaluate(() =>
-    document.querySelector("form").addEventListener(
-      "invalid",
-      () => (window.__invalid = (window.__invalid ?? 0) + 1),
-      true
-    )
+    document
+      .querySelector("form")
+      .addEventListener(
+        "invalid",
+        () => (window.__invalid = (window.__invalid ?? 0) + 1),
+        true
+      )
   )
   await appKey(first.tv, "GamepadDPadDown", 204)
   await formIs({ id: "password", mode: "none" }, "↓ onto the password, quietly")
   await appKey(first.tv, "GamepadDPadUp", 203)
   await formIs({ id: "username", mode: "none" }, "↑ back onto the username")
   await appKey(first.tv, "GamepadA", 195)
-  await formIs({ id: "username", mode: null }, "A opens the username's keyboard")
+  await formIs(
+    { id: "username", mode: null },
+    "A opens the username's keyboard"
+  )
   await first.tv.keyboard.type("x")
   await first.tv.keyboard.press("Enter")
   await formIs({ id: "password", mode: null }, "Enter goes on to the password")
   await appKey(first.tv, "GamepadDPadDown", 204)
-  await formIs({ role: "checkbox", checked: "true" }, "↓ onto Keep me signed in")
+  await formIs(
+    { role: "checkbox", checked: "true" },
+    "↓ onto Keep me signed in"
+  )
   await appKey(first.tv, "GamepadA", 195)
   await formIs(
     { role: "checkbox", checked: "false", invalid: 0 },

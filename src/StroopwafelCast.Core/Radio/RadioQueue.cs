@@ -14,6 +14,7 @@ namespace StroopwafelCast.Core.Radio;
 public sealed class RadioQueue(
     RadioPool pool,
     RadioScanner scanner,
+    AntennaMeter meter,
     RadioInbox inbox,
     LiveTvQueue writer,
     IDbContextFactory<StroopwafelCastDbContext> dbFactory,
@@ -121,6 +122,8 @@ public sealed class RadioQueue(
         RadioScanResult result;
         try
         {
+            // Someone may still have the antenna step open: the scan goes first.
+            using var hold = await meter.HoldAsync(deviceKey);
             await using var tuner = await pool.TakeForScanAsync(deviceKey, ct);
             if (dab && pool.Dab.Problem is { } problem)
             {

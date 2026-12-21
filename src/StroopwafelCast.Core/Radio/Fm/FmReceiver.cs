@@ -13,6 +13,9 @@ public sealed class FmReceiver
     public const int AudioRate = 48_000;
     private const double MaxDeviation = 2 * Math.PI * 75_000 / MpxRate; // radians per sample at 75 kHz
     private const double PilotHz = 19_000;
+    // Stations keep it within 2 Hz, and the stick's clock adds a few at most. Unbounded, the loop wanders off on a mono
+    // station and takes the sound for the pilot after some seconds: stereo out of nothing, heavily distorted.
+    private const double PilotMin = 2 * Math.PI * (PilotHz - 20) / MpxRate, PilotMax = 2 * Math.PI * (PilotHz + 20) / MpxRate;
 
     private readonly Mixer _mixer;
     private readonly ComplexDecimator _stage1;
@@ -114,7 +117,7 @@ public sealed class FmReceiver
             var q = 2 * x * -s;
             var err = q / Math.Max(_pilotAmp, PilotExpected * 0.2);
             _errLp += 0.05 * (err - _errLp);
-            _omega += ki * _errLp;
+            _omega = Math.Clamp(_omega + ki * _errLp, PilotMin, PilotMax);
             _theta += _omega + kp * _errLp;
             if (_theta > Math.PI) _theta -= 2 * Math.PI;
         }

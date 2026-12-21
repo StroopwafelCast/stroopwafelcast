@@ -207,11 +207,8 @@ public static class CollectionEndpoints
     {
         var collection = await db.Collections.FirstOrDefaultAsync(c => c.Id == id, ct);
         if (collection is null) return TypedResults.NotFound();
-        if (http.ContentLength > CollectionImages.MaxBytes) return Invalid("image", "At most 20 MB.");
-        using var buffer = new MemoryStream();
-        await http.Body.CopyToAsync(buffer, ct);
-        if (buffer.Length > CollectionImages.MaxBytes) return Invalid("image", "At most 20 MB.");
-        if (images.Save(buffer.ToArray()) is not { } saved) return Invalid("image", "That isn't a picture this server can read.");
+        if (await ChannelEdits.ReadPictureAsync(http, ct) is not { } bytes) return Invalid("image", ChannelEdits.TooLarge);
+        if (images.Save(bytes) is not { } saved) return Invalid("image", ChannelEdits.NotAPicture);
 
         var row = await db.Artwork.FirstOrDefaultAsync(a => a.CollectionId == id && a.Source == ArtworkSource.Stored && a.Kind == ArtKind.Primary, ct);
         if (row is null)

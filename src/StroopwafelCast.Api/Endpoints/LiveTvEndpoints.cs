@@ -1,3 +1,5 @@
+using StroopwafelCast.Core.Scanning;
+using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json;
 using StroopwafelCast.Core.Images;
@@ -91,6 +93,14 @@ public static class LiveTvEndpoints
         admin.MapPost("/check-source", CheckSource);
         admin.MapGet("/admin/channels", AdminChannels);
         admin.MapPut("/channels/{id:guid}", UpdateChannel);
+        admin.MapPut("/channels/{id:guid}/logo", SetLogo).ExcludeFromDescription();
+        admin.MapDelete("/channels/{id:guid}/logo", RemoveLogo);
+        admin.MapPost("/channels/restore", async (StroopwafelCastDbContext db, LiveTvQueue queue, CancellationToken ct) =>
+        {
+            var restored = await db.TvChannels.Where(c => c.Hidden).ExecuteUpdateAsync(s => s.SetProperty(c => c.Hidden, false), ct);
+            if (restored > 0) queue.Enqueue(new LiveTvJob(LiveTvJobKind.Remap)); // they claim their numbers again
+            return TypedResults.NoContent();
+        });
         admin.MapPost("/channels/{id:guid}/move", MoveChannel);
         admin.MapDelete("/channels/order", async (StroopwafelCastDbContext db, CancellationToken ct) =>
         {
@@ -639,6 +649,7 @@ public static class LiveTvEndpoints
             : tuners.SignalOf(c.Id) ?? (c.TunerMuxId is { } mux && muxSignals.TryGetValue(mux, out var reading) && (reading.StrengthDbm ?? reading.CnrDb) is not null
                 ? SignalBars.Tuner(reading, lost: false)
                 : null);
+        var logos = (await db.Artwork.AsNoTracking().Where(a => a.ChannelId != null).ToListAsync(ct)).ToLookup(a => a.ChannelId!.Value);
         return rows.Select(r =>
         {
             var c = r.Channel;
@@ -648,7 +659,8 @@ public static class LiveTvEndpoints
                 c.GuideOverride, c.GuideMatch, c.EpgSourceId, c.EpgSourceId is { } g ? guides.GetValueOrDefault(g) : null, c.XmltvId,
                 names.FirstOrDefault(n => n.EpgSourceId == c.EpgSourceId && n.XmltvId == c.XmltvId)?.DisplayName,
                 counts.FirstOrDefault(n => n.EpgSourceId == c.EpgSourceId && n.XmltvId == c.XmltvId)?.Count ?? 0,
-                Signal(c));
+                Signal(c), c.SourceName, c.SourceGroup, c.SourceNumber, c.ChosenNumber,
+                logos[c.Id].Any(ChannelLogos.IsChosen), ChannelEdits.OwnLogo(logos[c.Id]));
         }).ToList();
     }
 
@@ -661,6 +673,32 @@ public static class LiveTvEndpoints
         if (hiddenChanged) channel.Hidden = request.Hidden!.Value;
         var convertChanged = request.Convert is { } convert && convert != channel.Convert && channel.M3uSourceId is not null;
         if (convertChanged) channel.Convert = request.Convert!.Value;
+        if (request.Name is { } name)
+        {
+            if (name.Trim().Length > 256) return Invalid("name", "At most 256 characters.");
+            (var shown, channel.NameLocked) = ChannelEdits.Text(name, channel.SourceName, channel.Name);
+            channel.Name = shown!;
+        }
+        if (request.Group is { } group)
+        {
+            if (group.Trim().Length > 256) return Invalid("group", "At most 256 characters.");
+            (channel.Group, channel.GroupLocked) = ChannelEdits.Text(group, channel.SourceGroup, null);
+        }
+        var numberBefore = channel.ChosenNumber;
+        if (request.Number is { } number)
+        {
+            var given = ChannelNumbering.Given(number);
+            if (given is null && number.Trim().Length > 0) return Invalid("number", "That isn't a channel number.");
+            if (given is not null)
+            {
+                var value = double.Parse(given, CultureInfo.InvariantCulture);
+                var others = await db.TvChannels.AsNoTracking().Where(c => c.Id != id && !c.Hidden && c.ChosenNumber != null)
+                    .Select(c => new { c.Name, c.ChosenNumber }).ToListAsync(ct);
+                if (others.FirstOrDefault(c => double.Parse(c.ChosenNumber!, CultureInfo.InvariantCulture) == value) is { } other)
+                    return Invalid("number", $"{other.Name} has that number.");
+            }
+            channel.ChosenNumber = given;
+        }
         if (request.Guide is { } guide)
         {
             switch (guide.Mode)
@@ -681,10 +719,36 @@ public static class LiveTvEndpoints
             channel.GuideOverride = guide.Mode;
         }
         await db.SaveChangesAsync(ct);
-        // A guide change maps again; hidden channels claim numbers last, so hiding one can give its number to another.
-        if (request.Guide is not null || hiddenChanged) queue.Enqueue(new LiveTvJob(LiveTvJobKind.Remap));
+        // A guide change maps again; deleted channels claim numbers last, so deleting one can give its number to another.
+        if (request.Guide is not null || hiddenChanged || channel.ChosenNumber != numberBefore) queue.Enqueue(new LiveTvJob(LiveTvJobKind.Remap));
         // Its viewers ask for it again and get it the new way.
         if (convertChanged) await playlists.StopAsync([id], "it plays another way now");
+        return TypedResults.NoContent();
+    }
+
+    /// <summary>The logo an admin chose (the request body: a picture Skia reads, up to 20 MB), over the channel's own.</summary>
+    private static async Task<Results<NoContent, NotFound, ValidationProblem>> SetLogo(
+        Guid id, HttpRequest http, StroopwafelCastDbContext db, ChannelLogos logos, CancellationToken ct)
+    {
+        var channel = await db.TvChannels.FirstOrDefaultAsync(c => c.Id == id, ct);
+        if (channel is null) return TypedResults.NotFound();
+        var (logo, problem) = await ChannelEdits.ChooseLogoAsync(http, db, logos, a => a.ChannelId == id,
+            hash => new Artwork { ChannelId = id, Kind = ArtKind.Logo, Source = ArtworkSource.Stored, Hash = hash }, ct);
+        if (logo is null) return Invalid("image", problem!);
+        channel.LogoImageId = logo.Id;
+        channel.LogoImageHash = logo.Hash;
+        await db.SaveChangesAsync(ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<Results<NoContent, NotFound>> RemoveLogo(Guid id, StroopwafelCastDbContext db, CancellationToken ct)
+    {
+        var channel = await db.TvChannels.FirstOrDefaultAsync(c => c.Id == id, ct);
+        if (channel is null) return TypedResults.NotFound();
+        var own = await ChannelEdits.OwnLogoAsync(db, a => a.ChannelId == id, ct);
+        channel.LogoImageId = own?.Id;
+        channel.LogoImageHash = own?.Hash;
+        await db.SaveChangesAsync(ct);
         return TypedResults.NoContent();
     }
 

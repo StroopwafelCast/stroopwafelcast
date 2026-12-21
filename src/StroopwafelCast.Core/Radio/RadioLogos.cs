@@ -92,7 +92,9 @@ public sealed class RadioLogos(IDbContextFactory<StroopwafelCastDbContext> dbFac
                 continue;
             }
             var rows = artwork[id].ToList();
-            var current = rows.FirstOrDefault(a => a.Id == station.LogoImageId);
+            // An admin's logo keeps showing; the station's own is kept up to date next to it.
+            var chosen = rows.FirstOrDefault(ChannelLogos.IsChosen);
+            var current = rows.FirstOrDefault(a => !ChannelLogos.IsChosen(a));
             if (Choose(current?.Source == ArtworkSource.Stored ? current.Hash : null, seen) is not { } slide) continue;
             if (Save(slide) is not { } saved)
             {
@@ -113,9 +115,9 @@ public sealed class RadioLogos(IDbContextFactory<StroopwafelCastDbContext> dbFac
             current.ModifiedAt = slide.At;
             current.Width = saved.Width;
             current.Height = saved.Height;
-            db.Artwork.RemoveRange(rows.Where(a => a != current));
-            station.LogoImageId = current.Id;
-            station.LogoImageHash = current.Hash;
+            db.Artwork.RemoveRange(rows.Where(a => a != current && a != chosen));
+            station.LogoImageId = (chosen ?? current).Id;
+            station.LogoImageHash = (chosen ?? current).Hash;
             changed++;
             logger.LogInformation("Radio: {Station} has a logo from its slideshow ({Width}×{Height})", station.Name, saved.Width, saved.Height);
         }

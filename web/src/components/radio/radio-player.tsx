@@ -249,10 +249,11 @@ export function RadioPlayerProvider({
       saveStation(info.station)
       // Paused first: an element that keeps "playing" across sources never says "playing" again.
       if (audio.src !== silentUrl) audio.pause()
-      // Tuner stations (FM, DAB+) are made here, segment by segment: one segment behind the newest is enough
-      // cushion, 4 s closer to live than hls.js's three (internet stations keep three for their upstream's hiccups).
+      // Tuner stations (FM, DAB+) are made here, segment by segment: two behind the newest is enough cushion, 2 s
+      // closer to live than hls.js's three (internet stations keep three for their upstream's hiccups). One isn't:
+      // the sound stops whenever the next segment is seen a moment late.
       engineRef.current.load(info.url, {
-        liveSyncSegments: info.station.source === "Internet" ? undefined : 1,
+        liveSyncSegments: info.station.source === "Internet" ? undefined : 2,
       })
       audio.play().catch((e: unknown) => {
         if (generation !== generationRef.current) return
