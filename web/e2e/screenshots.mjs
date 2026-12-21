@@ -127,8 +127,8 @@ async function setUp() {
     call("POST", "/api/libraries", {
       name, type, paths: [`${MEDIA}/${folder}`], metadataLanguage: "en-US", seekPreviews: false, findIntros: false,
     })
-  await library("Films", "Movies", "Films")
-  await library("Series", "Shows", "Series")
+  await library("Movies", "Movies", "Films")
+  await library("TV shows", "Shows", "Series")
   await library("Music", "Music", "Music")
   await new Promise((r) => setTimeout(r, 3000))
   await waitFor("the scans", async () => (await get("/api/scans")).scans.length === 0, 900)
@@ -170,20 +170,20 @@ async function item(libraryId, title, kind) {
 
 // A show's episodes, through its seasons (the library's episode list doesn't say which show an episode is from).
 async function episodes(libs, show) {
-  const seasons = await get(`/api/items?parentId=${(await item(libs.Series, show)).id}`)
+  const seasons = await get(`/api/items?parentId=${(await item(libs["TV shows"], show)).id}`)
   return (await Promise.all(seasons.map((s) => get(`/api/items?parentId=${s.id}`)))).flat()
 }
 
 async function history(libs) {
   const minutes = (m) => m * 60 * 10_000_000
   const progress = async (title, m) =>
-    call("POST", "/api/playback/progress", { itemId: (await item(libs.Films, title)).id, positionTicks: minutes(m), ended: false })
+    call("POST", "/api/playback/progress", { itemId: (await item(libs.Movies, title)).id, positionTicks: minutes(m), ended: false })
   await progress("Night of the Living Dead", 41)
   await progress("Metropolis", 63)
   await progress("Sintel", 6)
   await progress("Tears of Steel", 4)
   for (const title of ["Tears of Steel", "Big Buck Bunny", "The General"])
-    await call("PUT", `/api/items/${(await item(libs.Films, title)).id}/user-data`, { isFavorite: true })
+    await call("PUT", `/api/items/${(await item(libs.Movies, title)).id}/user-data`, { isFavorite: true })
   const played = async (show, season, upTo) => {
     const list = (await episodes(libs, show)).filter((e) => e.seasonNumber === season && e.episodeNumber <= upTo)
     if (list.length !== upTo) throw new Error(`${show}: ${list.length} of season ${season}'s first ${upTo} episodes`)
@@ -274,12 +274,12 @@ await waitForMusicInfo(libs)
 await waitForTasks()
 
 await shot(page, "home", "/")
-await shot(page, "films", `/libraries/${libs.Films}`)
-const sintel = await item(libs.Films, "Sintel")
-const tos = await item(libs.Films, "Tears of Steel")
+await shot(page, "films", `/libraries/${libs.Movies}`)
+const sintel = await item(libs.Movies, "Sintel")
+const tos = await item(libs.Movies, "Tears of Steel")
 await shot(page, "film", `/items/${tos.id}`)
 await player(tos.id)
-await shot(page, "series", `/items/${(await item(libs.Series, "Bonanza")).id}`)
+await shot(page, "series", `/items/${(await item(libs["TV shows"], "Bonanza")).id}`)
 // The other windows start from this sign-in, before music plays (a queue would bring the player bar along).
 const state = await ctx.storageState()
 
