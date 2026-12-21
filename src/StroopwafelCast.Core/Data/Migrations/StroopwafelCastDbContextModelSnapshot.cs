@@ -1210,6 +1210,9 @@ namespace StroopwafelCast.Core.Data.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("GroupLocked")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("Hidden")
                         .HasColumnType("INTEGER");
 
@@ -1253,6 +1256,14 @@ namespace StroopwafelCast.Core.Data.Migrations
 
                     b.Property<int?>("ServiceId")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("SourceGroup")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourceName")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("StreamUrl")
                         .IsRequired()
@@ -1739,6 +1750,10 @@ namespace StroopwafelCast.Core.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ChosenNumber")
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("Convert")
                         .HasColumnType("INTEGER");
 
@@ -1751,6 +1766,9 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.Property<string>("Group")
                         .HasMaxLength(256)
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("GroupLocked")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("GuideMatch")
                         .IsRequired()
@@ -1789,6 +1807,9 @@ namespace StroopwafelCast.Core.Data.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("NameLocked")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Number")
                         .HasMaxLength(16)
                         .HasColumnType("TEXT");
@@ -1816,6 +1837,14 @@ namespace StroopwafelCast.Core.Data.Migrations
 
                     b.Property<double>("SortNumber")
                         .HasColumnType("REAL");
+
+                    b.Property<string>("SourceGroup")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourceName")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("SourceNumber")
                         .HasMaxLength(16)

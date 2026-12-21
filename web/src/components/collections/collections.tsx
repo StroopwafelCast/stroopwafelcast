@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react"
+import { useId, useState } from "react"
 import {
   useMutation,
   useQueries,
@@ -7,13 +7,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query"
 import { toast } from "sonner"
-import {
-  $api,
-  ApiError,
-  fetchClient,
-  unwrap,
-  type ImageRef,
-} from "@/api/client"
+import { $api, fetchClient, unwrap, type ImageRef } from "@/api/client"
 import { itemsQuery } from "@/api/queries"
 import { Icon } from "@/components/icon"
 import { problemMessage } from "@/components/metadata/use-refresh-item"
@@ -40,6 +34,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { PlaceholderArt } from "@/components/media/placeholder-art"
 import { imageUrl } from "@/lib/images"
+import { uploadPicture, usePreview } from "@/lib/pictures"
 import { AddIcon } from "@/lib/icons"
 
 /**
@@ -128,7 +123,8 @@ export function useCollectionEdits() {
             body: { name, overview, itemIds },
           })
         )
-        if (image) await uploadImage(made.id, image)
+        if (image)
+          await uploadPicture(`/api/collections/${made.id}/image`, image)
         return made
       },
       onError: failed("Couldn't make the collection"),
@@ -153,7 +149,7 @@ export function useCollectionEdits() {
             body: { name, overview },
           })
         )
-        if (image) await uploadImage(id, image)
+        if (image) await uploadPicture(`/api/collections/${id}/image`, image)
         else if (image === null)
           await unwrap(
             fetchClient.DELETE("/api/collections/{id}/image", {
@@ -177,34 +173,6 @@ export function useCollectionEdits() {
         invalidateCollections(queryClient, error ? undefined : id),
     }),
   }
-}
-
-/** Sends the picture as it is (the server checks and scales it); a refusal says why. */
-async function uploadImage(id: string, file: File) {
-  const response = await fetch(`/api/collections/${id}/image`, {
-    method: "PUT",
-    body: file,
-    headers: {
-      "Content-Type": file.type || "application/octet-stream",
-      "X-StroopwafelCast-Request": "1",
-    },
-  })
-  if (response.ok) return
-  const problem = await response.json().catch(() => undefined)
-  const error = new ApiError(response.status, problem)
-  throw new Error(error.fieldError("image") ?? error.message)
-}
-
-/** A chosen picture shown before it's sent (its object URL let go of when it changes). */
-function usePreview(file: File | null | undefined) {
-  const url = useMemo(() => (file ? URL.createObjectURL(file) : null), [file])
-  useEffect(
-    () => () => {
-      if (url) URL.revokeObjectURL(url)
-    },
-    [url]
-  )
-  return url
 }
 
 /**

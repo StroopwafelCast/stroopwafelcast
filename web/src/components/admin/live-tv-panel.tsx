@@ -31,6 +31,10 @@ import {
   SortableRow,
   SortableRows,
 } from "@/components/admin/sortable-rows"
+import {
+  DeletedChannels,
+  EditChannelDialog,
+} from "@/components/admin/channel-edit"
 import { TunerDialog } from "@/components/admin/tuner-dialog"
 import {
   AlertDialog,
@@ -82,7 +86,6 @@ import {
 } from "@/components/ui/popover"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
-import { Switch } from "@/components/ui/switch"
 import {
   Tooltip,
   TooltipContent,
@@ -273,11 +276,7 @@ export function LiveTvPanel() {
   return (
     <div className="flex flex-col gap-6 p-4">
       <section className="flex flex-col gap-2" aria-label="Channel sources">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-xs text-muted-foreground">
-            Channels come from M3U playlists, tvheadend and TV tuners. Playlists
-            refresh daily, guides twice a day.
-          </p>
+        <div className="flex items-center justify-end">
           <DropdownMenu>
             <DropdownMenuTrigger
               render={<Button size="sm" className="gap-1" />}
@@ -608,6 +607,8 @@ export type SourceRow = {
   refreshTitle: string
   refreshLabel?: string
   onRefresh: () => void
+  /** A radio tuner's antenna setup. */
+  onAntenna?: () => void
   onEdit?: () => void
   onRemove?: () => void
   /** A line under the row (a tuner's tuners). */
@@ -722,6 +723,18 @@ export function SourceTable({
                     >
                       <Icon icon={RefreshIcon} />
                     </Button>
+                    {r.onAntenna && (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`Antenna setup for ${r.name}`}
+                        title="Antenna setup"
+                        disabled={!!r.busy}
+                        onClick={r.onAntenna}
+                      >
+                        <Icon icon={TunerIcon} />
+                      </Button>
+                    )}
                     {r.onEdit && (
                       <Button
                         variant="ghost"
@@ -1153,6 +1166,12 @@ function ChannelsTable() {
   const streams = useQuery(liveStreamsQuery())
   const watching = new Map((streams.data ?? []).map((s) => [s.channelId, s]))
   const devices = (streams.data ?? []).reduce((n, s) => n + s.viewers, 0)
+  const [editing, setEditing] = useState<string | null>(null)
+  const refresh = () => {
+    invalidateLiveTv(queryClient)
+    // The remap runs in the background; look again shortly.
+    window.setTimeout(() => invalidateLiveTv(queryClient), 1500)
+  }
   const update = useMutation({
     mutationFn: ({
       id,
@@ -1173,6 +1192,9 @@ function ChannelsTable() {
         fetchClient.PUT("/api/livetv/channels/{id}", {
           params: { path: { id } },
           body: {
+            name: null,
+            group: null,
+            number: null,
             hidden: body.hidden ?? null,
             convert: body.convert ?? null,
             guide: body.guide
@@ -1185,11 +1207,7 @@ function ChannelsTable() {
           },
         })
       ),
-    onSuccess: () => {
-      invalidateLiveTv(queryClient)
-      // The remap runs in the background; look again shortly.
-      window.setTimeout(() => invalidateLiveTv(queryClient), 1500)
-    },
+    onSuccess: refresh,
     onError: (e) => toast.error(problemMessage(e, "Couldn't save the channel")),
   })
   // The order everyone sees (drag and drop): shown at once, then fetched again.
@@ -1215,16 +1233,23 @@ function ChannelsTable() {
     onError: (e) => toast.error(problemMessage(e, "Couldn't reset the order")),
     onSettled: () => invalidateLiveTv(queryClient),
   })
+  const restoreAll = useMutation({
+    mutationFn: () => unwrap(fetchClient.POST("/api/livetv/channels/restore")),
+    onError: (e) =>
+      toast.error(problemMessage(e, "Couldn't restore the channels")),
+    onSettled: refresh,
+  })
   if (!channels.data?.length) return null
+  const shown = channels.data.filter((c) => !c.hidden)
+  const edited = channels.data.find((c) => c.id === editing)
 
   return (
     <section className="flex flex-col gap-2" aria-label="Channels">
       <p className="text-xs text-muted-foreground">
         Channels from the playlists and tuners. Drag them into the order
-        everyone sees (new channels go at the end). Hidden channels don&apos;t
-        show to anyone. Every channel plays through StroopwafelCast, and
-        everyone watching a channel shares one stream (from the provider, or one
-        tuner per frequency).
+        everyone sees (new channels go at the end). Every channel plays through
+        StroopwafelCast, and everyone watching a channel shares one stream (from
+        the provider, or one tuner per frequency).
         {!!streams.data?.length && (
           <span className="text-foreground" data-testid="live-streams">
             {" "}
@@ -1242,7 +1267,7 @@ function ChannelsTable() {
       </p>
       {/* Outside the table: dnd-kit renders its screen reader texts as divs. */}
       <SortableRows
-        ids={channels.data.map((c) => c.id)}
+        ids={shown.map((c) => c.id)}
         onMove={(id, after) => move.mutate({ id, after })}
       >
         <div className="rounded-md border">
@@ -1258,18 +1283,12 @@ function ChannelsTable() {
                 <TableHead>Group</TableHead>
                 <TableHead>Guide</TableHead>
                 <TableHead>Watching</TableHead>
-                {/* The switch's hit area reaches 12px past it: room for it, or the table scrolls sideways by 3px. */}
-                <TableHead className="w-20 pr-3 text-right">Shown</TableHead>
+                <TableHead className="w-16" />
               </TableRow>
             </TableHeader>
             <TableBody>
-              {channels.data.map((c) => (
-                <SortableRow
-                  key={c.id}
-                  id={c.id}
-                  label={c.name}
-                  className={cn(c.hidden && "text-muted-foreground")}
-                >
+              {shown.map((c) => (
+                <SortableRow key={c.id} id={c.id} label={c.name}>
                   <TableCell className="py-1 text-right tabular-nums">
                     {c.number}
                   </TableCell>
@@ -1347,14 +1366,27 @@ function ChannelsTable() {
                     {watching.get(c.id) &&
                       `${plural(watching.get(c.id)!.viewers, "device")} · ${formatBytes(watching.get(c.id)!.downloadedBytes)} in, ${formatBytes(watching.get(c.id)!.servedBytes)} out`}
                   </TableCell>
-                  <TableCell className="py-0.5 pr-3 text-right">
-                    <Switch
-                      aria-label={`Show ${c.name}`}
-                      checked={!c.hidden}
-                      onCheckedChange={(shown) =>
-                        update.mutate({ id: c.id, body: { hidden: !shown } })
+                  <TableCell className="py-0.5 pr-2 text-right whitespace-nowrap">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Edit ${c.name}`}
+                      title="Edit"
+                      onClick={() => setEditing(c.id)}
+                    >
+                      <Icon icon={EditIcon} />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Delete ${c.name}`}
+                      title="Delete"
+                      onClick={() =>
+                        update.mutate({ id: c.id, body: { hidden: true } })
                       }
-                    />
+                    >
+                      <Icon icon={DeleteIcon} />
+                    </Button>
                   </TableCell>
                 </SortableRow>
               ))}
@@ -1362,6 +1394,16 @@ function ChannelsTable() {
           </Table>
         </div>
       </SortableRows>
+      <DeletedChannels
+        rows={channels.data.filter((c) => c.hidden)}
+        onRestore={(id) => update.mutate({ id, body: { hidden: false } })}
+        onRestoreAll={() => restoreAll.mutate()}
+      />
+      <EditChannelDialog
+        editing={edited ? { kind: "channel", channel: edited } : null}
+        onClose={() => setEditing(null)}
+        onSaved={refresh}
+      />
     </section>
   )
 }

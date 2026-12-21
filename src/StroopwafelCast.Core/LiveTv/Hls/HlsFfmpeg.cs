@@ -92,14 +92,14 @@ public sealed class HlsFfmpeg
         }
     }
 
-    /// <summary>The playlist lists a segment.</summary>
-    public static bool HasSegment(string folder)
+    /// <summary>The playlist lists <paramref name="count"/> segments or more.</summary>
+    public static bool HasSegments(string folder, int count = 1)
     {
         var playlist = Path.Combine(folder, PlaylistName);
         if (!File.Exists(playlist)) return false;
         try
         {
-            return SharedFile.ReadAllText(playlist).Contains(".ts", StringComparison.Ordinal);
+            return SharedFile.ReadAllText(playlist).Split(".ts").Length > count;
         }
         catch (IOException)
         {
@@ -107,11 +107,11 @@ public sealed class HlsFfmpeg
         }
     }
 
-    /// <summary>Waits until the first segment is listed; throws <see cref="ChannelUnavailableException"/> when ffmpeg exits or it takes too long.</summary>
-    public async Task WaitForFirstSegmentAsync(string folder, TimeSpan timeout, string tooLong, CancellationToken ct)
+    /// <summary>Waits until the first <paramref name="segments"/> are listed; throws <see cref="ChannelUnavailableException"/> when ffmpeg exits or it takes too long.</summary>
+    public async Task WaitForFirstSegmentAsync(string folder, TimeSpan timeout, string tooLong, CancellationToken ct, int segments = 1)
     {
         var clock = Stopwatch.StartNew();
-        while (!HasSegment(folder))
+        while (!HasSegments(folder, segments))
         {
             if (Process.HasExited)
                 throw new ChannelUnavailableException(ErrorTail is { Length: > 0 } tail ? tail : $"ffmpeg exited with code {Process.ExitCode}.");

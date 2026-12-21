@@ -148,6 +148,7 @@ public sealed class SimulatedIqSource : IIqSource
     private readonly Lock _gate = new();
     private FmWindow? _fm;
     private bool _dab;
+    private double _dabNull; // the noise level in the null symbol, from the ensemble's SNR
     private readonly Random _noise = new(7);
 
     private readonly RadioDevice _device;
@@ -181,7 +182,7 @@ public sealed class SimulatedIqSource : IIqSource
             SampleRate = sampleRate;
             _fm = null;
             _dab = false;
-            if (sampleRate % FmReceiver.MpxRate == 0)
+            if (centerHz < DabChannels.All[0].Hz - 1_000_000 && sampleRate % FmReceiver.MpxRate == 0)
             {
                 var window = new FmWindow(sampleRate);
                 foreach (var station in _backend.Setup.Fm)
@@ -195,8 +196,13 @@ public sealed class SimulatedIqSource : IIqSource
             }
             else
             {
-                _dab = _backend.Setup.Dab.Any(e => Math.Abs(DabChannels.Frequency(e.Channel) - centerHz) < 100_000);
-                if (_dab) _backend.OnDab(_device, _ppm);
+                var ensemble = _backend.Setup.Dab.FirstOrDefault(e => Math.Abs(DabChannels.Frequency(e.Channel) - centerHz) < 100_000);
+                _dab = ensemble is not null;
+                if (ensemble is not null)
+                {
+                    _dabNull = DabLevel / Math.Sqrt(Math.Pow(10, ensemble.Snr / 10) + 1);
+                    _backend.OnDab(_device, _ppm);
+                }
             }
         }
     }
@@ -246,16 +252,17 @@ public sealed class SimulatedIqSource : IIqSource
         }
     }
 
+    private const double DabLevel = 40;
     private long _dabPosition;
 
-    /// <summary>Noise; on a DAB ensemble's frequency, stronger noise that stops for 1.3 ms every 96 ms (the null symbol).</summary>
+    /// <summary>Noise; on a DAB ensemble's frequency, stronger noise that drops for 1.3 ms every 96 ms (the null symbol), by its SNR.</summary>
     private void Noise(byte[] buffer, bool dab)
     {
         var frame = (long)(0.096 * SampleRate);
         var gap = (long)(0.0013 * SampleRate);
         for (var k = 0; k < buffer.Length / 2; k++, _dabPosition++)
         {
-            var level = dab && _dabPosition % frame >= gap ? 40 : 3;
+            var level = !dab ? 3 : _dabPosition % frame >= gap ? DabLevel : _dabNull;
             buffer[2 * k] = (byte)Math.Clamp(127.5 + (_noise.NextDouble() - 0.5) * 2 * level, 0, 255);
             buffer[2 * k + 1] = (byte)Math.Clamp(127.5 + (_noise.NextDouble() - 0.5) * 2 * level, 0, 255);
         }

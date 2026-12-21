@@ -21,9 +21,11 @@ import {
 } from "@/api/queries"
 import { Icon } from "@/components/icon"
 import {
-  ensembleText,
-  RadioTunerDialog,
-} from "@/components/admin/radio-tuner-dialog"
+  DeletedChannels,
+  EditChannelDialog,
+} from "@/components/admin/channel-edit"
+import { ensembleText } from "@/components/admin/radio-scan-view"
+import { RadioTunerDialog } from "@/components/admin/radio-tuner-dialog"
 import {
   movedOrder,
   SortableRow,
@@ -55,7 +57,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import {
@@ -70,9 +71,11 @@ import { formatBytes, plural } from "@/lib/format"
 import {
   AddIcon,
   ArrowDownIcon,
+  DeleteIcon,
   EditIcon,
   GuideIcon,
   RadioIcon,
+  SystemIcon,
 } from "@/lib/icons"
 import { usePlatform } from "@/lib/use-platform"
 import { cn } from "@/lib/utils"
@@ -109,9 +112,11 @@ export function RadioPanel() {
     id: string
     name: string
   } | null>(null)
-  const [tunerDialog, setTunerDialog] = useState<{ tuner?: RadioTuner } | null>(
-    null
-  )
+  const [tunerDialog, setTunerDialog] = useState<{
+    tuner?: RadioTuner
+    antenna?: boolean
+    server?: boolean
+  } | null>(null)
 
   const refresh = useMutation({
     mutationFn: ({ kind, id }: { kind: "Playlist" | "Tuner"; id: string }) =>
@@ -126,10 +131,10 @@ export function RadioPanel() {
               params: { path: { id } },
             })
           ),
-    onSuccess: () =>
-      void queryClient.invalidateQueries({
-        queryKey: ["get", "/api/radio/sources"],
-      }),
+    onSuccess: () => {
+      for (const path of ["/api/radio/sources", "/api/system/tasks"])
+        void queryClient.invalidateQueries({ queryKey: ["get", path] })
+    },
     onError: (e) =>
       toast.error(problemMessage(e, "Couldn't start the refresh")),
   })
@@ -157,11 +162,7 @@ export function RadioPanel() {
   return (
     <div className="flex flex-col gap-6 p-4">
       <section className="flex flex-col gap-2" aria-label="Radio sources">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-xs text-muted-foreground">
-            Stations come from playlists of internet radio and from radio tuners
-            (FM and DAB+). Playlists refresh daily.
-          </p>
+        <div className="flex items-center justify-end">
           <DropdownMenu>
             <DropdownMenuTrigger
               render={<Button size="sm" className="gap-1" />}
@@ -178,7 +179,15 @@ export function RadioPanel() {
               {platform?.radioTuners && (
                 <DropdownMenuItem onClick={() => setTunerDialog({})}>
                   <Icon icon={RadioIcon} />
-                  Radio tuner
+                  RTL-SDR stick
+                </DropdownMenuItem>
+              )}
+              {platform?.networkRadio && (
+                <DropdownMenuItem
+                  onClick={() => setTunerDialog({ server: true })}
+                >
+                  <Icon icon={SystemIcon} />
+                  RTL-TCP server
                 </DropdownMenuItem>
               )}
             </DropdownMenuContent>
@@ -238,6 +247,9 @@ export function RadioPanel() {
               refreshTitle: "Scan for stations again",
               refreshLabel: `Scan ${t.name} again`,
               onRefresh: () => refresh.mutate({ kind: "Tuner", id: t.id }),
+              onAntenna: t.connected
+                ? () => setTunerDialog({ tuner: t, antenna: true })
+                : undefined,
               onEdit: () => setTunerDialog({ tuner: t }),
               onRemove: () =>
                 setRemoving({ kind: "Tuner", id: t.id, name: t.name }),
@@ -251,6 +263,8 @@ export function RadioPanel() {
       <RadioTunerDialog
         open={!!tunerDialog}
         tuner={tunerDialog?.tuner}
+        antenna={tunerDialog?.antenna}
+        server={tunerDialog?.server}
         onClose={() => {
           setTunerDialog(null)
           invalidateRadio(queryClient)
@@ -307,20 +321,21 @@ function StationsTable() {
   const streams = useQuery(radioStreamsQuery())
   const playing = new Map((streams.data ?? []).map((s) => [s.stationId, s]))
   const listeners = (streams.data ?? []).reduce((n, s) => n + s.listeners, 0)
-  const [renaming, setRenaming] = useState<string | null>(null)
+  const [editing, setEditing] = useState<string | null>(null)
   const update = useMutation({
     mutationFn: ({
       id,
       body,
     }: {
       id: string
-      body: { name?: string; hidden?: boolean; preferFm?: boolean }
+      body: { hidden?: boolean; preferFm?: boolean }
     }) =>
       unwrap(
         fetchClient.PUT("/api/radio/stations/{id}", {
           params: { path: { id } },
           body: {
-            name: body.name ?? null,
+            name: null,
+            group: null,
             hidden: body.hidden ?? null,
             preferFm: body.preferFm ?? null,
           },
@@ -352,15 +367,23 @@ function StationsTable() {
     onError: (e) => toast.error(problemMessage(e, "Couldn't reset the order")),
     onSettled: () => invalidateRadio(queryClient),
   })
+  const restoreAll = useMutation({
+    mutationFn: () => unwrap(fetchClient.POST("/api/radio/stations/restore")),
+    onError: (e) =>
+      toast.error(problemMessage(e, "Couldn't restore the stations")),
+    onSettled: () => invalidateRadio(queryClient),
+  })
   if (!stations.data?.length) return null
+  const shown = stations.data.filter((s) => !s.hidden)
+  const edited = stations.data.find((s) => s.id === editing)
 
   return (
     <section className="flex flex-col gap-2" aria-label="Stations">
       <p className="text-xs text-muted-foreground">
         Stations from the playlists and tuners. Drag them into the order
-        everyone sees (A–Z until you do; new stations go at the end). Hidden
-        stations don&apos;t show to anyone. Every station plays through
-        StroopwafelCast, and everyone listening to a station shares one stream.
+        everyone sees (A–Z until you do; new stations go at the end). Every
+        station plays through StroopwafelCast, and everyone listening to a
+        station shares one stream.
         {!!streams.data?.length && (
           <span className="text-foreground" data-testid="radio-streams">
             {" "}
@@ -378,7 +401,7 @@ function StationsTable() {
       </p>
       {/* Outside the table: dnd-kit renders its screen reader texts as divs. */}
       <SortableRows
-        ids={stations.data.map((s) => s.id)}
+        ids={shown.map((s) => s.id)}
         onMove={(id, after) => move.mutate({ id, after })}
       >
         <div className="rounded-md border">
@@ -391,46 +414,19 @@ function StationsTable() {
                 <TableHead>Station</TableHead>
                 <TableHead>From</TableHead>
                 <TableHead>Listening</TableHead>
-                {/* The switch's hit area reaches 12px past it: room for it, or the table scrolls sideways by 3px. */}
-                <TableHead className="w-20 pr-3 text-right">Shown</TableHead>
+                <TableHead className="w-16" />
               </TableRow>
             </TableHeader>
             <TableBody>
-              {stations.data.map((s) => (
-                <SortableRow
-                  key={s.id}
-                  id={s.id}
-                  label={s.name}
-                  className={cn(s.hidden && "text-muted-foreground")}
-                >
+              {shown.map((s) => (
+                <SortableRow key={s.id} id={s.id} label={s.name}>
                   <TableCell className="py-1">
                     <span className="flex items-center gap-2">
                       <ChannelLogo
                         channel={s}
                         className="h-6 w-10 bg-muted dark:bg-white/10"
                       />
-                      {renaming === s.id ? (
-                        <RenameInput
-                          station={s}
-                          onDone={(name) => {
-                            setRenaming(null)
-                            if (name !== null && name !== s.name)
-                              update.mutate({ id: s.id, body: { name } })
-                          }}
-                        />
-                      ) : (
-                        <>
-                          <span className="truncate font-medium">{s.name}</span>
-                          <Button
-                            variant="ghost"
-                            size="icon-xs"
-                            aria-label={`Rename ${s.name}`}
-                            onClick={() => setRenaming(s.id)}
-                          >
-                            <Icon icon={EditIcon} />
-                          </Button>
-                        </>
-                      )}
+                      <span className="truncate font-medium">{s.name}</span>
                       {s.group && (
                         <span className="hidden truncate text-muted-foreground lg:inline">
                           {s.group}
@@ -477,14 +473,27 @@ function StationsTable() {
                     {playing.get(s.id) &&
                       `${plural(playing.get(s.id)!.listeners, "device")} · ${formatBytes(playing.get(s.id)!.bytesOut)} out${playing.get(s.id)!.paused ? " · paused" : ""}`}
                   </TableCell>
-                  <TableCell className="py-0.5 pr-3 text-right">
-                    <Switch
-                      aria-label={`Show ${s.name}`}
-                      checked={!s.hidden}
-                      onCheckedChange={(shown) =>
-                        update.mutate({ id: s.id, body: { hidden: !shown } })
+                  <TableCell className="py-0.5 pr-2 text-right whitespace-nowrap">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Edit ${s.name}`}
+                      title="Edit"
+                      onClick={() => setEditing(s.id)}
+                    >
+                      <Icon icon={EditIcon} />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Delete ${s.name}`}
+                      title="Delete"
+                      onClick={() =>
+                        update.mutate({ id: s.id, body: { hidden: true } })
                       }
-                    />
+                    >
+                      <Icon icon={DeleteIcon} />
+                    </Button>
                   </TableCell>
                 </SortableRow>
               ))}
@@ -492,31 +501,16 @@ function StationsTable() {
           </Table>
         </div>
       </SortableRows>
+      <DeletedChannels
+        rows={stations.data.filter((s) => s.hidden)}
+        onRestore={(id) => update.mutate({ id, body: { hidden: false } })}
+        onRestoreAll={() => restoreAll.mutate()}
+      />
+      <EditChannelDialog
+        editing={edited ? { kind: "station", channel: edited } : null}
+        onClose={() => setEditing(null)}
+        onSaved={() => invalidateRadio(queryClient)}
+      />
     </section>
-  )
-}
-
-/** Renames in place: Enter saves, Escape cancels; an empty name gives the station its own name back (next refresh). */
-function RenameInput({
-  station,
-  onDone,
-}: {
-  station: AdminRadioStation
-  onDone: (name: string | null) => void
-}) {
-  const [value, setValue] = useState(station.name)
-  return (
-    <Input
-      autoFocus
-      value={value}
-      aria-label={`New name for ${station.name}`}
-      className="h-6 w-48"
-      onChange={(e) => setValue(e.target.value)}
-      onBlur={() => onDone(value.trim() === station.name ? null : value.trim())}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") onDone(value.trim())
-        if (e.key === "Escape") onDone(null)
-      }}
-    />
   )
 }

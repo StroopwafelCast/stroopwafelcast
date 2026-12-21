@@ -14,6 +14,7 @@ namespace StroopwafelCast.Api.Infrastructure;
 public sealed class RadioService(
     RadioHub hub,
     RadioPool pool,
+    AntennaMeter meter,
     RadioQueue queue,
     WelleDecoders welle,
     LiveTvQueue writer,
@@ -68,6 +69,7 @@ public sealed class RadioService(
     {
         await base.StopAsync(cancellationToken);
         await hub.DisposeAsync();
+        meter.Dispose();
         pool.Dispose();
     }
 }

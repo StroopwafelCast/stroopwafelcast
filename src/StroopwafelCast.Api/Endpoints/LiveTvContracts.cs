@@ -241,7 +241,13 @@ public sealed record AdminChannel(
     string? XmltvId,
     string? GuideChannelName,
     int ProgrammeCount,
-    SignalLevel? Signal);
+    SignalLevel? Signal,
+    string? OwnName,
+    string? OwnGroup,
+    string? OwnNumber,
+    string? ChosenNumber,
+    bool CustomLogo,
+    ImageRef? OwnLogo);
 
 /// <summary>
 /// A channel streaming now: one upstream stream (or one conversion) shared by its viewers (devices seen in the last
@@ -254,8 +260,13 @@ public sealed record ActiveStream(Guid ChannelId, string ChannelName, DateTime S
 
 public sealed record ChannelGuideRequest(GuideOverride Mode, Guid? SourceId, string? XmltvId);
 
-/// <summary><c>Convert</c>: play an HLS channel converted (true) or as it is (false).</summary>
-public sealed record UpdateChannelRequest(bool? Hidden, ChannelGuideRequest? Guide, bool? Convert = null);
+/// <summary>
+/// An admin's change to a channel. A name, group or number stays over refreshes; an empty one gives the channel back its
+/// own. <c>Hidden</c>: deleted (true) or restored (false). <c>Convert</c>: play an HLS channel converted (true) or as it
+/// is (false).
+/// </summary>
+public sealed record UpdateChannelRequest(bool? Hidden, ChannelGuideRequest? Guide, bool? Convert = null,
+    string? Name = null, string? Group = null, string? Number = null);
 
 public sealed record GuideChannelOption(Guid SourceId, string SourceName, string XmltvId, string? DisplayName);
 

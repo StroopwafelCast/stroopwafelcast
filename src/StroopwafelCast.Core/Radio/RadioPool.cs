@@ -26,19 +26,24 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
     public static TimeSpan DabAudioTimeout { get; set; } = TimeSpan.FromSeconds(25);
     public const int FmRate = 1_920_000;
     public const int DabRate = 2_048_000;
+    public const int FmGain = 297; // tenths of a dB: the R820T's AGC overloads on strong local FM
     public const double FmReach = 800_000; // usable either side of the centre
     public const double FmDcGap = 150_000; // kept clear of the centre (the stick's DC spike)
 
     private readonly ILogger _logger = loggers.CreateLogger<RadioPool>();
     private readonly ConcurrentDictionary<string, Stick> _sticks = new();
     private readonly ConcurrentDictionary<string, int> _corrections = new();
+    private readonly ConcurrentDictionary<string, bool> _unreachable = new(); // sticks on other devices that didn't answer last time
     private IReadOnlyList<RadioDevice> _devices = [];
 
     public IRadioBackend Backend => backend;
     private ILoggerFactory Loggers => loggers;
     public IDabDecoders Dab => dab;
     public IReadOnlyList<RadioDevice> Devices => _devices;
-    public bool IsConnected(string key) => _devices.Any(d => d.Key == key);
+
+    /// <summary>A stick on another device counts as connected until it doesn't answer: asking it would take it from other programs.</summary>
+    public bool IsConnected(string key) => NetworkStick.IsKey(key) ? !_unreachable.ContainsKey(key) : _devices.Any(d => d.Key == key);
+
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
     /// <summary>Looks for sticks (every few seconds while a radio tuner exists, and when the add dialog asks).</summary>
@@ -47,7 +52,7 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
         // An open stick isn't listed by librtlsdr as free, but it's there: keep it.
         var found = backend.Discover().ToList();
         foreach (var stick in _sticks.Values)
-            if (stick.Source is not null && found.All(d => d.Key != stick.Device.Key))
+            if (stick.Source is not null && !NetworkStick.IsKey(stick.Device.Key) && found.All(d => d.Key != stick.Device.Key))
                 found.Add(stick.Device);
         _devices = found;
         return found;
@@ -96,9 +101,17 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
 
     private Stick StickFor(string key)
     {
-        var device = _devices.FirstOrDefault(d => d.Key == key) ?? Discover().FirstOrDefault(d => d.Key == key)
+        var device = NetworkStick.IsKey(key) ? NetworkStick.Device(key) : _devices.FirstOrDefault(d => d.Key == key) ?? Discover().FirstOrDefault(d => d.Key == key)
             ?? throw new StationUnavailableException("The radio tuner isn't connected.");
         return _sticks.GetOrAdd(key, _ => new Stick(device));
+    }
+
+    /// <summary>Connects to a stick on another device and leaves it again; throws <see cref="RadioTunerException"/> when that fails.</summary>
+    public async Task CheckAsync(string key)
+    {
+        if (_sticks.TryGetValue(key, out var stick) && stick.Source is { Lost.IsCancellationRequested: false }) return;
+        await Task.Run(() => backend.Open(NetworkStick.Device(key)).Dispose());
+        _unreachable.TryRemove(key, out _);
     }
 
     /// <summary>What a stick is doing, for the admin.</summary>
@@ -114,7 +127,7 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
         await stick.Gate.WaitAsync(ct);
         try
         {
-            if (stick.Scanning) throw new RadioTunerBusyException("The radio tuner is scanning for stations; try again in a minute.", stick.Device.Key);
+            if (stick.Taken is { } taken) throw new RadioTunerBusyException($"The radio tuner is {taken}; try again in a minute.", stick.Device.Key);
             // Join what the stick is tuned to.
             switch (stick.Window)
             {
@@ -186,7 +199,7 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
     private FmWindow OpenFm(Stick stick, long centre)
     {
         var source = OpenSource(stick);
-        source.SetGain(297); // ~30 dB: the R820T's AGC overloads on strong local FM
+        source.SetGain(FmGain);
         Correct(stick, source);
         source.Tune(centre, FmRate);
         var window = new FmWindow(centre);
@@ -242,9 +255,12 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
         {
             stick.Source = backend.Open(stick.Device);
             stick.AppliedPpm = 0; // a stick opens uncorrected
+            _unreachable.TryRemove(stick.Device.Key, out _);
         }
         catch (RadioTunerException ex)
         {
+            stick.Source = null;
+            _unreachable[stick.Device.Key] = true;
             throw new StationUnavailableException(ex.Message);
         }
         return stick.Source;
@@ -275,11 +291,11 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
         var now = Now;
         foreach (var stick in _sticks.Values)
         {
-            if (stick.Leases > 0 || stick.Scanning || stick.Source is null || now - stick.IdleSince < Linger) continue;
+            if (stick.Leases > 0 || stick.Taken is not null || stick.Source is null || now - stick.IdleSince < Linger) continue;
             if (!await stick.Gate.WaitAsync(0)) continue;
             try
             {
-                if (stick.Leases > 0 || stick.Scanning) continue;
+                if (stick.Leases > 0 || stick.Taken is not null) continue;
                 await CloseWindowAsync(stick);
                 stick.Source?.Dispose();
                 stick.Source = null;
@@ -294,18 +310,21 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
 
     // ---- Scanning ---------------------------------------------------------------------------------------------------
 
-    /// <summary>The stick for a scan, only while nobody listens: tune it yourself; dispose to give it back.</summary>
-    public async Task<ScanTuner> TakeForScanAsync(string key, CancellationToken ct)
+    /// <summary>
+    /// The stick for a scan (or for placing its antenna: <paramref name="use"/> says it, "The radio tuner is …"), only
+    /// while nobody listens: tune it yourself; dispose to give it back.
+    /// </summary>
+    public async Task<ScanTuner> TakeForScanAsync(string key, CancellationToken ct, string use = "scanning for stations")
     {
         var stick = StickFor(key);
         await stick.Gate.WaitAsync(ct);
         try
         {
-            if (stick.Leases > 0) throw new RadioTunerBusyException($"The radio tuner is busy: {stick.Describe()}. Scan when nobody listens.", key);
-            if (stick.Scanning) throw new RadioTunerBusyException("The radio tuner is already scanning.", key);
+            if (stick.Leases > 0) throw new RadioTunerBusyException($"The radio tuner is busy: {stick.Describe()}. Try again when nobody listens.", key);
+            if (stick.Taken is { } taken) throw new RadioTunerBusyException($"The radio tuner is {taken}.", key);
             await CloseWindowAsync(stick);
             var source = OpenSource(stick);
-            stick.Scanning = true;
+            stick.Taken = use;
             return new ScanTuner(this, stick, source);
         }
         finally
@@ -381,7 +400,7 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
 
         public ValueTask DisposeAsync()
         {
-            stick.Scanning = false;
+            stick.Taken = null;
             stick.IdleSince = pool.Now;
             return ValueTask.CompletedTask;
         }
@@ -409,7 +428,10 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
         public IIqSource? Source { get; set; }
         public object? Window { get; set; }
         public int Leases;
-        public bool Scanning { get; set; }
+
+        /// <summary>What the stick is taken for ("scanning for stations"); nobody can listen then.</summary>
+        public string? Taken { get; set; }
+
         public DateTime IdleSince { get; set; }
 
         /// <summary>The frequency correction (ppm) set on the open stick.</summary>
@@ -417,7 +439,7 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
 
         public string Describe() => Window switch
         {
-            _ when Scanning => "scanning for stations",
+            _ when Taken is not null => Taken,
             DabWindow d => $"DAB+ {d.Channel}",
             FmWindow f => $"FM around {(f.Centre / 1e6).ToString("0.0", CultureInfo.InvariantCulture)} MHz",
             _ => "free",

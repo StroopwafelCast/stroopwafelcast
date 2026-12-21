@@ -43,8 +43,10 @@ public sealed class RadioStore(
     /// <summary>DAB+ this clean plays well (11C at 9–10 dB did; 12C at 7 dB broke up).</summary>
     public const double GoodSnr = 8;
 
+    public const string Stopped = "The scan was stopped; the previous stations were kept.";
+
     public const string NothingFound =
-        "No stations found. Check that the antenna is connected (an FM/DAB antenna: a dipole of about 2 × 33 cm, upright, works for DAB+).";
+        "No stations found. Check that the antenna is connected, or try it in another place.";
 
     private static readonly string[] Pty =
     [
@@ -114,7 +116,7 @@ public sealed class RadioStore(
         {
             // Nothing (a stopped scan, no antenna): the stations stay.
             source.LastScanAt = now;
-            source.LastError = result.Problem ?? (result.Cancelled ? "The scan was stopped; the previous stations were kept." : NothingFound);
+            source.LastError = result.Problem ?? (result.Cancelled ? Stopped : NothingFound);
             await db.SaveChangesAsync(ct);
             return;
         }
@@ -122,7 +124,7 @@ public sealed class RadioStore(
         var existing = await db.RadioStations.Where(s => s.RadioTunerSourceId == sourceId).ToListAsync(ct);
         var entries = found.Values.ToList();
         var matches = ChannelMatcher.Match(
-            existing.Select(s => (s.Id, new ChannelIdentity(s.TvgId, s.StreamUrl, s.Name))).ToList(),
+            existing.Select(s => (s.Id, new ChannelIdentity(s.TvgId, s.StreamUrl, s.SourceName ?? s.Name))).ToList(),
             entries.Select(e => new ChannelIdentity(e.ServiceId is null ? null : e.Identity, e.Identity, Name(e))).ToList());
         var byId = existing.ToDictionary(s => s.Id);
         var kept = new HashSet<Guid>();
@@ -139,11 +141,13 @@ public sealed class RadioStore(
                 db.RadioStations.Add(station);
             }
             kept.Add(station.Id);
-            if (!station.NameLocked) station.Name = Limit(Name(entry), 256)!;
+            station.SourceName = Limit(Name(entry), 256)!;
+            if (!station.NameLocked) station.Name = station.SourceName;
             station.StreamUrl = entry.Identity;
             station.TvgId = entry.ServiceId is null ? null : entry.Identity;
             station.ServiceId = entry.ServiceId;
-            station.Group = Limit(entry.Group, 256);
+            station.SourceGroup = Limit(entry.Group, 256);
+            if (!station.GroupLocked) station.Group = station.SourceGroup;
             station.LastSeenAt = now;
             foreach (var r in entry.Receptions) r.StationId = station.Id;
             slides.AddRange(entry.Slides.Select(s => (station.Id, s)));

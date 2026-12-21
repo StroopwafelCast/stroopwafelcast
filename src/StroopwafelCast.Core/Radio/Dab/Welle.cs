@@ -73,7 +73,7 @@ public sealed class WelleDecoders(IOptions<StroopwafelCastOptions> options, Stro
     }
 
     public string? Problem => Locate().Exe is null
-        ? "DAB+ needs welle-cli on the server (npm run get-welle, or the welle.io package)."
+        ? OperatingSystem.IsWindows() ? "DAB+ doesn't work with StroopwafelCast on Windows yet." : "DAB+ needs welle-cli on the server (npm run get-welle, or the welle.io package)."
         : null;
 
     /// <summary>Stops welle-cli processes an earlier run left (a hard kill doesn't stop them).</summary>

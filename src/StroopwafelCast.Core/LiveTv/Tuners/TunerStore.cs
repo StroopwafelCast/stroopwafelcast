@@ -134,7 +134,7 @@ public sealed class TunerStore(
                 ? new ChannelIdentity(DvbIds.OnFrequency(triplet, e.Mux.FrequencyHz), DvbIds.OnFrequency(streamKey, e.Mux.FrequencyHz), e.Service.Name)
                 : new ChannelIdentity(triplet, streamKey, e.Service.Name);
         }).ToList();
-        var matches = ChannelMatcher.Match(existing.Select(c => (c.Id, new ChannelIdentity(c.TvgId, c.StreamUrl, c.Name))).ToList(), identities);
+        var matches = ChannelMatcher.Match(existing.Select(c => (c.Id, new ChannelIdentity(c.TvgId, c.StreamUrl, c.SourceName ?? c.Name))).ToList(), identities);
         var byId = existing.ToDictionary(c => c.Id);
         var kept = new HashSet<Guid>();
         for (var i = 0; i < entries.Count; i++)
@@ -153,10 +153,12 @@ public sealed class TunerStore(
             channel.StreamUrl = identities[i].StreamUrl;
             channel.TvgId = identities[i].TvgId;
             channel.TvgName = null;
-            channel.Name = Limit(service.Name, 256)!;
+            channel.SourceName = Limit(service.Name, 256)!;
+            if (!channel.NameLocked) channel.Name = channel.SourceName;
             channel.Position = i;
             channel.SourceNumber = service.Lcn?.ToString(CultureInfo.InvariantCulture); // the number shown is set by RemapAsync
-            channel.Group = Limit(service.Provider, 256);
+            channel.SourceGroup = Limit(service.Provider, 256);
+            if (!channel.GroupLocked) channel.Group = channel.SourceGroup;
             channel.Kind = ChannelKind.Hls;
             channel.LogoUrl = null;
         }

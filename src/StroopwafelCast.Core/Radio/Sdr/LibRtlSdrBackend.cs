@@ -168,12 +168,11 @@ public sealed unsafe class RtlSdrDevice : IIqSource
 
     public void SetGain(int? tenthsDb)
     {
+        // The first control transfer after a pause can stall (−9); the next one works.
+        var manual = tenthsDb is null ? 0 : 1;
+        if (LibRtlSdr.SetTunerGainMode(_device, manual) < 0) LibRtlSdr.SetTunerGainMode(_device, manual);
         if (tenthsDb is { } gain)
-        {
-            LibRtlSdr.SetTunerGainMode(_device, 1);
             LibRtlSdr.SetTunerGain(_device, Gains.Count == 0 ? gain : Gains.MinBy(g => Math.Abs(g - gain)));
-        }
-        else LibRtlSdr.SetTunerGainMode(_device, 0);
     }
 
     /// <summary>
