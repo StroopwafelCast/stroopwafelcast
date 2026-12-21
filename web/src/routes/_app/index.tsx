@@ -113,7 +113,7 @@ function HomePage() {
           </EmptyMedia>
           <EmptyTitle>Nothing here yet</EmptyTitle>
           <EmptyDescription>
-            New films and episodes show up here once the libraries are scanned.
+            New movies and episodes show up here once the libraries are scanned.
           </EmptyDescription>
         </EmptyHeader>
       </Empty>

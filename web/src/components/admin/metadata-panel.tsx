@@ -132,7 +132,7 @@ function MetadataForm({ settings }: { settings: MetadataSettings }) {
       </FieldSet>
 
       <FieldSet>
-        <FieldLegend variant="label">TMDB (films and shows)</FieldLegend>
+        <FieldLegend variant="label">TMDB (movies and TV shows)</FieldLegend>
         <FieldGroup className="gap-4">
           <Field orientation="horizontal">
             <Switch

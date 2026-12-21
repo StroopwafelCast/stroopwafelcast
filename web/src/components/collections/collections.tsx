@@ -90,7 +90,7 @@ export function useCollectionEdits() {
             params: { path: { id, itemId } },
           })
         ),
-      onError: failed("Couldn't add the film"),
+      onError: failed("Couldn't add the movie"),
       ...done,
     }),
     /** Answers whether the collection is gone (then its page should be left). */
@@ -101,7 +101,7 @@ export function useCollectionEdits() {
             params: { path: { id, itemId } },
           })
         ),
-      onError: failed("Couldn't take the film out"),
+      onError: failed("Couldn't take the movie out"),
       onSettled: (result, _error, { id }) =>
         invalidateCollections(queryClient, result?.gone ? id : undefined),
     }),
@@ -336,7 +336,7 @@ function EditForm({
         hint={
           tmdb
             ? "Leave the name or description empty for TMDB's. Without an image of your own, TMDB's poster shows."
-            : "Without an image, the first film's poster shows."
+            : "Without an image, the first movie's poster shows."
         }
       />
       <div className="flex justify-end">
@@ -418,7 +418,7 @@ function NewForm({
       <DialogHeader>
         <DialogTitle>New collection</DialogTitle>
         <DialogDescription>
-          Your own collection of films. Everyone sees it.
+          Your own collection of movies. Everyone sees it.
         </DialogDescription>
       </DialogHeader>
       <CollectionFields
@@ -428,13 +428,13 @@ function NewForm({
         setOverview={setOverview}
         image={image}
         setImage={setImage}
-        hint="Without an image, the first film's poster shows."
+        hint="Without an image, the first movie's poster shows."
       />
       <Command
         className="rounded-md border p-0"
         data-testid="new-collection-films"
       >
-        <CommandInput placeholder="Find a film to put in…" />
+        <CommandInput placeholder="Find a movie to put in…" />
         <CommandList className="max-h-52">
           {films.isPending ? (
             <div className="flex justify-center p-4">
@@ -442,7 +442,7 @@ function NewForm({
             </div>
           ) : (
             <>
-              <CommandEmpty>No films found.</CommandEmpty>
+              <CommandEmpty>No movies found.</CommandEmpty>
               <CommandGroup>
                 {(films.data ?? []).map((f) => {
                   const on = picked.includes(f.id)
@@ -481,8 +481,8 @@ function NewForm({
       <div className="flex items-center justify-end gap-3">
         <span className="text-xs text-muted-foreground tabular-nums">
           {picked.length === 0
-            ? "Pick at least one film"
-            : `${picked.length} ${picked.length === 1 ? "film" : "films"}`}
+            ? "Pick at least one movie"
+            : `${picked.length} ${picked.length === 1 ? "movie" : "movies"}`}
         </span>
         <Button type="submit" disabled={!ready || edits.create.isPending}>
           {edits.create.isPending && <Spinner data-icon="inline-start" />}
@@ -584,7 +584,7 @@ function CollectionPicker({ itemId }: { itemId: string }) {
                   <span className="flex min-w-0 flex-1 items-center gap-2">
                     <span className="truncate">{o.name}</span>
                     <span className="ml-auto shrink-0 text-[0.625rem] text-muted-foreground tabular-nums">
-                      {o.count} {o.count === 1 ? "film" : "films"}
+                      {o.count} {o.count === 1 ? "movie" : "movies"}
                       {o.custom ? "" : " · TMDB"}
                     </span>
                   </span>
@@ -615,7 +615,7 @@ export function AddFilmsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="gap-3 sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Add films</DialogTitle>
+          <DialogTitle>Add movies</DialogTitle>
           <DialogDescription>To {collection.name}.</DialogDescription>
         </DialogHeader>
         {open && <FilmPicker collectionId={collection.id} inIt={inIt} />}
@@ -643,7 +643,7 @@ function FilmPicker({
   const pending = libraries.isPending || lists.some((q) => q.isPending)
   return (
     <Command className="rounded-md border p-0" data-testid="film-picker">
-      <CommandInput placeholder="Find a film…" autoFocus />
+      <CommandInput placeholder="Find a movie…" autoFocus />
       <CommandList className="max-h-80">
         {pending ? (
           <div className="flex justify-center p-4">
@@ -651,7 +651,7 @@ function FilmPicker({
           </div>
         ) : (
           <>
-            <CommandEmpty>No films found.</CommandEmpty>
+            <CommandEmpty>No movies found.</CommandEmpty>
             <CommandGroup>
               {films.map((f) => {
                 const added = inIt.includes(f.id)

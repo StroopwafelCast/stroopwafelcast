@@ -148,9 +148,9 @@ public static class CollectionEndpoints
         var (overview, tooLong) = Overview(request.Overview);
         if (tooLong) return Invalid("overview", "At most 4096 characters.");
         var ids = (request.ItemIds ?? []).Distinct().ToList();
-        if (ids.Count == 0) return Invalid("itemIds", "Pick at least one film.");
+        if (ids.Count == 0) return Invalid("itemIds", "Pick at least one movie.");
         if (await db.Items.CountAsync(i => ids.Contains(i.Id) && i.Kind == ItemKind.Movie, ct) != ids.Count)
-            return Invalid("itemIds", "Only films go in a collection.");
+            return Invalid("itemIds", "Only movies go in a collection.");
 
         var collection = new Collection { Name = name, NameLocked = true, Overview = overview, OverviewLocked = overview is not null };
         db.Collections.Add(collection);
@@ -268,7 +268,7 @@ public static class CollectionEndpoints
         if (!await db.Collections.AnyAsync(c => c.Id == id, ct)) return TypedResults.NotFound();
         var kind = await db.Items.Where(i => i.Id == itemId).Select(i => (ItemKind?)i.Kind).FirstOrDefaultAsync(ct);
         if (kind is null) return TypedResults.NotFound();
-        if (kind != ItemKind.Movie) return Invalid("itemId", "Only films go in a collection.");
+        if (kind != ItemKind.Movie) return Invalid("itemId", "Only movies go in a collection.");
         var row = await db.CollectionItems.FirstOrDefaultAsync(m => m.CollectionId == id && m.ItemId == itemId, ct);
         if (row is null) db.CollectionItems.Add(new CollectionItem { CollectionId = id, ItemId = itemId, Source = CollectionSource.Manual });
         else

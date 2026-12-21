@@ -18,7 +18,7 @@ playlists and subtitle choices.
   sign-ins, and accounts that are paused after wrong passwords. See
   [What works only at home](away-from-home.md#what-works-only-at-home).
 - Only administrators have Administration (libraries, people, live TV, radio, the recorder). Only they can correct the
-  match of a film or edit collections. Everyone can watch, listen and record.
+  match of a movie or edit collections. Everyone can watch, listen and record.
 
 ## Bringing your history from Jellyfin, Emby or Plex
 

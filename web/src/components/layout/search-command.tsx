@@ -319,7 +319,7 @@ export function SearchCommand({
                     <span className="flex min-w-0 flex-1 items-center gap-2">
                       <span className="truncate">{c.name}</span>
                       <span className="ml-auto shrink-0 text-[0.625rem] text-muted-foreground">
-                        {c.count} {c.count === 1 ? "film" : "films"}
+                        {c.count} {c.count === 1 ? "movie" : "movies"}
                       </span>
                     </span>
                   </CommandItem>

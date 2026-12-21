@@ -177,7 +177,7 @@ public sealed partial class MetadataService(
             {
                 var linkKind = link.Groups["type"].Value == "movie" ? MatchKind.Movie : MatchKind.Series;
                 if (linkKind != kind)
-                    throw new IdentifyException(kind == MatchKind.Movie ? "That's a TMDB TV link; this is a movie." : "That's a TMDB movie link; this is a series.");
+                    throw new IdentifyException(kind == MatchKind.Movie ? "That's a TMDB TV link; this is a movie." : "That's a TMDB movie link; this is a TV show.");
                 tmdbId ??= int.Parse(link.Groups["id"].Value, System.Globalization.CultureInfo.InvariantCulture);
                 name = null;
             }
@@ -290,7 +290,7 @@ public sealed partial class MetadataService(
                 }
                 if (tv is null)
                 {
-                    if (forcedTmdbId is not null) throw new IdentifyException($"TMDB has no series {forcedTmdbId}.");
+                    if (forcedTmdbId is not null) throw new IdentifyException($"TMDB has no TV show {forcedTmdbId}.");
                     await MarkAttemptedAsync(itemId, ct);
                     return RefreshOutcome.NoMatch;
                 }
@@ -336,7 +336,7 @@ public sealed partial class MetadataService(
     {
         ItemKind.Movie => MatchKind.Movie,
         ItemKind.Series => MatchKind.Series,
-        _ => throw new IdentifyException("Only movies and series can be identified."),
+        _ => throw new IdentifyException("Only movies and TV shows can be identified."),
     };
 
     private static MatchQuery QueryFor(MediaItem item, string? fileTitle)
@@ -666,8 +666,8 @@ public sealed partial class MetadataService(
     public async Task<(string? Current, List<EpisodeOrder> Orders)> GetEpisodeOrdersAsync(Guid itemId, CancellationToken ct)
     {
         var (item, _, _) = await LoadAsync(itemId, ct) ?? throw new KeyNotFoundException("Item not found.");
-        if (item.Kind != ItemKind.Series) throw new IdentifyException("Only series have an episode order.");
-        if (item.TmdbId is not { } tvId) throw new IdentifyException("Identify the series first.");
+        if (item.Kind != ItemKind.Series) throw new IdentifyException("Only TV shows have an episode order.");
+        if (item.TmdbId is not { } tvId) throw new IdentifyException("Identify the TV show first.");
         var groups = await tmdb.GetEpisodeGroupsAsync(tvId, ct);
         return (item.TmdbEpisodeGroupId, groups.Where(g => g.EpisodeCount > 0)
             .Select(g => new EpisodeOrder(g.Id, g.Name, g.Type, g.GroupCount, g.EpisodeCount)).ToList());
@@ -677,7 +677,7 @@ public sealed partial class MetadataService(
     public async Task<RefreshOutcome> SetEpisodeOrderAsync(Guid itemId, string? groupId, CancellationToken ct)
     {
         var (current, orders) = await GetEpisodeOrdersAsync(itemId, ct);
-        if (groupId is not null && orders.All(o => o.Id != groupId)) throw new IdentifyException("TMDB has no such episode order for this series.");
+        if (groupId is not null && orders.All(o => o.Id != groupId)) throw new IdentifyException("TMDB has no such episode order for this TV show.");
         if (groupId != current)
         {
             await _writeGate.WaitAsync(ct);

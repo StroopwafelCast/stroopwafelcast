@@ -13,7 +13,7 @@ StroopwafelCast runs as a custom app on TrueNAS SCALE 24.10 or newer. Apps on th
    - Under `restart:`, add `environment:` with `- PUID=568` and `- PGID=568` (see
      [Optional settings](install.md#optional-settings)).
    - Use `/mnt/tank/apps/stroopwafelcast:/config` instead of `./config`.
-   - Add your media datasets, e.g. `/mnt/tank/media/Films:/media/films:ro`.
+   - Add your media datasets, e.g. `/mnt/tank/media/Movies:/media/movies:ro`.
    - To record TV on another dataset (see [Recording TV](recording.md)), make a dataset that `apps` can write to, e.g.
      `/mnt/tank/recordings`. Then add `/mnt/tank/recordings:/recordings`.
    - For NVIDIA, remove the `#` in front of the `deploy:` block.

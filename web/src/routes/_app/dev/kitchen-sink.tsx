@@ -281,7 +281,7 @@ function TableSection() {
   return (
     <section id="table" className="flex scroll-mt-20 flex-col">
       <div className="flex h-9 items-center gap-2 border-b px-4">
-        <span className="text-xs font-semibold">Films</span>
+        <span className="text-xs font-semibold">Movies</span>
         <span className="text-xs text-muted-foreground">
           {data.length} items
         </span>
@@ -775,8 +775,8 @@ function FeedbackSection() {
           <Icon icon={InfoIcon} />
           <AlertTitle>Can't play this file</AlertTitle>
           <AlertDescription>
-            This browser can't play HEVC video, and the server has no ffmpeg
-            to transcode it.
+            This browser can't play HEVC video, and the server has no ffmpeg to
+            transcode it.
           </AlertDescription>
         </Alert>
         <div className="flex items-center gap-3">

@@ -19,7 +19,7 @@ Intel or AMD graphics, or the processor. It converts only the parts that the bro
 
 ## NVIDIA
 
-The card converts several films at the same time, much faster than they play. The processor stays free.
+The card converts several movies at the same time, much faster than they play. The processor stays free.
 
 1. Install the NVIDIA driver on the computer.
 2. Install the
@@ -32,7 +32,7 @@ Administration → System → **Status** also shows it. On TrueNAS, see [TrueNAS
 
 ## Intel
 
-Most Intel processors have built-in graphics. These graphics, and Intel Arc cards, convert several films at the same
+Most Intel processors have built-in graphics. These graphics, and Intel Arc cards, convert several movies at the same
 time, also in 4K HDR. You do not need to install drivers, because StroopwafelCast includes them.
 
 1. In `compose.yaml`, remove the `#` in front of `devices:` and in front of the `/dev/dri` line.
@@ -62,8 +62,8 @@ graphics, or Processor. The change applies to the next video.
 
 ## Without any
 
-Without a graphics card, the processor converts the video. It converts a maximum of two films at the same time, at a
-maximum of 1080p. A recent desktop processor is fast enough. A small NAS processor can be too slow for a 4K or HEVC film.
+Without a graphics card, the processor converts the video. It converts a maximum of two movies at the same time, at a
+maximum of 1080p. A recent desktop processor is fast enough. A small NAS processor can be too slow for a 4K or HEVC movie.
 
 When all conversions are in use, the next person gets "Too many videos are being converted". This person must wait until
 one conversion stops.
