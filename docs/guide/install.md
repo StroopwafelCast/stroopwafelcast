@@ -30,7 +30,8 @@ On a TrueNAS SCALE system, follow [TrueNAS SCALE](truenas.md) instead. On Window
 4. Open `http://<that computer's address>:8097`. A wizard helps you to create your account and to add your media. The
    first account is the administrator. (From outside your network, setup asks for a code from the log. See
    [On a server of its own](away-from-home.md#on-a-server-of-its-own).)
-5. In the wizard, choose the folders of your media. Use the folders as StroopwafelCast sees them: `/media/films`
+5. In the wizard, choose the folders of your media. The wizard fills in a folder in `/media` with a usual name, such as
+   `films`, `Movies`, `TV Shows` or `Music`. Use the folders as StroopwafelCast sees them: `/media/films`
    (Movies), `/media/series` (TV shows) and `/media/music` (Music). **Browse** next to the folder field shows the
    available folders.
    To keep StroopwafelCast from getting posters and descriptions online, open **Options** there and switch that off.

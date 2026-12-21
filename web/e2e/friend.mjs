@@ -47,7 +47,7 @@ await page.getByRole("heading", { name: "Your media" }).waitFor()
 await page.getByRole("checkbox", { name: "Movies" }).click()
 await page.getByRole("button", { name: "Next" }).click()
 // compose.yaml mounts the films there, so the wizard fills it in by itself.
-const folder = page.locator("input[placeholder='/media/films']")
+const folder = page.getByLabel("Folder", { exact: true })
 await page.getByText(/^\d+ items?$/).waitFor()
 if ((await folder.inputValue()) !== "/media/films")
   throw new Error(`The wizard filled in "${await folder.inputValue()}"`)

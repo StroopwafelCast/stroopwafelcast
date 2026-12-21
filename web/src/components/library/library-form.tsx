@@ -42,15 +42,8 @@ import {
   DEFAULT_LIBRARY_OPTIONS,
   libraryOptionsOf,
 } from "@/lib/library-options"
+import { mediaFoldersFor } from "@/lib/media-folders"
 import { usePlatform } from "@/lib/use-platform"
-
-/** Where compose.yaml and the install guides mount each kind of media (Docker; offered when it's there). */
-const USUAL_FOLDER: Record<LibraryType, string> = {
-  Movies: "/media/films",
-  Shows: "/media/series",
-  Recordings: "/config/recordings",
-  Music: "/media/music",
-}
 
 /** Outside a container only examples: there's no usual place. */
 const WINDOWS_EXAMPLE: Record<LibraryType, string> = {
@@ -67,11 +60,14 @@ const LINUX_EXAMPLE: Record<LibraryType, string> = {
   Music: "/home/you/Music",
 }
 
-/** What an empty folder field shows: a path as this server writes them. */
+/**
+ * What an empty folder field shows: a path as this server writes them. Not in a container: useUsualFolder found nothing
+ * there, and a path in /media that doesn't exist looks like it's filled in.
+ */
 export function useFolderExample(type: LibraryType) {
   const platform = usePlatform()
   if (!platform) return ""
-  if (platform.container) return USUAL_FOLDER[type]
+  if (platform.container) return "Choose a folder"
   return (platform.os === "windows" ? WINDOWS_EXAMPLE : LINUX_EXAMPLE)[type]
 }
 
@@ -345,26 +341,39 @@ export function LibraryForm({
   )
 }
 
-/** In a container, `type`'s usual folder when it exists, isn't empty and no library uses it (or a folder around it). */
+/**
+ * In a container, the folder in /media that's named like `type` (mediaFoldersFor), when it isn't empty and no library
+ * uses it (or a folder around it).
+ */
 export function useUsualFolder(type: LibraryType | undefined) {
   const container = usePlatform()?.container
-  const folder = type && container ? USUAL_FOLDER[type] : ""
-  const libraries = $api.useQuery("get", "/api/libraries", undefined, {
-    enabled: !!folder,
+  const enabled = !!type && !!container
+  const places = $api.useQuery("get", "/api/system/places", undefined, {
+    enabled,
   })
+  const libraries = $api.useQuery("get", "/api/libraries", undefined, {
+    enabled,
+  })
+  const inside = (a: string, b: string) =>
+    a === b || a.startsWith(b.endsWith("/") ? b : `${b}/`)
+  const taken = (folder: string) =>
+    libraries.data?.some((l) =>
+      l.folders.some((f) => inside(f.path, folder) || inside(folder, f.path))
+    )
+  const folder =
+    enabled && places.data && libraries.data
+      ? mediaFoldersFor(
+          type,
+          places.data.map((p) => p.path)
+        ).find((f) => !taken(f))
+      : undefined
   const check = $api.useQuery(
     "post",
     "/api/libraries/validate-path",
-    { body: { path: folder } },
+    { body: { path: folder ?? "" } },
     { enabled: !!folder }
   )
-  if (!folder || !check.data?.isValid || !libraries.data) return undefined
-  const inside = (a: string, b: string) =>
-    a === b || a.startsWith(b.endsWith("/") ? b : `${b}/`)
-  const taken = libraries.data.some((l) =>
-    l.folders.some((f) => inside(f.path, folder) || inside(folder, f.path))
-  )
-  return taken ? undefined : folder
+  return folder && check.data?.isValid ? folder : undefined
 }
 
 /** Path input with live (debounced) server-side validation. `near`: while it's empty, Browse opens next to this folder. */
