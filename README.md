@@ -7,6 +7,8 @@ service on Windows, and plays in the browser: on a computer, a phone or a TV.
 
 ## What it does
 
+- **Works out of the box:** one container, or an installer on Windows. You need no database, API key or online account.
+  A short setup adds your media, and the posters come by themselves.
 - **Movies and TV shows** from your own folders, with posters, descriptions and cast from TMDB.
 - **Plays what a browser can't:** HEVC, DTS and MKV are converted while you watch, on NVIDIA, Intel or AMD graphics or the processor.
   Auto quality follows the connection. Subtitles, chapters, skip intro and credits, and seek previews.
