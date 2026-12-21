@@ -1,6 +1,6 @@
 # Install
 
-StroopwafelCast is a self-hosted media server. It shows your films and series with posters and descriptions. It also
+StroopwafelCast is a self-hosted media server. It shows your movies and TV shows with posters and descriptions. It also
 plays your music, live TV and radio. You use it in the browser on a computer, a phone or a TV. It runs as one Docker
 container, or as a service on [Windows](windows.md).
 
@@ -22,8 +22,8 @@ On a TrueNAS SCALE system, follow [TrueNAS SCALE](truenas.md) instead. On Window
    ```
 2. In `compose.yaml`, uncomment the media lines. Change the paths to your folders:
    ```yaml
-   - /home/you/Videos/Films:/media/films:ro
-   - /home/you/Videos/Series:/media/series:ro
+   - /home/you/Videos/Movies:/media/movies:ro
+   - /home/you/Videos/Shows:/media/shows:ro
    - /home/you/Music:/media/music:ro
    ```
 3. Run this command in that folder: `docker compose up -d`
@@ -31,17 +31,17 @@ On a TrueNAS SCALE system, follow [TrueNAS SCALE](truenas.md) instead. On Window
    first account is the administrator. (From outside your network, setup asks for a code from the log. See
    [On a server of its own](away-from-home.md#on-a-server-of-its-own).)
 5. In the wizard, choose the folders of your media. The wizard fills in a folder in `/media` with a usual name, such as
-   `films`, `Movies`, `TV Shows` or `Music`. Use the folders as StroopwafelCast sees them: `/media/films`
-   (Movies), `/media/series` (TV shows) and `/media/music` (Music). **Browse** next to the folder field shows the
+   `movies`, `Films`, `TV Shows` or `Music`. Use the folders as StroopwafelCast sees them: `/media/movies`
+   (Movies), `/media/shows` (TV shows) and `/media/music` (Music). **Browse** next to the folder field shows the
    available folders.
    To keep StroopwafelCast from getting posters and descriptions online, open **Options** there and switch that off.
 
 ## The first scan
 
-The first scan reads every file and gets posters and descriptions from TMDB. For a few hundred films, this takes a few
+The first scan reads every file and gets posters and descriptions from TMDB. For a few hundred movies, this takes a few
 minutes. You can start to watch during the scan.
 
-Films and episodes that you copy into the folders later appear automatically. [Libraries and file names](libraries.md)
+Movies and episodes that you copy into the folders later appear automatically. [Libraries and file names](libraries.md)
 tells you when they appear, and how to name files so that StroopwafelCast finds them.
 
 ## Where things are kept
@@ -83,6 +83,6 @@ After a change, run `docker compose up -d` again.
 ## Next
 
 - [Updating](updating.md): how to get a new version, and how to go back.
-- [Video conversion](video-conversion.md): how to use NVIDIA, Intel or AMD graphics to convert films quickly.
+- [Video conversion](video-conversion.md): how to use NVIDIA, Intel or AMD graphics to convert movies quickly.
 - [Away from home](away-from-home.md): how to use StroopwafelCast from the internet. This is not possible by default.
 - [TV and radio sticks](tv-and-radio-sticks.md): antenna TV, FM and DAB+.

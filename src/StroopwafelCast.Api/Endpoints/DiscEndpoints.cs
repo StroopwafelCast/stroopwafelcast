@@ -168,7 +168,7 @@ public static class DiscEndpoints
         var path = await db.MediaFiles.AsNoTracking().Where(f => f.Id == fileId).Select(f => f.RelativePath).FirstOrDefaultAsync(ct);
         if (path is null || !DvdProbe.IsDisc(path)) return TypedResults.NotFound();
         loggers.CreateLogger("StroopwafelCast.Discs").LogWarning(
-            "The menu of {Path} failed for {User} ({Client}), the film played instead: {Problem}",
+            "The menu of {Path} failed for {User} ({Client}), the movie played instead: {Problem}",
             path, principal.FindFirstValue(ClaimTypes.Name) ?? "?", DiscProblems.Clean(http.Request.Headers.UserAgent.ToString(), 120),
             DiscProblems.Clean(request.Problem, DiscProblems.MaxLength));
         return TypedResults.NoContent();

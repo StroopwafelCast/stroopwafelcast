@@ -1,24 +1,24 @@
 <p align="center"><img src="web/src/assets/stroopwafelcast.png" alt="StroopwafelCast" width="420"></p>
 
-A self-hosted media server for films, series, music, live TV and radio. It runs as one Docker container, or as a
+A self-hosted media server for movies, TV shows, music, live TV and radio. It runs as one Docker container, or as a
 service on Windows, and plays in the browser: on a computer, a phone or a TV.
 
 **[stroopwafelcast.org](https://stroopwafelcast.org)** has screenshots, the install guide and the rest of the guide.
 
 ## What it does
 
-- **Films and series** from your own folders, with posters, descriptions and cast from TMDB.
+- **Movies and TV shows** from your own folders, with posters, descriptions and cast from TMDB.
 - **Plays what a browser can't:** HEVC, DTS and MKV are converted while you watch, on NVIDIA, Intel or AMD graphics or the processor.
   Auto quality follows the connection. Subtitles, chapters, skip intro and credits, and seek previews.
-- **DVD copies with their menus:** an unencrypted `.iso` or `VIDEO_TS` plays its film, and the disc's own menu is one button away.
-- **Blu-ray images:** the main film of an unencrypted Blu-ray or Ultra HD Blu-ray `.iso` plays like any film, and its other videos are extras.
+- **DVD copies with their menus:** an unencrypted `.iso` or `VIDEO_TS` plays its movie, and the disc's own menu is one button away.
+- **Blu-ray images:** the main movie of an unencrypted Blu-ray or Ultra HD Blu-ray `.iso` plays like any movie, and its other videos are extras.
 - **Live TV:** bring your own channels if you want them: M3U playlists with XMLTV guides, Xtream Codes accounts, a
   tvheadend server, or a DVB-T/T2/C tuner stick. Record a programme or a whole series from the guide.
 - **Radio:** internet stations, and FM and DAB+ with an RTL-SDR stick, in the server or on
   another device in your network.
 - **Music:** artists, albums and songs from your files' tags, artist pictures and bios, synced lyrics, playlists, even
   loudness between songs, and the OpenSubsonic API for phone music apps (Amperfy, Symfonium, …).
-- **On your phone:** apps for iPhone and Android, coming soon. Download films and episodes to watch offline; where you got to and
+- **On your phone:** apps for iPhone and Android, coming soon. Download movies and episodes to watch offline; where you got to and
   what you marked played is synced when the server's back.
 - **On the TV:** an [Xbox app](https://apps.microsoft.com/detail/9PP75K0WPTL7) in the Microsoft Store, and a TV layout for a controller or remote on any TV's browser.
 - **Several people,** each with their own watch history, favourites and playlists.

@@ -85,7 +85,7 @@ export function DiscPlayer({
       />
     )
   if (info.data && !info.data.disc)
-    return <Failure message="This film isn't a disc." onBack={back} />
+    return <Failure message="This movie isn't a disc." onBack={back} />
   if (!program.data || !fileId)
     return (
       <Screen>
@@ -110,7 +110,7 @@ export function DiscPlayer({
  * `disc-problems` answers 404, ignored), so it can be looked into while the film plays instead.
  */
 function reportProblem(fileId: string, problem: string) {
-  console.warn(`The disc's menu failed, the film plays instead: ${problem}`)
+  console.warn(`The disc's menu failed, the movie plays instead: ${problem}`)
   void fetchClient
     .POST("/api/discs/{fileId}/problems", {
       params: { path: { fileId } },

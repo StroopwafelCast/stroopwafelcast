@@ -6,8 +6,8 @@ import { lastSegment, parentPath } from "@/lib/paths"
  * Capitals, spaces and dashes don't count ("TV Shows" is "tvshows").
  */
 const NAMES: Partial<Record<LibraryType, string[]>> = {
-  Movies: ["films", "movies", "film", "movie"],
-  Shows: ["series", "tvshows", "shows", "tvseries", "tv"],
+  Movies: ["movies", "films", "movie", "film"],
+  Shows: ["shows", "tvshows", "series", "tvseries", "tv"],
   Music: ["music"],
 }
 

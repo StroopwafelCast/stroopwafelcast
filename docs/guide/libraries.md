@@ -2,15 +2,15 @@
 
 A library contains one type of media (**Movies**, **TV shows** or **Music**) from one or more folders. To add a library,
 go to Administration → Libraries → **Add library**. Use the folders as StroopwafelCast sees them in the container
-(`/media/films`, …). **Browse** shows the available folders. StroopwafelCast only reads your folders. It never writes
+(`/media/movies`, …). **Browse** shows the available folders. StroopwafelCast only reads your folders. It never writes
 next to your files.
 
-## Naming films
+## Naming movies
 
-The safest method is one folder for each film. Give the folder the name and the year of the film:
+The safest method is one folder for each movie. Give the folder the name and the year of the movie:
 
 ```
-Films/
+Movies/
   Big Buck Bunny (2008)/
     Big Buck Bunny (2008).mkv
     Big Buck Bunny (2008).en.srt
@@ -22,18 +22,18 @@ Films/
   file directly in the library folder, it uses the file name.
 - StroopwafelCast cleans up release names. `Night.of.the.Living.Dead.1968.1080p.x264.mkv` becomes "Night of the Living
   Dead" (1968).
-- To set the exact film, put its TMDB or IMDb id in the folder name: `Tears of Steel (2012) [tmdbid-133701]` or
+- To set the exact movie, put its TMDB or IMDb id in the folder name: `Tears of Steel (2012) [tmdbid-133701]` or
   `[imdbid-tt2285752]`.
-- StroopwafelCast first reads an `.nfo` file next to the film (from Kodi, Jellyfin or a ripper), with its ids.
-- Two copies of a film in its folder (4K and 1080p, or a DVD and a rip) are versions of one film. The largest version
+- StroopwafelCast first reads an `.nfo` file next to the movie (from Kodi, Jellyfin or a ripper), with its ids.
+- Two copies of a movie in its folder (4K and 1080p, or a DVD and a rip) are versions of one movie. The largest version
   plays, unless you choose another one.
 
-## Naming series
+## Naming TV shows
 
 Make one folder for each show, with one folder for each season in it. Put the season and the episode in each file name:
 
 ```
-Series/
+Shows/
   Example Show/
     Season 1/
       Example Show S01E01 - Pilot.mkv
@@ -51,7 +51,7 @@ Series/
 
 ## Extras
 
-Trailers, featurettes and other extras appear in Extras rows on the page of their film, show or season.
+Trailers, featurettes and other extras appear in Extras rows on the page of their movie, show or season.
 StroopwafelCast finds them in folders with these names: `Extras`, `Featurettes`, `Trailers`, `Behind the Scenes`,
 `Deleted Scenes`, `Interviews`, `Scenes`, `Shorts` or `Clips`. It also finds them by a suffix, such as
 `Big Buck Bunny (2008)-trailer.mkv`.
@@ -60,7 +60,7 @@ StroopwafelCast finds them in folders with these names: `Extras`, `Featurettes`,
 
 The player offers the subtitle files next to a video, or in a `Subs` or `Subtitles` folder next to it. It supports SRT,
 ASS, SSA and VTT, and the picture subtitles of Blu-ray (`.sup`) and DVD (`.idx`/`.sub`). The language and type come from
-the file name: `Film (2010).en.srt`, `Film (2010).nl.forced.srt`, `Film (2010).en.sdh.srt`.
+the file name: `Movie (2010).en.srt`, `Movie (2010).nl.forced.srt`, `Movie (2010).en.sdh.srt`.
 
 ## Leaving folders out
 
@@ -71,11 +71,11 @@ StroopwafelCast automatically skips NAS system folders (`@eaDir`, `#recycle`, �
 
 StroopwafelCast does not hide problems. Administration → **Needs attention** shows:
 
-- A file that StroopwafelCast cannot match to a film, show or episode.
-- A film that TMDB does not know.
+- A file that StroopwafelCast cannot match to a movie, show or episode.
+- A movie that TMDB does not know.
 - A file that StroopwafelCast cannot read.
 
-If a film or show has the wrong match, open its ⋯ menu → **Identify…**. Then search for the correct one and select it.
+If a movie or show has the wrong match, open its ⋯ menu → **Identify…**. Then search for the correct one and select it.
 **Refresh metadata** in the same menu gets the details again.
 
 ## When new files show up
@@ -94,19 +94,19 @@ Administration → Libraries → Edit opens the settings of a library. The setti
 **Metadata:**
 
 - **Metadata language:** the language of titles and descriptions.
-- **Fetch posters, descriptions and cast from TMDB** (films and shows): turn this off to get nothing from the internet
+- **Fetch posters, descriptions and cast from TMDB** (movies and TV shows): turn this off to get nothing from the internet
   for that library. The information that is already there stays.
 - **Fetch artist pictures and info** and **Fetch lyrics** (music): the same, for the pictures and bios of artists, album
   covers, and [lyrics](music.md#lyrics).
-- **Automatically add to collection** (films): puts each film in its TMDB collection (a film and its sequels). A
-  collection appears when the library has two of its films. Administrators can also make their own collections on the
-  Collections page of a library, and add films to them.
+- **Automatically add to collection** (movies): puts each movie in its TMDB collection (a movie and its sequels). A
+  collection appears when the library has two of its movies. Administrators can also make their own collections on the
+  Collections page of a library, and add movies to them.
 - **Prefer artwork stored with the media** (`folder.jpg`, `fanart.jpg`): uses this artwork before the artwork of TMDB.
 
 **Advanced:**
 
 - **Watch for library changes on supported filesystems:** finds new files on a local disk, as described above.
-- **Make seek bar thumbnails** (films and shows): makes the previews above the seek bar.
+- **Make seek bar thumbnails** (movies and TV shows): makes the previews above the seek bar.
 - **Find intros and credits** (shows): for **Skip intro**, and for **Up next** at the end credits.
 - **Measure loudness for auto-gain** (music): for [even loudness](music.md#even-loudness).
 

@@ -660,7 +660,7 @@ function CollectionRow({
         <Skeleton className="aspect-2/3 w-28" />
       ) : others.length === 0 ? (
         <p className="text-xs text-muted-foreground">
-          No other films in it yet.
+          No other movies in it yet.
         </p>
       ) : (
         <ScrollRow label={title}>

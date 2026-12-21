@@ -1,7 +1,7 @@
 # On the TV
 
 StroopwafelCast has a TV layout with large text and controls. You use it with a controller or a remote. The TV layout has
-Home, libraries, films and shows, search, the players, Live TV, radio and music.
+Home, libraries, movies and TV shows, search, the players, Live TV, radio and music.
 
 ## On an Xbox
 

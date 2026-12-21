@@ -35,7 +35,7 @@ function GenresPage() {
   const libraries = $api.useQuery("get", "/api/libraries")
   const library = libraries.data?.find((l) => l.id === libraryId)
   const items = useQuery(itemsQuery(libraryId, "title", "asc"))
-  const noun = library?.type === "Shows" ? "show" : "film"
+  const noun = library?.type === "Shows" ? "show" : "movie"
 
   const genres = useMemo(() => {
     const byGenre = new Map<string, ItemSummary[]>()

@@ -610,7 +610,7 @@ function CollectionGrid({
           </EmptyMedia>
           <EmptyTitle>No collections yet</EmptyTitle>
           <EmptyDescription>
-            A film series' collection shows here once two of its films are in
+            A movie series' collection shows here once two of its movies are in
             this library.
           </EmptyDescription>
         </EmptyHeader>
@@ -641,7 +641,7 @@ function CollectionGrid({
         >
           <PosterCard
             title={c.name}
-            subtitle={`${c.count} films`}
+            subtitle={`${c.count} movies`}
             imageUrl={c.poster ? imageUrl(c.poster, minCard * 1.4) : undefined}
             imageSrcSet={
               c.poster ? imageSrcSet(c.poster, minCard * 1.4) : undefined

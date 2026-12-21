@@ -9,7 +9,7 @@ starts with the computer, before a person signs in.
    [latest release](https://github.com/StroopwafelCast/stroopwafelcast/releases/latest) and run it. The installer is not
    signed, so Windows can say "Windows protected your PC". If it does, choose **More info** → **Run anyway**.
 2. After the installation, the installer opens `http://localhost:8097`. A wizard helps you to create your account
-   and to add your media. Write your folders as Windows does, for example `D:\Films`, or use **Browse**.
+   and to add your media. Write your folders as Windows does, for example `D:\Movies`, or use **Browse**.
 3. On other devices, open `http://<this computer's name or address>:8097`.
 
 The installer opens the Windows firewall for StroopwafelCast on private and domain networks. If Windows calls your
@@ -17,7 +17,7 @@ network **Public**, other devices cannot connect. In Settings → Network & inte
 
 ## Folders on a NAS
 
-Use the address of the share, `\\nas\films`, not a drive letter. Mapped drive letters belong to your own sign-in, so the
+Use the address of the share, `\\nas\movies`, not a drive letter. Mapped drive letters belong to your own sign-in, so the
 service does not see them.
 
 The service runs as the system account of the computer. If a share needs a user name and password, the service must run
@@ -59,4 +59,4 @@ card, StroopwafelCast uses the processor. See [Video conversion](video-conversio
 - **TV tuner sticks and RTL-SDR radio sticks** need StroopwafelCast in Docker on Linux. Internet TV and radio work on
   Windows.
 - You cannot move a Docker installation to Windows. The Docker database contains the folder names of the container
-  (`/media/films`).
+  (`/media/movies`).

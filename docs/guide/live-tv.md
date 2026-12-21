@@ -38,7 +38,7 @@ their guide from the broadcast.
 - Each person can give channels a heart. **Favourites** is a separate group, and favourites come first in the **On now**
   row on Home.
 - If a browser cannot play a channel (MPEG-TS links, HEVC or AC-3 sound), StroopwafelCast converts it, as it does for
-  films. See [Video conversion](video-conversion.md).
+  movies. See [Video conversion](video-conversion.md).
 
 ## Watching
 

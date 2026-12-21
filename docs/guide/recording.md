@@ -6,7 +6,7 @@ playlist channels.
 
 - **Live TV → Recordings** shows the current recordings, the planned recordings, the series that you record, and the
   completed recordings. The page groups them by title.
-- Recordings play like films. Each person has their own resume point and played state.
+- Recordings play like movies. Each person has their own resume point and played state.
 - All people share one recorder, so everyone sees every recording. Only the person who planned a recording, or an
   administrator, can cancel, stop or delete it.
 - Sometimes all tuners, or all connections that a provider allows, are in use. A recording that starts then takes one
