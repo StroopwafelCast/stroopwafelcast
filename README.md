@@ -12,10 +12,10 @@ service on Windows, and plays in the browser: on a computer, a phone or a TV.
 - **Movies and TV shows** from your own folders, with posters, descriptions and cast from TMDB.
 - **Plays what a browser can't:** transcodes on your GPU. Subtitles, chapters, seek previews and Skip intro come from
   your own files.
-- **DVD copies with their menus:** an unencrypted `.iso` or `VIDEO_TS` plays its movie, and the disc's own menu is one button away.
-- **Blu-ray images:** the main movie of an unencrypted Blu-ray or Ultra HD Blu-ray `.iso` plays like any movie, and its other videos are extras.
+- **Disc images:** plays unencrypted DVD and Blu-ray `.iso` files, and DVDs have their menus.
 - **Live TV:** bring your own channels if you want them: M3U playlists with XMLTV guides, Xtream Codes accounts, a
-  tvheadend server, or a DVB-T/T2/C tuner stick. Record a programme or a whole series from the guide.
+  tvheadend server, or a DVB-T/T2/C tuner stick.
+- **Recording:** a programme or a whole series, straight from the TV guide.
 - **Radio:** internet stations, and FM and DAB+ with an RTL-SDR stick, in the server or on
   another device in your network.
 - **Music:** artists, albums and songs from your files' tags, artist pictures and bios, synced lyrics, playlists, even
