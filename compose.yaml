@@ -12,9 +12,9 @@ services:
     volumes:
       - ./config:/config
       # Your media, read-only (StroopwafelCast never writes next to your files). One line per folder; in StroopwafelCast
-      # add the library folders as /media/films, /media/series, /media/music ...
-      # - /path/to/films:/media/films:ro
-      # - /path/to/series:/media/series:ro
+      # add the library folders as /media/movies, /media/shows, /media/music ...
+      # - /path/to/movies:/media/movies:ro
+      # - /path/to/shows:/media/shows:ro
       # - /path/to/music:/media/music:ro
       
       # An RTL-SDR radio stick (see "RTL-SDR" below):

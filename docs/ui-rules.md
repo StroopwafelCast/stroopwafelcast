@@ -13,3 +13,4 @@
 - **Text fields on touch screens** are 16px (`index.css`, `pointer: coarse`, unlayered so it beats the components' sizes): iOS zooms into a focused field with smaller text. Username fields have `autoCapitalize="none"`, `autoCorrect="off"` and no spellcheck.
 - **Icons:** export them from `src/lib/icons.ts` and render them through `<Icon icon={...} />` (`src/components/icon.tsx`).
 - **Data:** fetch through `$api` (openapi-react-query) or `fetchClient` with `unwrap()` for mutations. Routes preload on intent.
+- **Words** (the user's call, 2026-12-21): text that people see says **movies** and **TV shows**, not films and series. "Series" stays for recording a programme every time it is on (**Record series**). The code's names, the API and these docs still say film in places. New examples of folders are `/media/movies`, `/media/shows` and `/media/music`. Setup also knows `films` and `series`, which older installations use.

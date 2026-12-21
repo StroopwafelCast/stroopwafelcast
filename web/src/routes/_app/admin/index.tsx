@@ -184,7 +184,7 @@ function AdminPage() {
                 {!tmdb.configured ? (
                   <span className="flex items-center gap-1 text-amber-600 dark:text-amber-400">
                     <Icon icon={AlertIcon} className="size-3" />
-                    TMDB off: no online metadata for films and shows
+                    TMDB off: no online metadata for movies and TV shows
                   </span>
                 ) : tmdb.keyRejected ? (
                   <span

@@ -162,7 +162,7 @@ public sealed class BlurayDisc
             if (!int.TryParse(entry.Name.AsSpan(0, entry.Name.Length - 5), out var number)) continue;
             if (BlurayPlaylist.Parse(number, ReadFile(stream, entry)) is { } parsed) playlists.Add(parsed);
         }
-        var main = MainOf(playlists) ?? throw new DvdException("The disc has no film to play.");
+        var main = MainOf(playlists) ?? throw new DvdException("The disc has no movie to play.");
         var chosen = playlist is not { } wanted ? main
             : playlists.FirstOrDefault(p => p.Number == wanted && p.Tracks.Count > 0) ?? throw new DvdException($"The disc has no video {wanted}.");
 
@@ -269,7 +269,7 @@ public sealed class BlurayDisc
             }
             (track.Type == "video" ? video : audio).TryDequeue(out var details);
             if (HasCore(track)) audio.TryDequeue(out _);
-            if (track.Type == "video" && details?.Width is not > 0) throw new DvdException("The disc's film has no picture that can be read.");
+            if (track.Type == "video" && details?.Width is not > 0) throw new DvdException("The disc's movie has no picture that can be read.");
             details ??= new ProbeStream(0, "audio", CodecOf(track.Coding), null, null, null, false, false, null, null, null, null, null, null, null);
             streams.Add(details with
             {

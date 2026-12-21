@@ -3,9 +3,10 @@
 # anyone's own shows: Blender's open films (CC BY) and public-domain films and shows as stand-in files of their length,
 # Tears of Steel itself (CC BY, from download.blender.org) for the player, a public-domain Bonanza episode (from the
 # Internet Archive) for Skip intro and Up next, silent stand-ins for CC-licensed albums, and made-up TV channels and
-# radio stations. Posters, artist pictures and covers come from the real TMDB (the image's
-# built-in key), MusicBrainz, Wikipedia, Deezer and the Cover Art Archive, so run it by hand, never in CI.
-# It runs the released image (as people see it), with a fresh data dir on port 5185; no TV or radio stick is touched.
+# radio stations. One channel is live, with NASA's launch of Artemis I (NASA asks for a credit, and for no NASA logo in
+# promotion), and the stations come from a simulated RTL-SDR. Posters, artist pictures and covers come from the real TMDB
+# (the image's built-in key), MusicBrainz, Wikipedia, Deezer and the Cover Art Archive, so run it by hand, never in CI.
+# It runs the released image (as people see it), with a fresh data dir on port 5185; no real TV or radio stick is touched.
 #   Usage: scripts/screenshots.sh [out-dir]   (default: ../stroopwafelcast.org/src/assets/screenshots)
 #   SHOTS_IMAGE=stroopwafelcast:dev scripts/screenshots.sh: another image.
 #   SHOTS_WEB=1: this repo's web app (built into web/dist) over the image's, for a UI change that isn't released yet.
@@ -21,6 +22,7 @@ FF="$ROOT/.tools/ffmpeg/ffmpeg"
 [ -x "$FF" ] || { echo "No ffmpeg in .tools: npm run get-ffmpeg" >&2; exit 1; }
 mkdir -p "$OUT" "$CACHE/stand-ins"
 cleanup() {
+  kill "${LIVE_PID:-}" 2>/dev/null || true
   [ -n "${SHOTS_KEEP:-}" ] || docker rm -fv stroopwafelcast-shots >/dev/null 2>&1 || true
   kill "${FILES_PID:-}" 2>/dev/null || true
   [ -n "${SHOTS_KEEP:-}" ] || rm -rf "$WORK"
@@ -186,7 +188,53 @@ mkdir -p "$WORK/files"
 (cd "$WORK/files" && exec python3 -m http.server 5186 --bind 127.0.0.1) > "$WORK/files.log" 2>&1 &
 FILES_PID=$!
 
-# ---- The image, with this demo library and no hardware -------------------------------------------------------------
+# The live channel: the rocket leaving the pad, 4 seconds of it over and over (images.nasa.gov; only that part is
+# fetched). In these seconds the logos on the rocket are out of the picture.
+LAUNCH="$CACHE/launch.mp4"
+if [ ! -f "$LAUNCH" ]; then
+  "$FF" -nostdin -v error -y -ss 44 -t 4 -i "https://images-assets.nasa.gov/video/KSC-20221116--MH-FMX-01-0001-Artemis_1_slowmo_liftoff-3314595/KSC-20221116--MH-FMX-01-0001-Artemis_1_slowmo_liftoff-3314595~large.mp4" \
+    -f lavfi -i "anullsrc=r=48000:cl=stereo" -shortest -map 0:v:0 -map 1:a -r 25 -c:v libx264 -crf 16 -g 50 -pix_fmt yuv420p \
+    -c:a aac -f mp4 "$LAUNCH.part"
+  mv "$LAUNCH.part" "$LAUNCH"
+fi
+mkdir -p "$WORK/files/live"
+"$FF" -nostdin -v error -re -stream_loop -1 -i "$LAUNCH" -c copy -f hls -hls_time 2 -hls_list_size 10 -hls_flags delete_segments \
+  "$WORK/files/live/science-now.m3u8" > "$WORK/live.log" 2>&1 &
+LIVE_PID=$!
+
+# The radio stick: made-up DAB+ stations (the browser script draws their pictures, in "colour"), two of them on FM too.
+mkdir -p "$WORK/radio"
+"$FF" -nostdin -v error -y -f lavfi -i "anullsrc=r=48000:cl=stereo" -t 10 -c:a libmp3lame -b:a 128k "$WORK/radio/silence.mp3"
+python3 - "$WORK/radio/radio.json" <<'EOF'
+import json, sys
+stations = [l.split("|") for l in """Jazz Lounge|#78350f|Velvet Harbour - Midnight Ferry
+Classical 24|#312e81|Bach - Goldberg Variations: Aria
+Indie Wave|#0e7490|Paper Lanterns - Northbound
+Chill Out|#065f46|Slow Tide - Low Sun
+Talk Radio|#7c2d12|The Morning Table
+Hits FM|#9d174d|Neon Arcade - Hold the Line Open
+Rock Cellar|#991b1b|Iron Orchard - Gravel Road
+Soul Kitchen|#a16207|The Copper Tones - Sunday Best
+Folk Radio|#4d7c0f|Hollow Oak - Two Rivers
+Electric|#6d28d9|Kilowatt - Pulse
+Kids Radio|#c2410c|The Counting Song
+World Beat|#0369a1|Sol y Sal - Bahía
+News Radio|#1e3a8a|News at the top of the hour
+Golden Years|#854d0e|The Moonbeams - Dance With Me
+Country Road|#57534e|Dusty Miles - Long Way Home
+Student FM|#be185d|Demo Night: new bands""".splitlines()]
+sid = lambda i: f"{0x8A01 + i:04X}"
+services = [{"sid": sid(i), "label": n, "dls": t, "colour": c, "mp3": "silence.mp3", "slide": f"{sid(i)}.png"}
+            for i, (n, c, t) in enumerate(stations)]
+json.dump({
+    "devices": [{"key": "sim:radio", "name": "RTL-SDR"}],
+    "fm": [{"frequencyMhz": f, "pi": sid(i), "name": stations[i][0][:8], "text": stations[i][2]} for f, i in ((92.4, 5), (98.1, 0))],
+    "dab": [{"channel": "11C", "label": "Demo 1", "snr": 14, "services": services[:8]},
+            {"channel": "12C", "label": "Demo 2", "snr": 13, "services": services[8:]}],
+}, open(sys.argv[1], "w"))
+EOF
+
+# ---- The image, with this demo library and no real hardware -------------------------------------------------------------
 echo '{"devices":[]}' > "$WORK/no-devices.json"
 docker rm -fv stroopwafelcast-shots >/dev/null 2>&1 || true
 docker pull -q "$IMAGE" >/dev/null || true
@@ -199,12 +247,12 @@ docker run -d --name stroopwafelcast-shots --network host -v "$WORK:$WORK" -v "$
   -e PUID="$(id -u)" -e PGID="$(id -g)" -e TZ=Europe/Amsterdam -e ASPNETCORE_HTTP_PORTS=5185 \
   -e STROOPWAFELCAST_DATA_DIR="$WORK/data" -e StroopwafelCast__Scan__IntervalHours=0 \
   -e StroopwafelCast__LiveTv__Tuners__Simulate="$WORK/no-devices.json" \
-  -e StroopwafelCast__Radio__Tuners__Simulate="$WORK/no-devices.json" \
+  -e StroopwafelCast__Radio__Tuners__Simulate="$WORK/radio/radio.json" \
   -e StroopwafelCast__Discovery__Enabled=false "$IMAGE" >/dev/null
 for _ in $(seq 1 120); do curl -sf http://localhost:5185/api/setup/status >/dev/null 2>&1 && break; sleep 1; done
 
 (cd "$ROOT/web" && env -u DBUS_SESSION_BUS_ADDRESS BASE=http://localhost:5185 OUT="$OUT" MEDIA="$M" FILES="$WORK/files" \
-  FILES_URL=http://127.0.0.1:5186 node e2e/screenshots.mjs) || { docker logs --tail 40 stroopwafelcast-shots >&2; exit 1; }
+  FILES_URL=http://127.0.0.1:5186 RADIO="$WORK/radio" node e2e/screenshots.mjs) || { docker logs --tail 40 stroopwafelcast-shots >&2; exit 1; }
 echo "Screenshots: $OUT"
 [ -n "${SHOTS_KEEP:-}" ] && echo "Still running: http://localhost:5185 (alex / demo-password). Afterwards: docker rm -fv stroopwafelcast-shots; rm -rf $WORK"
 true

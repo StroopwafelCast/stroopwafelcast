@@ -75,8 +75,8 @@ function CollectionPage() {
   const next = c.items.find((i) => !i.played) ?? c.items[0]
   const count =
     c.partCount && c.partCount > c.items.length
-      ? `${c.items.length} of ${c.partCount} films`
-      : `${c.items.length} ${c.items.length === 1 ? "film" : "films"}`
+      ? `${c.items.length} of ${c.partCount} movies`
+      : `${c.items.length} ${c.items.length === 1 ? "movie" : "movies"}`
   const leave = () => {
     if (router.history.canGoBack()) router.history.back()
     else void router.navigate({ to: "/" })
@@ -126,7 +126,7 @@ function CollectionPage() {
               <>
                 <Button variant="outline" onClick={() => setAdding(true)}>
                   <Icon icon={AddIcon} data-icon="inline-start" />
-                  Add films
+                  Add movies
                 </Button>
                 <Button
                   size="icon"
@@ -244,8 +244,8 @@ function CollectionPage() {
                 <AlertDialogTitle>Delete {c.name}?</AlertDialogTitle>
                 <AlertDialogDescription>
                   {custom
-                    ? "The collection goes; its films stay in the library."
-                    : "Every film is taken out of this TMDB collection, and stays out (also when its library adds films automatically). The films stay in the library."}
+                    ? "The collection goes; its movies stay in the library."
+                    : "Every movie is taken out of this TMDB collection, and stays out (also when its library adds movies automatically). The movies stay in the library."}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

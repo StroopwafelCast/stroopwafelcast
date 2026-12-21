@@ -12,7 +12,7 @@ This guide tells you how to install and use StroopwafelCast. The pages for the l
 - [Video conversion](video-conversion.md)
 - [Away from home](away-from-home.md)
 
-## Films and series
+## Movies and TV shows
 
 - [Libraries and file names](libraries.md)
 - [Watching](watching.md)

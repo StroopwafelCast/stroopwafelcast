@@ -47,15 +47,15 @@ import { usePlatform } from "@/lib/use-platform"
 
 /** Outside a container only examples: there's no usual place. */
 const WINDOWS_EXAMPLE: Record<LibraryType, string> = {
-  Movies: "D:\\Films",
-  Shows: "D:\\Series",
+  Movies: "D:\\Movies",
+  Shows: "D:\\Shows",
   Recordings: "D:\\Recordings",
   Music: "D:\\Music",
 }
 
 const LINUX_EXAMPLE: Record<LibraryType, string> = {
-  Movies: "/home/you/Films",
-  Shows: "/home/you/Series",
+  Movies: "/home/you/Movies",
+  Shows: "/home/you/Shows",
   Recordings: "/home/you/Recordings",
   Music: "/home/you/Music",
 }

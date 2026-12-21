@@ -194,7 +194,7 @@ begin
     Sc('config ' + ServiceName + ' binPath= "\"' + Exe + '\""')
   else
     Sc('create ' + ServiceName + ' binPath= "\"' + Exe + '\"" start= delayed-auto DisplayName= "StroopwafelCast"');
-  Sc('description ' + ServiceName + ' "StroopwafelCast media server: films, series, music, live TV and radio in the browser, on port {#Port}."');
+  Sc('description ' + ServiceName + ' "StroopwafelCast media server: movies, TV shows, music, live TV and radio in the browser, on port {#Port}."');
   Sc('failure ' + ServiceName + ' reset= 86400 actions= restart/10000/restart/30000/restart/60000');
 
   { TCP for the web app and music apps, UDP for apps finding the server (docs/discovery.md); not on public networks. }

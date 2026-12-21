@@ -216,29 +216,31 @@ export function StatusPanel() {
                   <HardwareChoice hardware={s.tools.hardware} />
                 )}
                 <span>
-                {!s.tools.transcoding.available
-                  ? "Not available"
-                  : (gpuLabel(
-                      s.tools.transcoding.encoder,
-                      s.tools.transcoding.device
-                    ) ??
-                    (s.tools.transcoding.encoder === "Cpu"
-                      ? "On the CPU"
-                      : "Checking the GPU…"))}
-                {s.tools.transcoding.available &&
-                  s.tools.transcoding.max > 0 && (
-                    <span className="text-muted-foreground">
-                      {" "}
-                      · {s.tools.transcoding.running} of{" "}
-                      {s.tools.transcoding.max} running
-                    </span>
-                  )}
+                  {!s.tools.transcoding.available
+                    ? "Not available"
+                    : (gpuLabel(
+                        s.tools.transcoding.encoder,
+                        s.tools.transcoding.device
+                      ) ??
+                      (s.tools.transcoding.encoder === "Cpu"
+                        ? "On the CPU"
+                        : "Checking the GPU…"))}
+                  {s.tools.transcoding.available &&
+                    s.tools.transcoding.max > 0 && (
+                      <span className="text-muted-foreground">
+                        {" "}
+                        · {s.tools.transcoding.running} of{" "}
+                        {s.tools.transcoding.max} running
+                      </span>
+                    )}
                 </span>
               </span>
             </Fact>
             <Fact label="TMDB">
               {!s.tools.tmdb.configured ? (
-                <Problem>Off: no online metadata for films and shows</Problem>
+                <Problem>
+                  Off: no online metadata for movies and TV shows
+                </Problem>
               ) : s.tools.tmdb.keyRejected ? (
                 <Problem>
                   Rejected the API key: set another in Metadata fetching

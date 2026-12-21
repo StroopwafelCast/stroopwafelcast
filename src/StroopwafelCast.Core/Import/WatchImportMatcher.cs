@@ -134,10 +134,10 @@ public sealed class WatchImportMatcher
         {
             return byTitle.Count == 1
                 ? Found(byTitle[0], MatchMethod.Title)
-                : WatchMatch.Unmatched($"{byTitle.Count} films here are called that");
+                : WatchMatch.Unmatched($"{byTitle.Count} movies here are called that");
         }
 
-        return WatchMatch.Unmatched(NoFileReason(item, item.Ids.IsEmpty ? "and it has no ids" : "and no film here has its ids"));
+        return WatchMatch.Unmatched(NoFileReason(item, item.Ids.IsEmpty ? "and it has no ids" : "and no movie here has its ids"));
     }
 
     private WatchMatch MatchEpisode(ImportItem item, IReadOnlyDictionary<string, ImportSeries> series)

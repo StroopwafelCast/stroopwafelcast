@@ -23,7 +23,7 @@ as `media.example.com`. Do not use a path such as `example.com/media`.
 Caddy needs no more settings. For another proxy, do these steps:
 
 - Pass on the `Host` header, `X-Forwarded-For` and `X-Forwarded-Proto`. Music apps and radio links use them.
-- Turn off response buffering (Nginx: `proxy_buffering off;`). Films then start quickly, and a paused film stops
+- Turn off response buffering (Nginx: `proxy_buffering off;`). Movies then start quickly, and a paused movie stops
   reading.
 - Allow uploads of a few MB (Nginx: `client_max_body_size 20m;`) for profile pictures and collection images.
 

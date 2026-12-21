@@ -1,11 +1,11 @@
 // The website's screenshots, from the demo library scripts/screenshots.sh makes (run that, not this): sets a fresh
 // server up (account, libraries, some history), photographs Home, the films, a film, the player, a show, music, a phone,
 // the TV layout, and Skip intro and Up next, in the dark theme, and only then adds made-up TV channels and radio
-// stations for the TV guide.
-import { mkdirSync, writeFileSync } from "node:fs"
+// stations for the TV guide, a live channel and the radio.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { chromium, devices } from "playwright"
 
-const { BASE, OUT, MEDIA, FILES, FILES_URL } = process.env
+const { BASE, OUT, MEDIA, FILES, FILES_URL, RADIO } = process.env
 const USER = "alex"
 const PASSWORD = "demo-password"
 const H = { "X-StroopwafelCast-Request": "1" }
@@ -46,25 +46,23 @@ const channels = [
   ["weather", "Weather", "News", "#0284c7", ["Weather", "The Week Ahead", "Weather", "Storm Watch"]],
   ["arts", "Arts", "Entertainment", "#6d28d9", ["Opera Night", "Gallery Tour", "Ballet", "Film Club"]],
 ]
-const stations = [
-  ["jazz-lounge", "Jazz Lounge", "#78350f"],
-  ["classical-24", "Classical 24", "#312e81"],
-  ["indie-wave", "Indie Wave", "#0e7490"],
-  ["chill-out", "Chill Out", "#065f46"],
-  ["talk-radio", "Talk Radio", "#7c2d12"],
-  ["hits-fm", "Hits FM", "#9d174d"],
-]
+// The simulated stick's stations (scripts/screenshots.sh); their pictures are drawn here, before the scan.
+const stations = JSON.parse(readFileSync(`${RADIO}/radio.json`, "utf8")).dab.flatMap((d) => d.services)
 
 async function drawLogos() {
   mkdirSync(`${FILES}/logos`, { recursive: true })
   const p = await browser.newPage({ deviceScaleFactor: 1 })
-  for (const [id, name, , colour] of [...channels, ...stations.map(([id, name, c]) => [id, name, null, c])]) {
+  const logos = [
+    ...channels.map(([id, name, , colour]) => [`${FILES}/logos/${id}.png`, name, colour]),
+    ...stations.map((s) => [`${RADIO}/${s.slide}`, s.label, s.colour]),
+  ]
+  for (const [path, name, colour] of logos) {
     await p.setContent(
       `<style>body{margin:0}#l{width:400px;height:400px;display:flex;align-items:center;justify-content:center;
        background:${colour};border-radius:72px;font:800 68px/1.05 system-ui,sans-serif;color:#fff;text-align:center;
        letter-spacing:-1px;padding:40px;box-sizing:border-box}</style><div id="l">${name}</div>`,
     )
-    await p.locator("#l").screenshot({ path: `${FILES}/logos/${id}.png`, omitBackground: true })
+    await p.locator("#l").screenshot({ path, omitBackground: true })
   }
   await p.close()
 }
@@ -77,13 +75,6 @@ function writeLists() {
   })
   writeFileSync(`${FILES}/channels.m3u`, m3u.join("\n") + "\n")
 
-  const radio = ["#EXTM3U"]
-  for (const [id, name] of stations) {
-    radio.push(`#EXTINF:-1 tvg-id="${id}" tvg-logo="${FILES_URL}/logos/${id}.png",${name}`)
-    radio.push(`${FILES_URL}/radio/${id}.mp3`)
-  }
-  writeFileSync(`${FILES}/radio.m3u`, radio.join("\n") + "\n")
-
   // Programmes from 3 hours ago to a day ahead, 30, 60 or 90 minutes each, starting on the half hour.
   const stamp = (d) => d.toISOString().replace(/[-:T]/g, "").slice(0, 14) + " +0000"
   const start = new Date(Math.floor(Date.now() / 1800000) * 1800000 - 3 * 3600000)
@@ -94,7 +85,9 @@ function writeLists() {
     for (let i = 0; t.getTime() < start.getTime() + 27 * 3600000; i++) {
       const minutes = [30, 60, 90, 60, 30][(i + c) % 5]
       const end = new Date(t.getTime() + minutes * 60000)
-      const title = titles[(i + c) % titles.length]
+      // What the live channel shows (scripts/screenshots.sh).
+      const now = t.getTime() <= Date.now() && end.getTime() > Date.now()
+      const title = id === "science-now" && now ? "Launch to the Moon" : titles[(i + c) % titles.length]
       xml.push(
         `<programme start="${stamp(t)}" stop="${stamp(end)}" channel="${id}"><title>${title.replace(/&/g, "&amp;")}</title>` +
           `<desc>${group}: ${title.replace(/&/g, "&amp;")}.</desc></programme>`,
@@ -127,8 +120,8 @@ async function setUp() {
     call("POST", "/api/libraries", {
       name, type, paths: [`${MEDIA}/${folder}`], metadataLanguage: "en-US", seekPreviews: false, findIntros: false,
     })
-  await library("Films", "Movies", "Films")
-  await library("Series", "Shows", "Series")
+  await library("Movies", "Movies", "Films")
+  await library("TV shows", "Shows", "Series")
   await library("Music", "Music", "Music")
   await new Promise((r) => setTimeout(r, 3000))
   await waitFor("the scans", async () => (await get("/api/scans")).scans.length === 0, 900)
@@ -144,15 +137,15 @@ async function addLiveTv() {
     name: "Demo TV", location: `${FILES}/channels.m3u`, userAgent: null, referrer: null, refreshHours: null, purpose: "Tv",
   })
   await call("POST", "/api/livetv/guides", { name: "Demo guide", location: `${FILES}/guide.xml`, refreshHours: null, sortOrder: null })
-  await call("POST", "/api/livetv/playlists", {
-    name: "Demo radio", location: `${FILES}/radio.m3u`, userAgent: null, referrer: null, refreshHours: null, purpose: "Radio",
-  })
+  await call("POST", "/api/radio/tuners", { name: "RTL-SDR", deviceKey: "sim:radio", fm: true, dab: true })
   await waitFor("the guide", async () => (await get("/api/livetv/sources")).guides.some((g) => g.programmeCount > 0), 120)
   const live = await get("/api/livetv/channels")
   for (const name of ["Cinema Classics", "Nature World"]) {
     const ch = live.find((c) => c.name === name)
     if (ch) await call("PUT", `/api/livetv/channels/${ch.id}/favorite`, { favorite: true })
   }
+  await waitFor("the radio scan", async () => (await get("/api/radio/stations")).filter((s) => s.logo).length >= stations.length, 300)
+    .catch((e) => log(`${e.message} (going on)`))
   log("live TV and radio")
 }
 
@@ -170,20 +163,20 @@ async function item(libraryId, title, kind) {
 
 // A show's episodes, through its seasons (the library's episode list doesn't say which show an episode is from).
 async function episodes(libs, show) {
-  const seasons = await get(`/api/items?parentId=${(await item(libs.Series, show)).id}`)
+  const seasons = await get(`/api/items?parentId=${(await item(libs["TV shows"], show)).id}`)
   return (await Promise.all(seasons.map((s) => get(`/api/items?parentId=${s.id}`)))).flat()
 }
 
 async function history(libs) {
   const minutes = (m) => m * 60 * 10_000_000
   const progress = async (title, m) =>
-    call("POST", "/api/playback/progress", { itemId: (await item(libs.Films, title)).id, positionTicks: minutes(m), ended: false })
+    call("POST", "/api/playback/progress", { itemId: (await item(libs.Movies, title)).id, positionTicks: minutes(m), ended: false })
   await progress("Night of the Living Dead", 41)
   await progress("Metropolis", 63)
   await progress("Sintel", 6)
   await progress("Tears of Steel", 4)
   for (const title of ["Tears of Steel", "Big Buck Bunny", "The General"])
-    await call("PUT", `/api/items/${(await item(libs.Films, title)).id}/user-data`, { isFavorite: true })
+    await call("PUT", `/api/items/${(await item(libs.Movies, title)).id}/user-data`, { isFavorite: true })
   const played = async (show, season, upTo) => {
     const list = (await episodes(libs, show)).filter((e) => e.seasonNumber === season && e.episodeNumber <= upTo)
     if (list.length !== upTo) throw new Error(`${show}: ${list.length} of season ${season}'s first ${upTo} episodes`)
@@ -266,6 +259,29 @@ async function player(tos) {
   log("player")
 }
 
+// A live channel, with the list of channels over the picture.
+async function liveChannel(p) {
+  const channel = (await get("/api/livetv/channels")).find((c) => c.name === "Science Now")
+  await p.goto(`${BASE}/live/${channel.id}`, { waitUntil: "domcontentloaded" })
+  await p.waitForFunction(() => (document.querySelector("video")?.currentTime ?? 0) > 3, null, { timeout: 60_000 })
+  await p.keyboard.press("g")
+  await p.getByTestId("mini-guide").waitFor()
+  await settle(p)
+  await p.mouse.move(400, 400)
+  await p.mouse.move(420, 420)
+  await p.waitForTimeout(500)
+  await p.screenshot({ path: `${OUT}/live.jpg`, type: "jpeg", quality: 88 })
+  log("live")
+}
+
+// The stations, with one playing.
+async function radio(p) {
+  await p.goto(`${BASE}/radio`, { waitUntil: "domcontentloaded" })
+  await p.getByTestId("radio-station").filter({ hasText: "Jazz Lounge" }).click()
+  await p.waitForFunction(() => [...document.querySelectorAll("audio")].some((a) => a.currentTime > 3), null, { timeout: 60_000 })
+  await shot(p, "radio")
+}
+
 mkdirSync(OUT, { recursive: true })
 await setUp()
 const libs = await libraries()
@@ -274,12 +290,12 @@ await waitForMusicInfo(libs)
 await waitForTasks()
 
 await shot(page, "home", "/")
-await shot(page, "films", `/libraries/${libs.Films}`)
-const sintel = await item(libs.Films, "Sintel")
-const tos = await item(libs.Films, "Tears of Steel")
+await shot(page, "films", `/libraries/${libs.Movies}`)
+const sintel = await item(libs.Movies, "Sintel")
+const tos = await item(libs.Movies, "Tears of Steel")
 await shot(page, "film", `/items/${tos.id}`)
 await player(tos.id)
-await shot(page, "series", `/items/${(await item(libs.Series, "Bonanza")).id}`)
+await shot(page, "series", `/items/${(await item(libs["TV shows"], "Bonanza")).id}`)
 // The other windows start from this sign-in, before music plays (a queue would bring the player bar along).
 const state = await ctx.storageState()
 
@@ -309,8 +325,14 @@ await episode(state, libs)
 // Now the made-up channels, for the guide (a window without the music queue).
 await addLiveTv()
 await waitForTasks()
-const guideCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: "dark", storageState: state })
-await shot(await guideCtx.newPage(), "guide", "/live-tv?view=guide")
+// The guide and the radio are half as wide as the rest on the website: a smaller window, so they can be read.
+const guideCtx = await browser.newContext({ viewport: { width: 1024, height: 640 }, deviceScaleFactor: 2, colorScheme: "dark", storageState: state })
+const live = await guideCtx.newPage()
+await shot(live, "guide", "/live-tv?view=guide")
+await radio(live)
+await live.getByTestId("radio-bar").getByRole("button", { name: /close|stop/i }).click()
+await live.setViewportSize({ width: 1440, height: 900 })
+await liveChannel(live)
 await guideCtx.close()
 
 await browser.close()
