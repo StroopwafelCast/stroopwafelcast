@@ -10,7 +10,7 @@ using SkiaSharp;
 namespace StroopwafelCast.Core.Images;
 
 /// <summary>
-/// Takes a frame out of a video for an episode without a picture (<see cref="Entities.ArtworkSource.Frame"/>) or a disc's
+/// Takes a frame out of a video for an episode or extra without a picture (<see cref="Entities.ArtworkSource.Frame"/>) or a disc's
 /// extra (<see cref="Discs.DiscExtras"/>). It reads one keyframe per try, as the seek previews do (<see cref="TrickplayPlan"/>). Videos are opened read-only.
 /// </summary>
 public sealed class VideoFrames(FfmpegLocator locator, ILogger<VideoFrames> logger)

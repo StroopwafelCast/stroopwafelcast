@@ -51,7 +51,8 @@ Shows/
 
 ## Extras
 
-Trailers, featurettes and other extras appear in Extras rows on the page of their movie, show or season.
+Trailers, featurettes and other extras appear in Extras rows on the page of their movie, show or season, each with a
+picture from the video.
 StroopwafelCast finds them in folders with these names: `Extras`, `Featurettes`, `Trailers`, `Behind the Scenes`,
 `Deleted Scenes`, `Interviews`, `Scenes`, `Shorts` or `Clips`. It also finds them by a suffix, such as
 `Big Buck Bunny (2008)-trailer.mkv`.
