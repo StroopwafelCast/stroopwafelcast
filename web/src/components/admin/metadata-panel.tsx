@@ -152,7 +152,7 @@ function MetadataForm({ settings }: { settings: MetadataSettings }) {
               onCheckedChange={setOwnKey}
             />
             <FieldLabel htmlFor={`${id}-own-key`} className="font-normal">
-              Use my own API key (overrides the built-in one)
+              Use my own API key
             </FieldLabel>
           </Field>
           <OverrideField
@@ -187,7 +187,7 @@ function MetadataForm({ settings }: { settings: MetadataSettings }) {
               onCheckedChange={setOwnLrclib}
             />
             <FieldLabel htmlFor={`${id}-own-lrclib`} className="font-normal">
-              Use my own LRCLIB server (overrides lrclib.net)
+              Use my own LRCLIB server
             </FieldLabel>
           </Field>
           <OverrideField
