@@ -20,14 +20,16 @@ public static class HealthEndpoints
     /// </summary>
     public static void MapHealthEndpoints(this IEndpointRouteBuilder api) =>
         api.MapGet("/health", async Task<Results<Ok<HealthResponse>, ProblemHttpResult>> (
-                    StroopwafelCastDbContext db, ServerIdentity identity, CancellationToken ct) =>
+                    StroopwafelCastDbContext db, ServerIdentity identity, HttpContext http, CancellationToken ct) =>
                 await db.Database.CanConnectAsync(ct)
-                    ? TypedResults.Ok(new HealthResponse("ok", AppVersion.Version, AppVersion.Commit, await identity.EnsureAsync(ct),
+                    ? TypedResults.Ok(new HealthResponse("ok", AppVersion.Version,
+                        http.User.Identity?.IsAuthenticated == true ? AppVersion.Commit : null, await identity.EnsureAsync(ct),
                         ServerFeatures.All, MinAppVersion))
                     : TypedResults.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "The database can't be opened."))
             .WithTags("Health").AllowAnonymous();
 }
 
+/// <param name="Commit">Only for someone signed in: strangers needn't know exactly which build this is.</param>
 /// <param name="Features">What this server can do (<see cref="ServerFeatures"/>): apps show only what's listed.</param>
 /// <param name="MinAppVersion">The oldest app version this server works with, or null for any.</param>
 public sealed record HealthResponse(string Status, string Version, string? Commit, string Id,
