@@ -19,11 +19,14 @@ service on Windows, and plays in the browser: on a computer, a phone or a TV.
 - **Radio:** internet stations, and FM and DAB+ with an RTL-SDR stick, in the server or on
   another device in your network.
 - **Music:** artists, albums and songs from your files' tags, artist pictures and bios, synced lyrics, playlists, even
-  loudness between songs, and the OpenSubsonic API for phone music apps (Amperfy, Symfonium, …).
+  loudness between songs, play history to ListenBrainz, and the OpenSubsonic API for phone music apps (Amperfy,
+  Symfonium, …).
 - **On your phone:** apps for iPhone and Android, coming soon. Download movies and episodes to watch offline; where you got to and
   what you marked played is synced when the server's back.
 - **On the TV:** an [Xbox app](https://apps.microsoft.com/detail/9PP75K0WPTL7) in the Microsoft Store, and a TV layout for a controller or remote on any TV's browser.
-- **Several people,** each with their own watch history, favourites and playlists.
+- **Several people,** each with their own watch history, favourites and playlists, an age limit, and access to the
+  libraries, live TV and radio you choose. Two-factor authentication for whoever wants it, or for everyone, and a list
+  of the devices each person is signed in on.
 - **Import from Jellyfin, Emby or Plex:** bring along what everyone watched, where they were, and their favourites.
 
 ## Start
@@ -33,6 +36,10 @@ service on Windows, and plays in the browser: on a computer, a phone or a TV.
 `http://localhost:8097`. It runs as a service, so it starts with the computer. TV and radio sticks need the Docker
 version on Linux.
 
+**On a Synology NAS** (DSM 7.2 or newer, Intel or AMD): download `StroopwafelCast-…-synology-x86_64.spk` from the
+[latest release](https://github.com/StroopwafelCast/stroopwafelcast/releases/latest) and choose **Manual Install** in
+Package Center. The [guide](docs/guide/synology.md) has the steps.
+
 **With Docker** you need Docker Compose, on an x86-64 computer that stays on (a PC, mini PC or NAS).
 
 1. Make a folder and put [`compose.yaml`](compose.yaml) in it (`curl -O https://stroopwafelcast.org/compose.yaml`).
@@ -41,7 +48,7 @@ version on Linux.
 4. Open `http://<that computer>:8097`, create your account and add your libraries.
 
 The [guide](docs/guide/README.md) has the rest: [installing](docs/guide/install.md), [Windows](docs/guide/windows.md), updating, video conversion,
-TrueNAS, naming your files, TV and radio sticks, recording, music apps, and the Xbox. It's also on [stroopwafelcast.org](https://stroopwafelcast.org/docs/install/).
+TrueNAS, Synology, naming your files, TV and radio sticks, recording, music apps, and the Xbox. It's also on [stroopwafelcast.org](https://stroopwafelcast.org/docs/install/).
 
 ## Hardware encoding
 

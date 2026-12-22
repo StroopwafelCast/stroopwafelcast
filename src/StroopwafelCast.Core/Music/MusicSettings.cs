@@ -3,10 +3,21 @@ using Microsoft.EntityFrameworkCore;
 using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.Entities;
 
-namespace StroopwafelCast.Api.Subsonic;
+namespace StroopwafelCast.Core.Music;
 
-/// <summary>Administration → Music. <see cref="MusicApps"/>: whether music apps may use the Subsonic API.</summary>
-public sealed record MusicSettings(bool MusicApps = true);
+/// <summary>
+/// Administration → Music. <see cref="MusicApps"/>: whether music apps may use the Subsonic API.
+/// <see cref="ConversionGigabytes"/>: the space converted songs may take (<see cref="AudioConversions"/>).
+/// <see cref="ListenBrainz"/>: whether people may have their plays sent to their ListenBrainz account.
+/// </summary>
+public sealed record MusicSettings(bool MusicApps = true, int ConversionGigabytes = MusicSettings.DefaultConversionGigabytes,
+    bool ListenBrainz = false)
+{
+    public const int DefaultConversionGigabytes = 2;
+    public const int MaxConversionGigabytes = 1000;
+
+    public long ConversionBytes => Math.Clamp(ConversionGigabytes, 1, MaxConversionGigabytes) * 1024L * 1024 * 1024;
+}
 
 /// <summary>
 /// Reads and writes <see cref="MusicSettings"/> as JSON in the <c>music</c> server setting, cached. Turned off, every

@@ -26,6 +26,8 @@ export const Route = createFileRoute("/_app")({
       if (!status.isSetupComplete) throw redirect({ to: "/setup" })
       throw redirect({ to: "/login", search: { redirect: location.href } })
     }
+    if (me.twoFactorSetup)
+      throw redirect({ to: "/two-factor", search: { redirect: location.href } })
     if (isSettingUp(me.id)) throw redirect({ to: "/setup" })
     return { me }
   },

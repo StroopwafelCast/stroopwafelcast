@@ -131,3 +131,16 @@ public sealed record LyricsSearchResult(long LrclibId, string Title, string Arti
 
 /// <summary>An admin's choice of lyrics for a song: an LRCLIB record, no lyrics, or neither to find them by themselves again.</summary>
 public sealed record ChooseLyricsRequest(long? LrclibId, bool None);
+
+/// <summary>Administration → Music.</summary>
+/// <param name="ConversionGigabytes">The space converted songs may take.</param>
+/// <param name="ConversionBytes">The space they take now.</param>
+/// <param name="ListenBrainz">People may have their plays sent to their ListenBrainz account.</param>
+public sealed record MusicSettingsDto(bool MusicApps, int ConversionGigabytes, long ConversionBytes, bool ListenBrainz);
+
+/// <summary>What is null stays as it is.</summary>
+public sealed record SaveMusicSettingsRequest(bool? MusicApps = null, int? ConversionGigabytes = null, bool? ListenBrainz = null);
+
+/// <summary>Someone with an app password.</summary>
+/// <param name="App">The music app they last used, as it calls itself; null when none has signed in yet.</param>
+public sealed record MusicAppUser(Guid Id, string Username, string DisplayName, string? ImageHash, string? App, DateTime? LastUsedAt);

@@ -26,7 +26,7 @@ import { METADATA_LANGUAGES } from "@/lib/metadata-languages"
 
 type MetadataSettings = Schemas["MetadataSettingsDto"]
 
-/** Administration → Metadata fetching: the default language, TMDB's key, and which LRCLIB lyrics come from. */
+/** Administration → Metadata fetching: the default language and TMDB's key. */
 export function MetadataPanel() {
   const settings = useQuery($api.queryOptions("get", "/api/admin/metadata"))
   if (settings.isPending)
@@ -57,11 +57,8 @@ function MetadataForm({ settings }: { settings: MetadataSettings }) {
   const [tmdb, setTmdb] = useState(settings.tmdb)
   const [ownKey, setOwnKey] = useState(settings.tmdbApiKey != null)
   const [key, setKey] = useState(settings.tmdbApiKey ?? "")
-  const [lyrics, setLyrics] = useState(settings.lyrics)
-  const [ownLrclib, setOwnLrclib] = useState(settings.lrclibUrl != null)
-  const [lrclib, setLrclib] = useState(settings.lrclibUrl ?? "")
   // An override switched on with nothing in its field: said here, as the server takes "nothing" for the default.
-  const [missing, setMissing] = useState<{ key?: string; lrclib?: string }>({})
+  const [missing, setMissing] = useState<string>()
   const save = useMutation({
     mutationFn: () =>
       unwrap(
@@ -70,8 +67,9 @@ function MetadataForm({ settings }: { settings: MetadataSettings }) {
             defaultLanguage: language,
             tmdb,
             tmdbApiKey: (ownKey && key.trim()) || null,
-            lyrics,
-            lrclibUrl: (ownLrclib && lrclib.trim()) || null,
+            // Administration → Music's.
+            lyrics: settings.lyrics,
+            lrclibUrl: settings.lrclibUrl,
           },
         })
       ),
@@ -95,15 +93,10 @@ function MetadataForm({ settings }: { settings: MetadataSettings }) {
       className="flex max-w-xl flex-col gap-6 p-4"
       onSubmit={(e) => {
         e.preventDefault()
-        const empty = {
-          key: tmdb && ownKey && !key.trim() ? "Enter your key." : undefined,
-          lrclib:
-            lyrics && ownLrclib && !lrclib.trim()
-              ? "Enter your server's address."
-              : undefined,
-        }
+        const empty =
+          tmdb && ownKey && !key.trim() ? "Enter your key." : undefined
         setMissing(empty)
-        if (!empty.key && !empty.lrclib) save.mutate()
+        if (!empty) save.mutate()
       }}
     >
       <FieldSet>
@@ -152,7 +145,7 @@ function MetadataForm({ settings }: { settings: MetadataSettings }) {
               onCheckedChange={setOwnKey}
             />
             <FieldLabel htmlFor={`${id}-own-key`} className="font-normal">
-              Use my own API key (overrides the built-in one)
+              Use my own API key
             </FieldLabel>
           </Field>
           <OverrideField
@@ -161,42 +154,7 @@ function MetadataForm({ settings }: { settings: MetadataSettings }) {
             value={key}
             onChange={setKey}
             disabled={!tmdb || !ownKey}
-            error={missing.key ?? error?.fieldError("tmdbApiKey")}
-          />
-        </FieldGroup>
-      </FieldSet>
-
-      <FieldSet>
-        <FieldLegend variant="label">Lyrics (music)</FieldLegend>
-        <FieldGroup className="gap-4">
-          <Field orientation="horizontal">
-            <Switch
-              id={`${id}-lyrics`}
-              checked={lyrics}
-              onCheckedChange={setLyrics}
-            />
-            <FieldLabel htmlFor={`${id}-lyrics`} className="font-normal">
-              Look up lyrics on LRCLIB
-            </FieldLabel>
-          </Field>
-          <Field orientation="horizontal" data-disabled={!lyrics || undefined}>
-            <Switch
-              id={`${id}-own-lrclib`}
-              checked={ownLrclib}
-              disabled={!lyrics}
-              onCheckedChange={setOwnLrclib}
-            />
-            <FieldLabel htmlFor={`${id}-own-lrclib`} className="font-normal">
-              Use my own LRCLIB server (overrides lrclib.net)
-            </FieldLabel>
-          </Field>
-          <OverrideField
-            id={`${id}-lrclib`}
-            label="LRCLIB server"
-            value={lrclib}
-            onChange={setLrclib}
-            disabled={!lyrics || !ownLrclib}
-            error={missing.lrclib ?? error?.fieldError("lrclibUrl")}
+            error={missing ?? error?.fieldError("tmdbApiKey")}
           />
         </FieldGroup>
       </FieldSet>
@@ -212,7 +170,7 @@ function MetadataForm({ settings }: { settings: MetadataSettings }) {
   )
 }
 
-/** A key or address that replaces the built-in one: greyed out, and not sent, while its switch is off. */
+/** A key that replaces the built-in one: greyed out, and not sent, while its switch is off. */
 function OverrideField({
   id,
   label,

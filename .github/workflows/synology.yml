@@ -1,0 +1,73 @@
+# Builds the Synology package (docs/synology.md), tests it in a container (synology/smoke.sh), and on a version tag adds
+# it to that tag's GitHub release.
+#   A version tag (git tag v0.1.0 && git push origin v0.1.0) adds StroopwafelCast-0.1.0-synology-x86_64.spk to the
+#   release v0.1.0, made as a draft when there's none yet.
+#   A manual run (Actions → Synology → Run workflow), or a pull request into main,
+#   builds <version>-dev.<run> and keeps the package as an artifact.
+name: Synology
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: synology-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    name: Package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)-dev.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: synology/Dockerfile
+          platforms: linux/amd64
+          outputs: type=local,dest=dist
+          build-args: |
+            VERSION=${{ steps.version.outputs.version }}
+            BUILD=${{ github.run_number }}
+            GIT_SHA=${{ github.sha }}
+
+      - name: Smoke test
+        run: synology/smoke.sh dist/*.spk "${{ steps.version.outputs.version }}"
+
+      - name: Keep the package
+        uses: actions/upload-artifact@v7
+        with:
+          name: synology-package
+          path: dist/*.spk
+          retention-days: 14
+
+      - name: Add it to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" > /dev/null 2>&1 ||
+            gh release create "$TAG" --draft --verify-tag --title "StroopwafelCast ${TAG#v}" --notes '' || gh release view "$TAG" > /dev/null
+          gh release upload "$TAG" dist/*.spk --clobber

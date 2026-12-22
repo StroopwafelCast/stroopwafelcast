@@ -13,7 +13,7 @@ using SkiaSharp;
 
 namespace StroopwafelCast.Tests.Images;
 
-/// <summary>An episode without a picture shows a frame of its own video; any other picture wins.</summary>
+/// <summary>An episode or extra without a picture shows a frame of its own video; any other picture wins.</summary>
 public sealed class EpisodeFramesTests : IAsyncLifetime
 {
     private const int Seconds = 20;
@@ -78,6 +78,22 @@ public sealed class EpisodeFramesTests : IAsyncLifetime
         var row = Assert.Single(art);
         Assert.Equal(ArtworkSource.Frame, row.Source);
         Assert.Equal((row.Id, row.Hash), (episode.PrimaryImageId, episode.PrimaryImageHash));
+    }
+
+    [Fact]
+    public async Task An_extra_gets_one_too_and_a_movie_does_not()
+    {
+        await ChangeAsync(async db => (await db.Items.SingleAsync()).Kind = ItemKind.Extra);
+        var (extra, art) = await SyncAsync();
+        Assert.Equal(Assert.Single(art).Id, extra.PrimaryImageId);
+
+        await ChangeAsync(async db =>
+        {
+            db.Artwork.RemoveRange(db.Artwork);
+            var item = await db.Items.SingleAsync();
+            (item.Kind, item.PrimaryImageId, item.PrimaryImageHash) = (ItemKind.Movie, null, null);
+        });
+        Assert.Empty((await SyncAsync()).Art);
     }
 
     [Fact]

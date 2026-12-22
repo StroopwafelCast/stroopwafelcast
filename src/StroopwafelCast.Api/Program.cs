@@ -69,6 +69,12 @@ var dataDir = Environment.GetEnvironmentVariable("STROOPWAFELCAST_DATA_DIR")
 if (!Path.IsPathFullyQualified(dataDir))
     dataDir = Path.GetFullPath(dataDir, builder.Environment.ContentRootPath);
 var paths = new StroopwafelCastPaths(dataDir);
+// A command instead of the server (docs/two-factor.md).
+if (args is ["turn-off-two-factor", var twoFactorUser])
+{
+    Environment.ExitCode = await TwoFactor.TurnOffFromCommandLineAsync(paths.DatabaseFile, twoFactorUser);
+    return;
+}
 if (!isGeneratingOpenApi)
     paths.EnsureCreated();
 // settings.json in the data folder (Windows installs are set up there; it survives upgrades): over appsettings, under
@@ -115,9 +121,19 @@ builder.Services.AddDbContextFactory<StroopwafelCastDbContext>((sp, o) => o
     .UseSqlite($"Data Source={paths.DatabaseFile}")
     // SQLite table rebuilds turn foreign keys off outside the migration's transaction; EF warns about each one on
     // every new database. Expected, so not worth a warning in a friend's log.
-    .ConfigureWarnings(w => w.Ignore(RelationalEventId.NonTransactionalMigrationOperationWarning))
+    .ConfigureWarnings(w => w.Ignore(RelationalEventId.NonTransactionalMigrationOperationWarning)
+        // A file or folder reached through its item or library is meant to go with it (the access filters).
+        .Ignore(CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning))
     .AddInterceptors(sp.GetRequiredService<SqlitePragmaInterceptor>()));
-builder.Services.AddScoped(sp => sp.GetRequiredService<IDbContextFactory<StroopwafelCastDbContext>>().CreateDbContext());
+// A request's context sees what the signed-in person has (docs/users.md); outside a request, everything.
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped(sp =>
+{
+    var db = sp.GetRequiredService<IDbContextFactory<StroopwafelCastDbContext>>().CreateDbContext();
+    if (sp.GetRequiredService<IHttpContextAccessor>().HttpContext is { } http)
+        db.Access = sp.GetRequiredService<UserSessions>().AccessOf(http.User);
+    return db;
+});
 
 // ---- Scanning & images -----------------------------------------------------------------------
 // Always registered (endpoints resolve them, also during OpenAPI generation); only the hosted service is gated.
@@ -182,13 +198,15 @@ builder.Services.AddSingleton<StroopwafelCast.Core.Discs.DvdSubtitles>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Music.AudioConversions>();
 builder.Services.AddSingleton<StroopwafelCast.Api.Subsonic.SubsonicThrottle>();
 builder.Services.AddSingleton<StroopwafelCast.Api.Subsonic.SubsonicRadioLinks>();
-builder.Services.AddSingleton<StroopwafelCast.Api.Subsonic.MusicSettingsStore>();
+builder.Services.AddSingleton<StroopwafelCast.Core.Music.MusicSettingsStore>();
+builder.Services.AddSingleton<StroopwafelCast.Api.Subsonic.MusicAppUse>();
 builder.Services.AddSingleton<ServerIdentity>();
 builder.Services.AddSingleton<ServerTimeZone>();
 builder.Services.AddSingleton<ThirdPartyNotices>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Music.Online.MusicInfoClients>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Music.Online.MusicInfoService>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Music.Online.LyricsService>();
+builder.Services.AddSingleton<StroopwafelCast.Core.Music.Online.ListenBrainzService>();
 // MusicBrainz, Wikidata, Wikipedia, Deezer, LRCLIB: no keys, and no loggers (nothing logs a URL); redirects followed (Commons).
 builder.Services.AddHttpClient(StroopwafelCast.Core.Music.Online.MusicInfoClients.HttpClientName, c => c.Timeout = Timeout.InfiniteTimeSpan)
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(15) })
@@ -312,11 +330,13 @@ if (!isGeneratingOpenApi)
     builder.Services.AddHostedService<RadioService>();
     builder.Services.AddHostedService<ArtworkPrefetchService>();
     builder.Services.AddHostedService<MusicInfoBackgroundService>();
+    builder.Services.AddHostedService<ListenBrainzBackgroundService>();
     builder.Services.AddHostedService<DvdMenuPrepareService>();
     builder.Services.AddHostedService<TrickplayBackgroundService>();
     builder.Services.AddHostedService<SegmentBackgroundService>();
     builder.Services.AddHostedService<LoudnessBackgroundService>();
     builder.Services.AddHostedService<DiscoveryService>();
+    builder.Services.AddHostedService<DeviceCleanupService>();
     // Last, so it stops first: recordings let go of their channels before the hubs shut down.
     builder.Services.AddHostedService<RecorderService>();
 }
@@ -327,7 +347,7 @@ if (builder.Environment.IsDevelopment() && ParentProcessWatch.Applies)
 builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(paths.KeysDir))
     .SetApplicationName("StroopwafelCast");
-builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
+builder.Services.AddSingleton<IPasswordHasher<User>>(_ => PasswordHashing.Create());
 builder.Services.AddSingleton<UserSessions>();
 builder.Services.AddSingleton<SignInCodes>();
 // Sign-ins on the internet (docs/sign-in-security.md).
@@ -336,7 +356,9 @@ builder.Services.AddSingleton<SignInGuard>();
 builder.Services.AddSingleton<KnownDevices>();
 builder.Services.AddSingleton<SetupCode>();
 builder.Services.AddSingleton<SignInSettingsStore>();
+builder.Services.AddSingleton<TwoFactor>();
 builder.Services.AddSingleton<AppTokens>();
+builder.Services.AddSingleton<Devices>();
 // The cookie for browsers; the phone app's Bearer token for requests that carry one (docs/phone-app.md).
 const string cookieOrToken = "CookieOrToken";
 builder.Services.AddAuthentication(cookieOrToken)
@@ -345,7 +367,7 @@ builder.Services.AddAuthentication(cookieOrToken)
     .AddScheme<AuthenticationSchemeOptions, AppTokenHandler>(AppTokens.Scheme, null)
     .AddCookie(o =>
     {
-        o.Cookie.Name = "stroopwafelcast.auth";
+        o.Cookie.Name = UserSessions.CookieName;
         o.Cookie.HttpOnly = true;
         o.Cookie.SameSite = SameSiteMode.Lax;
         o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
@@ -398,7 +420,17 @@ if (!isGeneratingOpenApi)
 {
     app.Logger.LogInformation("StroopwafelCast {Version}{Commit}, data in {DataDir}", AppVersion.Version,
         AppVersion.Commit is { } commit ? $" ({commit})" : "", paths.DataDir);
-    await DatabaseInitializer.InitializeAsync(app.Services);
+    try
+    {
+        await DatabaseInitializer.InitializeAsync(app.Services);
+    }
+    catch (NewerDatabaseException ex)
+    {
+        app.Logger.LogCritical("{Message}", ex.Message);
+        await app.DisposeAsync(); // writes the log
+        Environment.ExitCode = 1;
+        return;
+    }
     app.Services.GetRequiredService<StroopwafelCast.Core.Playback.Hls.FilmStreams>().ClearCache();
     _ = app.Services.GetRequiredService<HomeNetwork>(); // a wrong StroopwafelCast:HomeNetworks stops the start, not a sign-in
     await LogSetupCodeAsync(app.Services);
@@ -436,6 +468,7 @@ app.UseStaticFiles(spaFiles);
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<TwoFactorSetupMiddleware>();
 app.UseRateLimiter();
 app.UseMiddleware<CsrfHeaderMiddleware>();
 

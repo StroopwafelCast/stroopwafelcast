@@ -1,6 +1,7 @@
 using StroopwafelCast.Api.Endpoints;
 using StroopwafelCast.Core.Activity;
 using StroopwafelCast.Core.Entities;
+using StroopwafelCast.Core.Music.Online;
 using Microsoft.EntityFrameworkCore;
 
 namespace StroopwafelCast.Api.Subsonic;
@@ -46,10 +47,11 @@ public static class SubsonicAnnotation
             {
                 for (var i = 0; i < ids.Count; i++)
                 {
-                    var at = i < times.Count && long.TryParse(times[i], out var ms) && ms > 0
+                    var said = i < times.Count && long.TryParse(times[i], out var ms) && ms > 0
                         ? DateTimeOffset.FromUnixTimeMilliseconds(Math.Min(ms, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())).UtcDateTime
-                        : now;
-                    await UserDataWrites.CountPlayAsync(r.Db, r.UserId, ids[i], at, now, r.Ct);
+                        : (DateTime?)null;
+                    if (await UserDataWrites.CountPlayAsync(r.Db, r.UserId, ids[i], said ?? now, now, r.Ct) > 0)
+                        await r.Service<ListenBrainzService>().PlayedAsync(r.UserId, ids[i], said ?? now, isStart: said is not null, r.Ct);
                 }
             }
             catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.SqliteErrorCode == 19)

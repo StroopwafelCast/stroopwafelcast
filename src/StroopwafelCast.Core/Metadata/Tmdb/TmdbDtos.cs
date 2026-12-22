@@ -53,6 +53,7 @@ public sealed class TmdbMovie
     public string? Title { get; set; }
     public string? OriginalTitle { get; set; }
     public string? OriginalLanguage { get; set; }
+    public List<string> OriginCountry { get; set; } = [];
     public string? Overview { get; set; }
     public string? Tagline { get; set; }
     public DateOnly? ReleaseDate { get; set; }
@@ -97,6 +98,7 @@ public sealed class TmdbTv
     public string? Name { get; set; }
     public string? OriginalName { get; set; }
     public string? OriginalLanguage { get; set; }
+    public List<string> OriginCountry { get; set; } = [];
     public string? Overview { get; set; }
     public string? Tagline { get; set; }
     public DateOnly? FirstAirDate { get; set; }

@@ -25,6 +25,7 @@
 
 ## Administrators away from home
 
+- Two-factor authentication, who must have it, and the choice **From anywhere with two-factor authentication** for administrators: [Two-factor authentication](two-factor.md).
 - `SignInSettings.AdminsFromAnywhere` (default off). The password is checked first, then a right password for an administrator away from home is treated as a wrong one: the same 401, counted towards the pause, so a bot can't tell it guessed right. The log says `Refused administrator {Username} from {Address}: administrators sign in at home only (Administration → Sign-in)`. Away from home with the setting off, every 401 reads "Invalid username or password. Administrators can only sign in at home." (the rule isn't secret; which accounts are administrators is).
 
 ## The pause (`Api/Auth/SignInGuard.cs`, in memory)
@@ -38,11 +39,18 @@
 ## Known devices (`Api/Auth/KnownDevices.cs`)
 
 - Cookie `stroopwafelcast.device` (HttpOnly, Lax, Secure on HTTPS, 400 days), DataProtection purpose `StroopwafelCast.KnownDevice.v1` over the ids of the last 10 people who signed in on that browser. Set on every sign-in: password, an approved code's poll, setup. It outlives signing out.
+- It also decides if a sign-in is on a new device, for the notice to administrators ([Devices](devices.md)).
 - It grants nothing by itself: it only keeps the device out of that account's pause. So bots guessing a name can't lock its owner out, even on a VPS with no home. It doesn't lift the administrator rule.
 
 ## The setup code (`Api/Auth/SetupCode.cs`)
 
 - 12 characters from the sign-in code alphabet (~59 bits), made at startup, in memory. While no account exists, the start logs `No account yet: set StroopwafelCast up from your own network, or from anywhere with the setup code XXXX-XXXX-XXXX` (category `StroopwafelCast.SignIn`, Warning). Typed any way (case, dashes, spaces); `FixedTimeEquals`. `POST /api/setup` has the `login` rate limit now.
+
+## Password hashes (`Api/Auth/PasswordHashing.cs`)
+
+- PBKDF2 with HMAC-SHA512 and a random salt (`PasswordHasher` of ASP.NET Core Identity), with **250,000 iterations** (the user's call, 2026-12-22). The default is 100,000, and OWASP advises 210,000.
+- An older hash still works. The next password sign-in replaces it (`SuccessRehashNeeded`). Sessions stay.
+- The check for an unknown username uses the same number, so the response time does not show which usernames exist.
 
 ## Common passwords (`Api/Auth/CommonPasswords.cs`)
 
@@ -64,13 +72,13 @@ Typed usernames are logged with control characters replaced (no forged lines) an
 ## Administration → Sign-in
 
 - `GET /api/admin/sign-in` (admins): `settings`, `you` (address, atHome), `paused` (key, username, until, pauses), `failures` (newest first). `PUT /api/admin/sign-in` the settings (`ServerSetting` `signIn`, `SignInSettingsStore`, cached). `POST /api/admin/sign-in/unpause {key}`: 204, 404 when it isn't paused.
-- `components/admin/sign-in-panel.tsx`, under People: This device, two radio groups (shadcn `radio-group`, added for this) saved as picked, Paused accounts with Unpause (when any), Failed sign-ins (When, Name, Address, Where, With); refetched every 10 s.
+- `components/admin/sign-in-panel.tsx`, under People: This device, three radio groups (shadcn `radio-group`, added for this) saved as picked, Paused accounts with Unpause (when any), Failed sign-ins (When, Name, Address, Where, With); refetched every 10 s.
 
 ## Other hardening
 
 - **Headers** (`Infrastructure/SecurityHeadersMiddleware.cs`, right after `UseForwardedHeaders`; only those a response hasn't set, so the live proxy's `CSP: sandbox` stays): `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Content-Security-Policy: frame-ancestors 'self'` (a framed /link page can't be clicked through), `Referrer-Policy: same-origin` (proxy URLs carry tokens), `X-Robots-Tag: noindex, nofollow`. And `web/public/robots.txt`: `Disallow: /`. No full CSP (MSE, blob workers and the DVD VM would need care) and no HSTS (the proxy's to give).
 - **`SubsonicThrottle`** forgets addresses quiet for its minute once it holds more than 1,000 (before, every address stayed).
-- **Not done:** escalating per-address bans (fail2ban does it, and the pause covers the account); persisting pauses over restarts; a full CSP; two-factor sign-in.
+- **Not done:** escalating per-address bans (fail2ban does it, and the pause covers the account); persisting pauses over restarts; a full CSP.
 
 ## Verified (2026-12-03)
 

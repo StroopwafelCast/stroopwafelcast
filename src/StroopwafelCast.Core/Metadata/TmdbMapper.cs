@@ -103,7 +103,7 @@ public static class TmdbMapper
             t.Status,
             runtime > 0 ? TimeSpan.FromMinutes(runtime).Ticks : null,
             Rating(t.VoteAverage, t.VoteCount),
-            ContentRating(t.ContentRatings, region),
+            ContentRating(t.ContentRatings, region, t.OriginCountry),
             t.Genres.Select(g => g.Name).Where(n => n.Length > 0).ToList(),
             t.Networks.Select(n => n.Name).Where(n => n.Length > 0).Take(3).ToList(),
             t.ExternalIds?.ImdbId,
@@ -175,22 +175,28 @@ public static class TmdbMapper
 
     private static double? Rating(double average, int votes) => votes > 0 && average > 0 ? Math.Round(average, 1) : null;
 
-    private static string? MovieCertification(TmdbMovie m, string? region)
-    {
-        string? For(string country)
-        {
-            var dates = m.ReleaseDates?.Results.FirstOrDefault(r => r.Country == country)?.ReleaseDates;
-            if (dates is null) return null;
-            return dates.Where(d => !string.IsNullOrWhiteSpace(d.Certification)).OrderBy(d => d.Type == 3 ? 0 : 1).ThenBy(d => d.Type)
-                .Select(d => d.Certification!.Trim()).FirstOrDefault();
-        }
-        return (region is null ? null : For(region)) ?? For("US");
-    }
+    private static string? MovieCertification(TmdbMovie m, string? region) =>
+        BestRating((m.ReleaseDates?.Results ?? []).Select(r => (r.Country, r.ReleaseDates
+            .Where(d => !string.IsNullOrWhiteSpace(d.Certification)).OrderBy(d => d.Type == 3 ? 0 : 1).ThenBy(d => d.Type)
+            .Select(d => d.Certification).FirstOrDefault())), region, m.OriginCountry);
 
-    private static string? ContentRating(TmdbResults<TmdbContentRating>? ratings, string? region)
+    private static string? ContentRating(TmdbResults<TmdbContentRating>? ratings, string? region, List<string> origin) =>
+        BestRating((ratings?.Results ?? []).Select(r => (r.Country, r.Rating)), region, origin);
+
+    /// <summary>
+    /// The library's country's rating, else the American one, else the title's own country's, else the strictest of the
+    /// others: the first that stands for an age. One from another country than the first two says which ("NL:AL"),
+    /// because the same letters mean other things elsewhere. With no age anywhere ("NR"): the first two as they are.
+    /// </summary>
+    private static string? BestRating(IEnumerable<(string Country, string? Rating)> ratings, string? region, List<string> origin)
     {
-        string? For(string country) => ratings?.Results.FirstOrDefault(r => r.Country == country && !string.IsNullOrWhiteSpace(r.Rating))?.Rating!.Trim();
-        return (region is null ? null : For(region)) ?? For("US");
+        var all = ratings.Where(r => !string.IsNullOrWhiteSpace(r.Rating))
+            .Select(r => (r.Country, Text: r.Rating!.Trim(), Age: AgeRatings.MinAge(r.Rating, r.Country))).ToList();
+        var near = all.Where(r => r.Country == region).Concat(all.Where(r => r.Country == "US")).ToList();
+        if (near.FirstOrDefault(r => r.Age is not null).Text is { } known) return known;
+        var far = origin.SelectMany(c => all.Where(r => r.Country == c)).Concat(all.OrderByDescending(r => r.Age).ThenBy(r => r.Country, StringComparer.Ordinal))
+            .FirstOrDefault(r => r.Age is not null);
+        return far.Text is not null ? $"{far.Country}:{far.Text}" : near.FirstOrDefault().Text;
     }
 
     private static List<MappedCredit> MovieCredits(TmdbCredits? credits)

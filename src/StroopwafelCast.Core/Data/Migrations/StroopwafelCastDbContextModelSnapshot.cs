@@ -266,6 +266,59 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.ToTable("Credits");
                 });
 
+            modelBuilder.Entity("StroopwafelCast.Core.Entities.Device", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("ApprovedBy")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("EndedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsNew")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("LastUsedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserAgent")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("Devices");
+                });
+
             modelBuilder.Entity("StroopwafelCast.Core.Entities.EpgChannel", b =>
                 {
                     b.Property<Guid>("EpgSourceId")
@@ -698,6 +751,9 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.Property<Guid?>("BackdropImageId")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("ChosenAge")
+                        .HasColumnType("INTEGER");
+
                     b.Property<double?>("CommunityRating")
                         .HasColumnType("REAL");
 
@@ -783,6 +839,9 @@ namespace StroopwafelCast.Core.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("MinAge")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("MusicBrainzId")
                         .HasMaxLength(36)
@@ -931,6 +990,42 @@ namespace StroopwafelCast.Core.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("MediaSegments");
+                });
+
+            modelBuilder.Entity("StroopwafelCast.Core.Entities.PendingListen", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Album")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Artist")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("DurationMs")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("PlayedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("TrackNumber")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "PlayedAt");
+
+                    b.ToTable("PendingListens");
                 });
 
             modelBuilder.Entity("StroopwafelCast.Core.Entities.Person", b =>
@@ -1582,6 +1677,21 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.ToTable("ScanIssues");
                 });
 
+            modelBuilder.Entity("StroopwafelCast.Core.Entities.SeenSignIn", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("UserId", "DeviceId");
+
+                    b.HasIndex("DeviceId");
+
+                    b.ToTable("SeenSignIns");
+                });
+
             modelBuilder.Entity("StroopwafelCast.Core.Entities.ServerSetting", b =>
                 {
                     b.Property<string>("Key")
@@ -1895,11 +2005,30 @@ namespace StroopwafelCast.Core.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("StroopwafelCast.Core.Entities.TwoFactorRecoveryCode", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("Hash")
+                        .HasMaxLength(32)
+                        .HasColumnType("BLOB");
+
+                    b.HasKey("UserId", "Hash");
+
+                    b.ToTable("TwoFactorRecoveryCodes");
+                });
+
             modelBuilder.Entity("StroopwafelCast.Core.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("AllLibraries")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
@@ -1919,6 +2048,25 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.Property<DateTime?>("LastLoginAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ListenBrainzName")
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("LiveTv")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
+                    b.Property<int?>("MaxAge")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("MusicApp")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("MusicAppUsedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("NormalizedUsername")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -1932,10 +2080,28 @@ namespace StroopwafelCast.Core.Data.Migrations
                         .HasMaxLength(1024)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ProtectedListenBrainzToken")
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProtectedTwoFactorSecret")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Radio")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
                     b.Property<string>("SecurityStamp")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("ShowUnrated")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("TwoFactorStep")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Username")
                         .IsRequired()
@@ -2010,6 +2176,21 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.HasIndex("UserId", "LastPlayedAt");
 
                     b.ToTable("UserItemData");
+                });
+
+            modelBuilder.Entity("StroopwafelCast.Core.Entities.UserLibrary", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("LibraryId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("UserId", "LibraryId");
+
+                    b.HasIndex("LibraryId");
+
+                    b.ToTable("UserLibraries");
                 });
 
             modelBuilder.Entity("StroopwafelCast.Core.Entities.UserStationFavorite", b =>
@@ -2104,6 +2285,15 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.Navigation("Person");
                 });
 
+            modelBuilder.Entity("StroopwafelCast.Core.Entities.Device", b =>
+                {
+                    b.HasOne("StroopwafelCast.Core.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("StroopwafelCast.Core.Entities.EpgChannel", b =>
                 {
                     b.HasOne("StroopwafelCast.Core.Entities.EpgSource", null)
@@ -2183,6 +2373,15 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.HasOne("StroopwafelCast.Core.Entities.MediaFile", null)
                         .WithMany()
                         .HasForeignKey("MediaFileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("StroopwafelCast.Core.Entities.PendingListen", b =>
+                {
+                    b.HasOne("StroopwafelCast.Core.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -2316,6 +2515,21 @@ namespace StroopwafelCast.Core.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("StroopwafelCast.Core.Entities.SeenSignIn", b =>
+                {
+                    b.HasOne("StroopwafelCast.Core.Entities.Device", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("StroopwafelCast.Core.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("StroopwafelCast.Core.Entities.TrackArtist", b =>
                 {
                     b.HasOne("StroopwafelCast.Core.Entities.MediaItem", null)
@@ -2377,6 +2591,15 @@ namespace StroopwafelCast.Core.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade);
                 });
 
+            modelBuilder.Entity("StroopwafelCast.Core.Entities.TwoFactorRecoveryCode", b =>
+                {
+                    b.HasOne("StroopwafelCast.Core.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("StroopwafelCast.Core.Entities.UserChannelFavorite", b =>
                 {
                     b.HasOne("StroopwafelCast.Core.Entities.TvChannel", null)
@@ -2397,6 +2620,21 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.HasOne("StroopwafelCast.Core.Entities.MediaItem", null)
                         .WithMany()
                         .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("StroopwafelCast.Core.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("StroopwafelCast.Core.Entities.UserLibrary", b =>
+                {
+                    b.HasOne("StroopwafelCast.Core.Entities.Library", null)
+                        .WithMany()
+                        .HasForeignKey("LibraryId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 

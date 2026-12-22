@@ -1,3 +1,4 @@
+using StroopwafelCast.Api.Auth;
 using StroopwafelCast.Core.Trickplay;
 using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.Playback;
@@ -16,10 +17,13 @@ public sealed record SetupStatusResponse(bool IsSetupComplete, bool AtHome, bool
 /// <param name="SetupCode">Away from home: the setup code in the server's log.</param>
 public sealed record SetupRequest(string Username, string Password, string? TimeZone = null, string? SetupCode = null);
 
-public sealed record LoginRequest(string Username, string Password, bool RememberMe);
+/// <param name="Code">The authenticator app's code or a recovery code, for an account with two-factor authentication.
+/// Without it (or with a wrong one) the answer is 401 with the type <c>urn:stroopwafelcast:two-factor-code</c>.</param>
+public sealed record LoginRequest(string Username, string Password, bool RememberMe, string? Code = null);
 
 /// <param name="DeviceName">What the app calls the device ("Pixel 8"), for the log; at most 64 characters are kept.</param>
-public sealed record TokenRequest(string Username, string Password, string? DeviceName = null);
+/// <param name="Code">As in <see cref="LoginRequest"/>.</param>
+public sealed record TokenRequest(string Username, string Password, string? DeviceName = null, string? Code = null);
 
 /// <param name="Token">Sent as <c>Authorization: Bearer</c> with every request; it ends after 30 days unused.</param>
 public sealed record TokenResponse(string Token, MeResponse Me);
@@ -33,9 +37,11 @@ public sealed record AppPasswordResponse(string? Password);
 public sealed record UpdateProfileRequest(string? DisplayName);
 
 /// <param name="ImageHash">Their picture's version (<c>/api/users/{id}/image?v=…</c>), or null without one.</param>
-public sealed record MeResponse(Guid Id, string Username, string DisplayName, bool IsAdmin, string? ImageHash)
+/// <param name="TwoFactorSetup">They must set two-factor authentication up; until then every other request is 403.</param>
+public sealed record MeResponse(Guid Id, string Username, string DisplayName, bool IsAdmin, string? ImageHash, bool TwoFactorSetup)
 {
-    public static MeResponse From(User user) => new(user.Id, user.Username, user.DisplayName, user.IsAdmin, user.ImageHash);
+    public static MeResponse From(User user, SignInSettings settings) => new(user.Id, user.Username, user.DisplayName, user.IsAdmin,
+        user.ImageHash, TwoFactor.MustSetUp(settings, user.IsAdmin, user.HasTwoFactor));
 }
 
 // ---- Libraries -----------------------------------------------------------------------------------
@@ -94,7 +100,8 @@ public sealed record ValidatePathRequest(string Path);
 /// <param name="LrclibUrl">A self-hosted LRCLIB; null: lrclib.net.</param>
 public sealed record MetadataSettingsDto(string DefaultLanguage, bool Tmdb, string? TmdbApiKey, bool Lyrics, string? LrclibUrl);
 
-public sealed record ValidatePathResponse(bool IsValid, string? Error, int? EntryCount);
+/// <param name="NetworkShare">Its filesystem ("cifs") when it is on a network share, which cannot be watched for changes.</param>
+public sealed record ValidatePathResponse(bool IsValid, string? Error, int? EntryCount, string? NetworkShare);
 
 // ---- Scans and admin data ------------------------------------------------------------------------
 
@@ -232,7 +239,12 @@ public sealed record ItemDetail(
     double? Progress,
     ItemSummary? PlayNext,
     IReadOnlyList<CollectionRef> Collections,
-    RecordingInfo? Recording);
+    RecordingInfo? Recording,
+    int? MinAge,
+    int? ChosenAge);
+
+/// <param name="Age">The minimum age (0 to 18), over the rating's; null goes back to the rating.</param>
+public sealed record AgeRatingRequest(int? Age);
 
 /// <summary>A TV recording's programme: its episode title, channel and air time, whether it's whole and what went wrong.</summary>
 public sealed record RecordingInfo(
@@ -442,8 +454,9 @@ public sealed record PlaybackChapter(double Start, string? Title);
 /// sheets of <c>Columns</c> × <c>Rows</c> at <c>/api/files/{id}/trickplay/{n}.webp?v={version}</c>.
 /// <c>Picture</c> (feature <c>picture-area</c>): the part of the frame inside black bars, for players to fit to the
 /// window; null without bars, and until every thumbnail is made.
+/// <c>Finer</c>: all of these are made, and a set with more thumbnails is still to come, under another <c>Version</c>.
 /// </summary>
-public sealed record TrickplayInfo(double Interval, int Width, int Height, int Columns, int Rows, int Count, int Total, string Version, PictureArea? Picture);
+public sealed record TrickplayInfo(double Interval, int Width, int Height, int Columns, int Rows, int Count, int Total, string Version, PictureArea? Picture, bool Finer);
 
 /// <summary>A stretch of a file in file-relative seconds.</summary>
 public sealed record SegmentSpan(double Start, double End);

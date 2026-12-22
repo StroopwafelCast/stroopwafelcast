@@ -54,8 +54,8 @@ public static class RadioEndpoints
             }
             return TypedResults.NoContent();
         });
-        group.MapGet("/stations/{id:guid}/now", NowPlaying);
-        group.MapGet("/stations/{id:guid}/slide", Slide);
+        group.MapGet("/stations/{id:guid}/now", NowPlaying).RequireStationAccess();
+        group.MapGet("/stations/{id:guid}/slide", Slide).RequireStationAccess();
 
         var admin = group.MapGroup("").RequireAuthorization(Policies.Admin);
         admin.MapGet("/sources", Sources);
@@ -111,15 +111,18 @@ public static class RadioEndpoints
 
     /// <summary>
     /// Which of Live TV and Radio the sidebar shows (only what has something to watch or listen to), and whether the user
-    /// menu offers Music apps.
+    /// menu's Account offers music apps and ListenBrainz.
     /// </summary>
     public static void MapNavigationEndpoints(this IEndpointRouteBuilder api) =>
-        api.MapGet("/navigation", async (StroopwafelCastDbContext db, Subsonic.MusicSettingsStore music, CancellationToken ct) =>
-                new NavigationResponse(
+        api.MapGet("/navigation", async (StroopwafelCastDbContext db, Core.Music.MusicSettingsStore store, CancellationToken ct) =>
+            {
+                var music = await store.GetAsync(ct);
+                return new NavigationResponse(
                     // Recordings stay reachable when every channel went.
                     await db.TvChannels.AnyAsync(c => !c.Hidden, ct) || await db.Recordings.AnyAsync(r => r.DeletedAt == null && r.Status != RecordingStatus.Cancelled, ct),
                     await db.RadioStations.AnyAsync(s => !s.Hidden, ct),
-                    (await music.GetAsync(ct)).MusicApps))
+                    music.MusicApps, music.ListenBrainz);
+            })
             .WithTags("Navigation").RequireAuthorization();
 
     // ---- Listening ------------------------------------------------------------------------------------------------

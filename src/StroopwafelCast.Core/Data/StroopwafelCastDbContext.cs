@@ -1,4 +1,5 @@
 using StroopwafelCast.Core.Entities;
+using StroopwafelCast.Core.Libraries;
 using StroopwafelCast.Core.Naming;
 using Microsoft.EntityFrameworkCore;
 
@@ -6,8 +7,28 @@ namespace StroopwafelCast.Core.Data;
 
 public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbContext> options) : DbContext(options)
 {
+    /// <summary>
+    /// Whose eyes this context looks through: the query filters below leave out what they don't have. A request's context
+    /// gets the signed-in person's; one from the factory (the server's own work) sees everything.
+    /// </summary>
+    public LibraryAccess Access { get; set; } = LibraryAccess.Everything;
+
+    // What the filters read: EF takes members of the context as parameters, looked up at each query.
+    private bool Unfiltered => Access.IsEverything;
+    private bool EveryLibrary => Access.Libraries is null;
+    private IReadOnlyList<Guid> OwnLibraries => Access.Libraries ?? [];
+    private bool HasLiveTv => Access.LiveTv;
+    private bool HasRadio => Access.Radio;
+    private bool AnyAge => Access.MaxAge is null;
+    private int MaxAge => Access.MaxAge ?? 0;
+    private bool HasUnrated => Access.Unrated;
+
     public DbSet<User> Users => Set<User>();
+    public DbSet<UserLibrary> UserLibraries => Set<UserLibrary>();
     public DbSet<AppSession> AppSessions => Set<AppSession>();
+    public DbSet<Device> Devices => Set<Device>();
+    public DbSet<SeenSignIn> SeenSignIns => Set<SeenSignIn>();
+    public DbSet<TwoFactorRecoveryCode> TwoFactorRecoveryCodes => Set<TwoFactorRecoveryCode>();
     public DbSet<ServerSetting> ServerSettings => Set<ServerSetting>();
     public DbSet<Library> Libraries => Set<Library>();
     public DbSet<LibraryFolder> LibraryFolders => Set<LibraryFolder>();
@@ -39,6 +60,7 @@ public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbC
     public DbSet<Playlist> Playlists => Set<Playlist>();
     public DbSet<PlaylistEntry> PlaylistEntries => Set<PlaylistEntry>();
     public DbSet<PlayQueue> PlayQueues => Set<PlayQueue>();
+    public DbSet<PendingListen> PendingListens => Set<PendingListen>();
     public DbSet<TrackLyrics> Lyrics => Set<TrackLyrics>();
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
@@ -101,6 +123,45 @@ public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbC
             e.Property(x => x.SecurityStamp).HasMaxLength(64);
             e.Property(x => x.ImageHash).HasMaxLength(16);
             e.Property(x => x.ProtectedAppPassword).HasMaxLength(1024);
+            e.Property(x => x.MusicApp).HasMaxLength(64);
+            e.Property(x => x.ListenBrainzName).HasMaxLength(128);
+            e.Property(x => x.ProtectedListenBrainzToken).HasMaxLength(1024);
+            // On for everyone there already; the sentinel as for Library's switches.
+            e.Property(x => x.AllLibraries).HasDefaultValue(true).HasSentinel(true);
+            e.Property(x => x.LiveTv).HasDefaultValue(true).HasSentinel(true);
+            e.Property(x => x.Radio).HasDefaultValue(true).HasSentinel(true);
+        });
+
+        b.Entity<UserLibrary>(e =>
+        {
+            e.HasKey(x => new { x.UserId, x.LibraryId });
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Library>().WithMany().HasForeignKey(x => x.LibraryId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.LibraryId);
+        });
+
+        b.Entity<Device>(e =>
+        {
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.UserId);
+            e.HasIndex(x => x.CreatedAt);
+            e.Property(x => x.Name).HasMaxLength(64);
+            e.Property(x => x.UserAgent).HasMaxLength(512);
+            e.Property(x => x.Address).HasMaxLength(64);
+        });
+
+        b.Entity<SeenSignIn>(e =>
+        {
+            e.HasKey(x => new { x.UserId, x.DeviceId });
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Device>().WithMany().HasForeignKey(x => x.DeviceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<TwoFactorRecoveryCode>(e =>
+        {
+            e.HasKey(x => new { x.UserId, x.Hash });
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.Hash).HasMaxLength(32);
         });
 
         b.Entity<AppSession>(e =>
@@ -190,6 +251,12 @@ public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbC
             e.ToTable("Lyrics");
             e.HasKey(x => x.ItemId);
             e.HasOne<MediaItem>().WithMany().HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<PendingListen>(e =>
+        {
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.UserId, x.PlayedAt });
         });
 
         b.Entity<PlayQueue>(e =>
@@ -490,5 +557,34 @@ public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbC
             e.HasIndex(x => x.LibraryFolderId);
             e.HasIndex(x => x.CreatedByUserId);
         });
+
+        AddAccessFilters(b);
+    }
+
+    /// <summary>
+    /// <see cref="Access"/> as query filters, so a query that forgets about it still only finds what the person has.
+    /// Recordings go with Live TV, not with a library or an age (they have no rating). What joins to an item (films in collections, credits, songs in
+    /// playlists) goes with the item: counts are right, and editing a playlist leaves its hidden songs alone.
+    /// Raw SQL and <see cref="MediaFiles"/> aren't filtered: check the item first.
+    /// </summary>
+    private void AddAccessFilters(ModelBuilder b)
+    {
+        b.Entity<Library>().HasQueryFilter(l => Unfiltered
+            || (l.Type == LibraryType.Recordings ? HasLiveTv : EveryLibrary || OwnLibraries.Contains(l.Id)));
+        b.Entity<MediaItem>().HasQueryFilter(i => Unfiltered
+            || (i.Kind == ItemKind.Recording ? HasLiveTv
+                : (EveryLibrary || OwnLibraries.Contains(i.LibraryId))
+                  // Music has no ratings.
+                  && (AnyAge || i.Kind == ItemKind.Artist || i.Kind == ItemKind.Album || i.Kind == ItemKind.Track
+                      || (i.MinAge == null ? HasUnrated : i.MinAge <= MaxAge))));
+        b.Entity<CollectionItem>().HasQueryFilter(m => Unfiltered || Items.Any(i => i.Id == m.ItemId));
+        b.Entity<Credit>().HasQueryFilter(c => Unfiltered || Items.Any(i => i.Id == c.ItemId));
+        b.Entity<PlaylistEntry>().HasQueryFilter(p => Unfiltered || Items.Any(i => i.Id == p.TrackId));
+
+        b.Entity<TvChannel>().HasQueryFilter(_ => HasLiveTv);
+        b.Entity<Programme>().HasQueryFilter(_ => HasLiveTv);
+        b.Entity<Recording>().HasQueryFilter(_ => HasLiveTv);
+        b.Entity<RecordingRule>().HasQueryFilter(_ => HasLiveTv);
+        b.Entity<RadioStation>().HasQueryFilter(_ => HasRadio);
     }
 }

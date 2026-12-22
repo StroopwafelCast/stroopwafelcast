@@ -1,0 +1,60 @@
+#!/bin/sh
+# Starts and stops StroopwafelCast for DSM, as the package's own user (conf/privilege).
+APP="$SYNOPKG_PKGDEST/app"
+PID_FILE="$SYNOPKG_PKGVAR/stroopwafelcast.pid"
+# Only what the app says before its own log starts (data/logs), or when it cannot start.
+OUTPUT="$SYNOPKG_PKGVAR/output.log"
+
+# The process of the PID file, if it is still ours: after a restart of the NAS, another program can have its number.
+running() {
+  pid="$(cat "$PID_FILE" 2> /dev/null)"
+  [ -n "$pid" ] && kill -0 "$pid" 2> /dev/null && grep -q StroopwafelCast "/proc/$pid/cmdline" 2> /dev/null
+}
+
+case "$1" in
+  start)
+    running && exit 0
+    export HOME="$SYNOPKG_PKGHOME"
+    # /tmp is small on DSM.
+    export TMPDIR="$SYNOPKG_PKGTMP"
+    export STROOPWAFELCAST_DATA_DIR="$SYNOPKG_PKGVAR/data"
+    export StroopwafelCast__FfmpegDir="$SYNOPKG_PKGDEST/ffmpeg"
+    # The folder picker then shows the shared folders.
+    export STROOPWAFELCAST_PACKAGE=synology
+    # A package cannot use TV and radio sticks.
+    export StroopwafelCast__LiveTv__Tuners__Enabled=false
+    export StroopwafelCast__Radio__Tuners__Enabled=false
+    export LD_LIBRARY_PATH="$SYNOPKG_PKGDEST/ffmpeg/lib:$SYNOPKG_PKGDEST/lib"
+    cd "$APP" || exit 1
+    ./StroopwafelCast.Api > "$OUTPUT" 2>&1 < /dev/null &
+    child=$!
+    echo "$child" > "$PID_FILE"
+    # Until it answers, or stops with a reason. A large database can take longer to update: that goes on.
+    # Not with running(): for a moment, the new process still has the name of this script.
+    i=0
+    while [ "$i" -lt 30 ] && kill -0 "$child" 2> /dev/null && ! grep -q "Application started" "$OUTPUT"; do sleep 1; i=$((i + 1)); done
+    if ! kill -0 "$child" 2> /dev/null; then
+      rm -f "$PID_FILE"
+      tail -n 20 "$OUTPUT"
+      # Package Center shows this file: the app's own reason, else the end of what it said.
+      reason="$(sed -n 's/^\[[0-9:]* FTL\] [^ ]*: //p' "$OUTPUT" | tail -n 1)"
+      [ -n "$SYNOPKG_TEMP_LOGFILE" ] && printf '%s\n' "${reason:-$(tail -n 3 "$OUTPUT")}" > "$SYNOPKG_TEMP_LOGFILE"
+      exit 1
+    fi
+    ;;
+  stop)
+    running || exit 0
+    kill -TERM "$pid"
+    # The app can take 45 s to stop, when it finishes a recording.
+    i=0
+    while [ "$i" -lt 50 ] && running; do sleep 1; i=$((i + 1)); done
+    running && kill -KILL "$pid"
+    rm -f "$PID_FILE"
+    ;;
+  status)
+    running && exit 0
+    [ -f "$PID_FILE" ] && exit 1
+    exit 3
+    ;;
+esac
+exit 0

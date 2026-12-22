@@ -24,6 +24,15 @@ const browser = await chromium.launch({
   headless: true,
   args: ["--disable-features=HardwareMediaKeyHandling"],
 })
+// The notices of new sign-ins would cover what the steps click: every context here is a new device.
+const newContext = browser.newContext.bind(browser)
+browser.newContext = async (options) => {
+  const context = await newContext(options)
+  await context.route("**/api/auth/sign-ins", (route) =>
+    route.fulfill({ json: [] })
+  )
+  return context
+}
 const ctx = await browser.newContext({
   viewport: { width: 1920, height: 1080 },
   colorScheme: "dark",
@@ -307,7 +316,8 @@ step("admin: needs attention")
 
 // Remove a library through the confirm dialog.
 await page.getByRole("tab", { name: "Libraries" }).click()
-await page.getByRole("button", { name: "Add library", exact: true }).click()
+await page.getByRole("button", { name: "Add", exact: true }).click()
+await page.getByRole("menuitem", { name: "Movies" }).click()
 const addDialog = page.getByRole("dialog")
 await addDialog.getByLabel("Name", { exact: true }).fill("Temp")
 await browseTo(`${MEDIA}/Other`, { place: "Films" })
@@ -2609,9 +2619,9 @@ await radioBar.waitFor({ state: "detached" })
 {
   await page.goto(BASE + "/admin")
   await page.getByRole("tab", { name: "Libraries" }).click()
-  await page.getByRole("button", { name: "Add library", exact: true }).click()
+  await page.getByRole("button", { name: "Add", exact: true }).click()
+  await page.getByRole("menuitem", { name: "Music" }).click()
   const dialog = page.getByRole("dialog")
-  await dialog.getByRole("button", { name: "Music" }).click()
   await dialog.getByLabel("Name", { exact: true }).fill("Music")
   await dialog.getByLabel("Folder", { exact: true }).fill(`${MEDIA}/Music`)
   await dialog.getByText(/^\d+ items?$/).waitFor()
@@ -3069,18 +3079,22 @@ step(
     )
   // His own password, from the top bar's menu.
   await john.getByRole("button", { name: "John" }).click()
-  await john.getByRole("menuitem", { name: "Change password…" }).click()
+  await john.getByRole("menuitem", { name: "Account" }).click()
+  const account = john.getByRole("dialog", { name: "Account" })
+  await account.getByRole("tab", { name: "Password" }).click()
   await john.getByLabel("Current password").fill("john password")
-  await john.getByLabel("New password").fill("john new password")
+  await john
+    .getByLabel("New password", { exact: true })
+    .fill("john new password")
+  await john.getByLabel("Confirm new password").fill("john new password")
   await john
     .getByRole("dialog")
     .getByRole("button", { name: "Change password" })
     .click()
   await john.getByText("Password changed").waitFor()
-  // Subsonic API…, in the same menu: an app password of his own, which signs in to the Subsonic API (no cookie needed there).
-  await john.getByRole("button", { name: "John" }).click()
-  await john.getByRole("menuitem", { name: "Subsonic API…" }).click()
-  const musicApps = john.getByRole("dialog", { name: "Subsonic API" })
+  // The Subsonic API tab next to it: an app password of his own, which signs in to the Subsonic API (no cookie needed there).
+  await account.getByRole("tab", { name: "Subsonic API" }).click()
+  const musicApps = john.getByTestId("music-apps")
   await musicApps.getByRole("button", { name: "Make an app password" }).click()
   const appPassword = await musicApps
     .getByRole("textbox", { name: "App password", exact: true })
@@ -3123,20 +3137,24 @@ step(
   await musicApps.getByRole("button", { name: "Show" }).click()
   await john.screenshot({ path: `${OUT}/74-music-apps.png` })
   await john.keyboard.press("Escape")
-  await musicApps.waitFor({ state: "hidden" })
+  await account.waitFor({ state: "hidden" })
   step(
-    "music apps: an app password from Subsonic API… signs in to the Subsonic API, radio included"
+    "music apps: an app password from Account → Subsonic API signs in to the Subsonic API, radio included"
   )
 
-  // Administration → Music turns music apps off: apps are refused, the radio link goes and the menu leaves them out.
+  // Administration → Music turns music apps off: apps are refused, the radio link goes and Account leaves them out.
   // On again, the same app password works.
   const musicAppsSwitch = (checked) =>
     page.getByRole("switch", {
-      name: "Music apps (Subsonic API)",
+      name: "Subsonic API",
       checked,
       disabled: false,
     })
   await page.goto(BASE + "/admin?tab=music")
+  await page
+    .getByTestId("music-app-users")
+    .getByRole("row", { name: /John.*e2e/ })
+    .waitFor()
   await musicAppsSwitch(true).click()
   await musicAppsSwitch(false).waitFor()
   const refused = await rest("ping")
@@ -3150,11 +3168,10 @@ step(
     )
   await john.reload()
   await john.getByRole("button", { name: "John" }).click()
-  await john.getByRole("menuitem", { name: "Profile…" }).waitFor()
-  if (await john.getByRole("menuitem", { name: "Subsonic API…" }).count())
-    throw new Error(
-      "the user menu offers Subsonic API… while music apps are off"
-    )
+  await john.getByRole("menuitem", { name: "Account" }).click()
+  await account.getByRole("tab", { name: "Devices" }).waitFor()
+  if (await account.getByRole("tab", { name: "Subsonic API" }).count())
+    throw new Error("Account offers Subsonic API while music apps are off")
   await john.keyboard.press("Escape")
   await musicAppsSwitch(false).click()
   await musicAppsSwitch(true).waitFor()
@@ -3163,16 +3180,17 @@ step(
       "the app password didn't sign in once music apps were on again"
     )
   step(
-    "music apps: off in Administration → Music, apps are refused and the user menu leaves them out; on again, they sign in"
+    "music apps: off in Administration → Music, apps are refused and Account leaves them out; on again, they sign in"
   )
 
-  // His own display name, from Profile… in the same menu (he still signs in as John).
+  // His own display name, from Account → Profile (he still signs in as John).
   await john.getByRole("button", { name: "John" }).click()
-  await john.getByRole("menuitem", { name: "Profile…" }).click()
-  const profile = john.getByRole("dialog", { name: "Profile" })
-  await profile.getByLabel("Display name").fill("John Jansen")
-  await profile.getByRole("button", { name: "Save" }).click()
-  await profile.waitFor({ state: "hidden" })
+  await john.getByRole("menuitem", { name: "Account" }).click()
+  await account.getByLabel("Display name").fill("John Jansen")
+  await account.getByRole("button", { name: "Save" }).click()
+  await john.getByText("Profile saved").waitFor()
+  await john.keyboard.press("Escape")
+  await account.waitFor({ state: "hidden" })
   await john.getByRole("button", { name: "John Jansen" }).waitFor()
   await johnCtx.close()
 }
@@ -3838,15 +3856,16 @@ await throttle(0)
   ).json()
   const fileId = detail.files[0].id
   let info = null
-  for (let i = 0; i < 120 && !(info && info.count === info.total); i++) {
+  const allMade = (p) => p && p.count === p.total && !p.finer
+  for (let i = 0; i < 240 && !allMade(info); i++) {
     const response = await page.request.get(
       BASE + `/api/files/${fileId}/trickplay`
     )
     info = response.status() === 200 ? await response.json() : null
-    if (!(info && info.count === info.total)) await page.waitForTimeout(500)
+    if (!allMade(info)) await page.waitForTimeout(500)
   }
-  // 2, or 3 when its sound runs a few ms past 120 s.
-  if (!info || info.count !== info.total || ![2, 3].includes(info.total))
+  // One each 10 s once the second round is done: 12, or 13 when its sound runs a few ms past 120 s.
+  if (!allMade(info) || info.interval !== 10 || ![12, 13].includes(info.total))
     throw new Error(`Second Movie's seek previews: ${JSON.stringify(info)}`)
 
   const openPlayer = async (p) => {
@@ -4064,20 +4083,21 @@ await throttle(0)
   }
   if (!film) throw new Error("the DVD wasn't scanned")
   step("a DVD copied into Films is a film")
-  // Its film gets seek previews in the background (one thumbnail a minute: one), shown when it plays below.
+  // Its film gets seek previews in the background (both rounds), shown when it plays below.
   const discFile = (
     await (await page.request.get(BASE + `/api/items/${film.id}`)).json()
   ).files[0].id
   let discPreviews = null
-  for (let i = 0; i < 120; i++) {
+  const discMade = (p) => p && p.count === p.total && !p.finer
+  for (let i = 0; i < 240; i++) {
     const response = await page.request.get(
       BASE + `/api/files/${discFile}/trickplay?title=1:2`
     )
     discPreviews = response.status() === 200 ? await response.json() : null
-    if (discPreviews && discPreviews.count === discPreviews.total) break
+    if (discMade(discPreviews)) break
     await page.waitForTimeout(500)
   }
-  if (!discPreviews || discPreviews.count !== 1)
+  if (!discMade(discPreviews) || discPreviews.interval !== 10)
     throw new Error(`the DVD's seek previews: ${JSON.stringify(discPreviews)}`)
 
   const menu = page.getByTestId("disc-menu")

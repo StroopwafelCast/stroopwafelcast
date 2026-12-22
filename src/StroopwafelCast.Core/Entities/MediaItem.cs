@@ -78,6 +78,15 @@ public sealed class MediaItem
     public long? RuntimeTicks { get; set; }
     public double? CommunityRating { get; set; }
     public string? OfficialRating { get; set; }
+
+    /// <summary>Films and shows: the minimum age an admin chose, over the rating's; scans and TMDB never touch it.</summary>
+    public int? ChosenAge { get; set; }
+
+    /// <summary>
+    /// The minimum age people with an age limit are held to: <see cref="ChosenAge"/>, else the rating's; a season's,
+    /// episode's or extra's is its film's or show's. Null: no rating. Kept by <see cref="Metadata.AgeRatings.SyncAsync"/>.
+    /// </summary>
+    public int? MinAge { get; set; }
     public List<string> Genres { get; set; } = [];
     public List<string> Studios { get; set; } = [];
 

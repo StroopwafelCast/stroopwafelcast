@@ -29,7 +29,7 @@ public static class PlaybackEndpoints
         api.MapPost("/playback/subtitles", ShowSubtitlesAsync).WithTags("Playback").RequireAuthorization();
         api.MapGet("/playback/speedtest", SpeedTestAsync).ExcludeFromDescription().RequireAuthorization();
 
-        var files = api.MapGroup("/files/{id:guid}").WithTags("Playback").RequireAuthorization();
+        var files = api.MapGroup("/files/{id:guid}").WithTags("Playback").RequireAuthorization().RequireFileAccess();
         files.MapGet("/stream", StreamAsync).ExcludeFromDescription();
         files.MapGet("/remux", RemuxAsync).ExcludeFromDescription();
         files.MapPost("/hls", StartHlsAsync);

@@ -85,7 +85,7 @@ public static class LiveTranscode
                 chain.Add("format=nv12|p010le|vaapi");
                 chain.Add("hwupload");
                 if (interlaced) chain.Add("deinterlace_vaapi=rate=field"); // 1080i50 → 50p
-                chain.Add(hdr ? TranscodePlan.VaapiHdrChain(width, height) : $"scale_vaapi=w={width}:h={height}:format=nv12");
+                chain.Add(hdr ? TranscodePlan.VaapiHdrChain(vaapi, video, width, height) : $"scale_vaapi=w={width}:h={height}:format=nv12");
                 chain.Add("setsar=1");
             }
             else if (cuda)

@@ -39,7 +39,7 @@ The rest of this guidance lives in `docs/`, one file per subject. Read the "Star
 | [api-conventions.md](docs/api-conventions.md) | Generated API types, build-time side effects, JSON, status codes and validation, CSRF, UTC times, read-only media folders. |
 | [ui-rules.md](docs/ui-rules.md) | Density, motion, shadcn components, ScrollRow, the home-screen app, safe areas, text fields on touch screens, icons, data fetching. |
 | [plan.md](docs/plan.md) | The plan: context, the stack and its versions, the data model, and every milestone (M0–M20) with the user's choices. |
-| [guide/](docs/guide/README.md) | The user guide people get (not for Claude), published on stroopwafelcast.org: installing, Windows, updating, TrueNAS, video conversion, away from home, libraries and file names, watching, DVDs, music, music apps, live TV, recording, radio, the sticks, the TV, people, open-source parts. |
+| [guide/](docs/guide/README.md) | The user guide people get (not for Claude), published on stroopwafelcast.org: installing, Windows, updating, TrueNAS, Synology, video conversion, away from home, libraries and file names, watching, DVDs, music, music apps, live TV, recording, radio, the sticks, the TV, people, open-source parts. |
 
 ### Libraries
 
@@ -49,7 +49,7 @@ The rest of this guidance lives in `docs/`, one file per subject. Read the "Star
 | [metadata.md](docs/metadata.md) | TMDB: the built-in key, per-library fetching, the scan phase, lookup order and matching, state rules, seasons and episode groups, images and the artwork prefetch. |
 | [collections.md](docs/collections.md) | TMDB's and admins' collections: membership, editing, images, when one shows. |
 | [browsing.md](docs/browsing.md) | User data, item lists, search, library order, the sidebar, filters, genres, person bios, the item context menu, item pages, the phone drawer, web query options. |
-| [users.md](docs/users.md) | User management, display names, pictures, sessions that follow the database. |
+| [users.md](docs/users.md) | User management, display names, access to libraries, Live TV and Radio, the age limit, pictures, sessions that follow the database. |
 | [watch-history-import.md](docs/watch-history-import.md) | Importing watch history from Jellyfin, Emby and Plex: the page, sign-ins, matching, pictures, merging, Plex's servers and people, live tests. |
 
 ### Playback
@@ -84,7 +84,8 @@ The rest of this guidance lives in `docs/`, one file per subject. Read the "Star
 |---|---|
 | [music.md](docs/music.md) | Music libraries: items, tags, the naming rules (after Platenkast), scans, covers, the API, the player and queue, playlists, the UI, tests. |
 | [music-online-info.md](docs/music-online-info.md) | Artists' pictures, bios and album covers from MusicBrainz, Wikidata, Wikipedia, Deezer and the Cover Art Archive: matching, what's stored, when, merged name variants. |
-| [subsonic.md](docs/subsonic.md) | The OpenSubsonic API for music apps: app passwords (the user menu's Music apps…), turning it off (Administration → Music), responses, ids, methods, streams and conversions, radio as endless AAC. |
+| [listenbrainz.md](docs/listenbrainz.md) | Sending plays to people's own ListenBrainz accounts: the switch, the token, what is sent and when, plays that wait, a refused token. |
+| [subsonic.md](docs/subsonic.md) | The OpenSubsonic API for music apps: app passwords (the user menu's Account → Subsonic API), turning it off (Administration → Music), responses, ids, methods, streams and conversions, radio as endless AAC. |
 
 ### Across the app
 
@@ -93,6 +94,8 @@ The rest of this guidance lives in `docs/`, one file per subject. Read the "Star
 | [tv-layout.md](docs/tv-layout.md) | The 10-foot layout: telling an Xbox, controller input, spatial navigation, toolbars, sounds, layout scale, button glyphs, the players, the controller test page. |
 | [sign-in-with-a-code.md](docs/sign-in-with-a-code.md) | Signing a TV in with a code a signed-in phone approves: the codes, their limits, the API, the sign-in page and `/link`, phishing. |
 | [sign-in-security.md](docs/sign-in-security.md) | Servers on the internet: the home network (`HomeNetworks`, and when it fails open), what's kept for home (setup with a code from the log, codes, administrators, HTTPS), the per-account pause and known devices, common passwords, the sign-in log lines for fail2ban, Administration → Sign-in, the security headers. |
+| [two-factor.md](docs/two-factor.md) | Two-factor authentication: authenticator codes and recovery codes, who must have it, the API, the pause after wrong codes, the command for a locked-out administrator. |
+| [devices.md](docs/devices.md) | The devices people are signed in on: what is kept, signing one out, sessions from before, Sign out everywhere, the notice of a new sign-in for administrators. |
 | [third-party-licenses.md](docs/third-party-licenses.md) | About → Open-source licenses: the web app's list from the build (Vite plugin), the server's from its deps.json and the notices the build copies, the programs in the image, the fallback texts and the fail-on-missing rule, the page and its TV scrolling. |
 | [discovery.md](docs/discovery.md) | Finding the server on the network: why Docker's bridge needs a scan, the server's id, the UDP answer, the Xbox app's broadcast and scan. |
 | [phone-app.md](docs/phone-app.md) | The phone app: the user's choices, its own repo, signing in with a token (`POST /api/auth/token`, the Bearer header, what ends it), its user agent, downloads. |
@@ -100,3 +103,4 @@ The rest of this guidance lives in `docs/`, one file per subject. Read the "Star
 | [administration.md](docs/administration.md) | Administration → System: the folder picker, logs, status and storage, activity, tasks; and watching work live (`MediaWorkGate`, live scans, the task spinner). |
 | [docker.md](docs/docker.md) | The image, the Dockerfile and entrypoint, health, proxies and backups, hardware in containers, the e2e against the image, what was verified. |
 | [windows.md](docs/windows.md) | The Windows build: the user's choices, the package, hosting as a service (data folder, `settings.json`, port, the job object), paths and the folder picker, files replaced while open, what's off, the installer, its CI and smoke test, what's untried. |
+| [synology.md](docs/synology.md) | The Synology package without Docker: how it is built, glibc, its libraries and licenses, DSM's user and permissions, graphics, start and stop, its CI and smoke test, what only a NAS can test. |

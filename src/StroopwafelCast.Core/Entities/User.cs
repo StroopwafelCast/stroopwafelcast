@@ -25,10 +25,48 @@ public sealed class User
     public bool IsAdmin { get; set; }
 
     /// <summary>
+    /// Has every library, also ones added later. Off: only their <see cref="UserLibrary"/> rows. Administrators always
+    /// have everything, whatever this and the two below say.
+    /// </summary>
+    public bool AllLibraries { get; set; } = true;
+
+    /// <summary>Has Live TV: channels, guide and recordings.</summary>
+    public bool LiveTv { get; set; } = true;
+
+    public bool Radio { get; set; } = true;
+
+    /// <summary>Films and shows for older people than this are hidden (<see cref="MediaItem.MinAge"/>). Null: no limit.</summary>
+    public int? MaxAge { get; set; }
+
+    /// <summary>With a <see cref="MaxAge"/>: films and shows without a rating are shown.</summary>
+    public bool ShowUnrated { get; set; }
+
+    /// <summary>
     /// The password music apps sign in with (the Subsonic API), encrypted (<c>ISecretProtector</c>): apps send
     /// md5(password + salt), which needs it readable, so it's a password of its own, never the account's. Null: none.
     /// </summary>
     public string? ProtectedAppPassword { get; set; }
+
+    /// <summary>The music app last used with that password, as it calls itself. Null: not used yet.</summary>
+    public string? MusicApp { get; set; }
+    public DateTime? MusicAppUsedAt { get; set; }
+
+    /// <summary>Their ListenBrainz account (docs/listenbrainz.md). Null: their plays are not sent.</summary>
+    public string? ListenBrainzName { get; set; }
+
+    /// <summary>Its token, encrypted (<c>ISecretProtector</c>). Null with a name: ListenBrainz no longer accepts it.</summary>
+    public string? ProtectedListenBrainzToken { get; set; }
+
+    /// <summary>
+    /// The secret of their authenticator app, encrypted (<c>ISecretProtector</c>): checking a code needs it readable.
+    /// Null: no two-factor authentication (docs/two-factor.md).
+    /// </summary>
+    public string? ProtectedTwoFactorSecret { get; set; }
+
+    /// <summary>The time step of the last code used, so a code works only once.</summary>
+    public long TwoFactorStep { get; set; }
+
+    public bool HasTwoFactor => ProtectedTwoFactorSecret is not null;
 
     /// <summary>Their picture (<c>data/images/users/{hash}.jpg</c>, see <c>UserImages</c>), or null.</summary>
     public string? ImageHash { get; set; }

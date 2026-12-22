@@ -177,4 +177,15 @@ public sealed class SubsonicUnitTests
         clock.Now += TimeSpan.FromMinutes(2);
         Assert.Empty(tracker.Sessions());
     }
+
+    [Fact]
+    public void A_players_position_goes_on_between_its_reports_unless_paused()
+    {
+        var now = DateTime.UtcNow;
+        var playing = new ActivitySession(Guid.NewGuid(), "web", ActivityKind.Music, Guid.NewGuid(), null, null, TimeSpan.FromSeconds(14).Ticks, false,
+            null, null, null, now, now);
+        Assert.Equal(TimeSpan.FromSeconds(24).Ticks, playing.PositionAt(now.AddSeconds(10)));
+        Assert.Equal(TimeSpan.FromSeconds(14).Ticks, (playing with { Paused = true }).PositionAt(now.AddSeconds(10)));
+        Assert.Null((playing with { PositionTicks = null }).PositionAt(now.AddSeconds(10)));
+    }
 }

@@ -3,6 +3,7 @@ using StroopwafelCast.Api.Auth;
 using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.Images;
+using StroopwafelCast.Core.Metadata;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -14,18 +15,30 @@ using StroopwafelCast.Api.Infrastructure;
 namespace StroopwafelCast.Api.Endpoints;
 
 /// <param name="ImageHash">Their picture's version (<c>/api/users/{id}/image?v=…</c>), or null without one.</param>
+/// <param name="TwoFactor">They have two-factor authentication.</param>
 public sealed record UserResponse(Guid Id, string Username, string DisplayName, bool IsAdmin, DateTime CreatedAt, DateTime? LastLoginAt,
-    string? ImageHash)
+    string? ImageHash, UserAccess Access, bool TwoFactor)
 {
-    public static UserResponse From(User user) =>
-        new(user.Id, user.Username, user.DisplayName, user.IsAdmin, user.CreatedAt, user.LastLoginAt, user.ImageHash);
+    public static UserResponse From(User user, IEnumerable<Guid> libraries) =>
+        new(user.Id, user.Username, user.DisplayName, user.IsAdmin, user.CreatedAt, user.LastLoginAt, user.ImageHash,
+            new UserAccess(user.AllLibraries, user.AllLibraries ? [] : libraries.ToList(), user.LiveTv, user.Radio,
+                user.MaxAge, user.ShowUnrated), user.HasTwoFactor);
 }
 
+/// <summary>What a person sees and plays. Administrators have everything, whatever this says.</summary>
+/// <param name="AllLibraries">Every library, also ones added later; <c>LibraryIds</c> is empty then.</param>
+/// <param name="LiveTv">Channels, the guide and recordings.</param>
+/// <param name="MaxAge">Films and shows for older people than this are hidden (0 to 17); null for no limit.</param>
+/// <param name="ShowUnrated">With a <c>MaxAge</c>: films and shows without a rating are shown.</param>
+public sealed record UserAccess(bool AllLibraries, List<Guid> LibraryIds, bool LiveTv, bool Radio, int? MaxAge = null, bool ShowUnrated = false);
+
 /// <param name="DisplayName">The name people see; empty or left out gives the username.</param>
-public sealed record CreateUserRequest(string Username, string Password, bool IsAdmin, string? DisplayName = null);
+/// <param name="Access">Left out: everything.</param>
+public sealed record CreateUserRequest(string Username, string Password, bool IsAdmin, string? DisplayName = null, UserAccess? Access = null);
 
 /// <param name="DisplayName">The name people see; empty gives the username, left out keeps it.</param>
-public sealed record UpdateUserRequest(string Username, bool IsAdmin, string? DisplayName = null);
+/// <param name="Access">Left out keeps it.</param>
+public sealed record UpdateUserRequest(string Username, bool IsAdmin, string? DisplayName = null, UserAccess? Access = null);
 
 public sealed record SetPasswordRequest(string Password);
 
@@ -42,11 +55,15 @@ public static class UserEndpoints
         group.MapGet("/", async (StroopwafelCastDbContext db, CancellationToken ct) =>
         {
             var users = await db.Users.AsNoTracking().OrderBy(u => u.CreatedAt).ToListAsync(ct);
-            return users.Select(UserResponse.From).ToList();
+            var libraries = (await db.UserLibraries.AsNoTracking().ToListAsync(ct)).ToLookup(l => l.UserId, l => l.LibraryId);
+            return users.Select(u => UserResponse.From(u, libraries[u.Id])).ToList();
         });
         group.MapPost("/", CreateAsync);
         group.MapPut("/{id:guid}", UpdateAsync);
         group.MapPut("/{id:guid}/password", SetPasswordAsync);
+        group.MapDelete("/{id:guid}/devices", SignOutDevicesAsync);
+        // For someone without their phone and recovery codes; one's own goes through /api/auth/me/two-factor.
+        group.MapDelete("/{id:guid}/two-factor", TurnOffTwoFactorAsync);
         group.MapDelete("/{id:guid}", DeleteAsync);
         // The picture itself as the body (any picture Skia reads); the client sends the file as is.
         group.MapPut("/{id:guid}/image", SetImageAsync).ExcludeFromDescription();
@@ -60,6 +77,7 @@ public static class UserEndpoints
     {
         var errors = UserRules.Validate(request.Username, request.Password);
         UserRules.ValidateDisplayName(errors, request.DisplayName);
+        ValidateAccess(errors, request.Access);
         if (errors.Count > 0)
             return TypedResults.ValidationProblem(errors);
 
@@ -71,9 +89,10 @@ public static class UserEndpoints
         };
         user.PasswordHash = hasher.HashPassword(user, request.Password);
         db.Users.Add(user);
+        if (request.Access is { } access) await SetAccessAsync(db, user, access, ct);
         if (!await SaveUniqueAsync(db, user, ct))
             return NameTaken();
-        return TypedResults.Ok(UserResponse.From(user));
+        return TypedResults.Ok(await ResponseAsync(db, user, ct));
     }
 
     private static async Task<Results<Ok<UserResponse>, ValidationProblem, NotFound>> UpdateAsync(
@@ -86,6 +105,7 @@ public static class UserEndpoints
         var errors = new Dictionary<string, string[]>();
         UserRules.ValidateUsername(errors, request.Username);
         UserRules.ValidateDisplayName(errors, request.DisplayName);
+        ValidateAccess(errors, request.Access);
         if (id == principal.GetUserId() && request.IsAdmin != user.IsAdmin)
             errors["isAdmin"] = ["You can't change your own administrator rights."];
         if (errors.Count > 0)
@@ -95,15 +115,39 @@ public static class UserEndpoints
         user.NormalizedUsername = User.Normalize(user.Username);
         if (request.DisplayName is not null) user.DisplayName = request.DisplayName.Trim(); // blank: the (new) username
         user.IsAdmin = request.IsAdmin;
+        if (request.Access is { } access) await SetAccessAsync(db, user, access, ct);
         if (!await SaveUniqueAsync(db, user, ct))
             return NameTaken();
         sessions.Forget(id);
-        return TypedResults.Ok(UserResponse.From(user));
+        return TypedResults.Ok(await ResponseAsync(db, user, ct));
     }
+
+    private static void ValidateAccess(Dictionary<string, string[]> errors, UserAccess? access)
+    {
+        if (access?.MaxAge is < 0 or >= AgeRatings.Highest) errors["maxAge"] = ["Between 0 and 17."];
+    }
+
+    /// <summary>What they see and play from now on (saved with the user); libraries that are gone meanwhile are left out.</summary>
+    private static async Task SetAccessAsync(StroopwafelCastDbContext db, User user, UserAccess access, CancellationToken ct)
+    {
+        user.AllLibraries = access.AllLibraries;
+        user.LiveTv = access.LiveTv;
+        user.Radio = access.Radio;
+        user.MaxAge = access.MaxAge;
+        user.ShowUnrated = access.ShowUnrated;
+        var wanted = access.AllLibraries ? [] : access.LibraryIds ?? [];
+        var libraries = await db.Libraries.Where(l => l.Type != LibraryType.Recordings && wanted.Contains(l.Id)).Select(l => l.Id).ToListAsync(ct);
+        var have = await db.UserLibraries.Where(l => l.UserId == user.Id).ToListAsync(ct);
+        db.UserLibraries.RemoveRange(have.Where(l => !libraries.Contains(l.LibraryId)));
+        db.UserLibraries.AddRange(libraries.Except(have.Select(l => l.LibraryId)).Select(l => new UserLibrary { UserId = user.Id, LibraryId = l }));
+    }
+
+    private static async Task<UserResponse> ResponseAsync(StroopwafelCastDbContext db, User user, CancellationToken ct) =>
+        UserResponse.From(user, await db.UserLibraries.Where(l => l.UserId == user.Id).Select(l => l.LibraryId).ToListAsync(ct));
 
     private static async Task<Results<NoContent, ValidationProblem, NotFound>> SetPasswordAsync(
         Guid id, SetPasswordRequest request, ClaimsPrincipal principal, StroopwafelCastDbContext db, IPasswordHasher<User> hasher,
-        UserSessions sessions, HttpContext http, CancellationToken ct)
+        UserSessions sessions, Devices devices, HttpContext http, CancellationToken ct)
     {
         var user = await db.Users.FindAsync([id], ct);
         if (user is null)
@@ -114,9 +158,24 @@ public static class UserEndpoints
         if (errors.Count > 0)
             return TypedResults.ValidationProblem(errors);
 
-        await StorePasswordAsync(user, request.Password, db, hasher, sessions, ct);
-        if (id == principal.GetUserId())
+        var self = id == principal.GetUserId();
+        await StorePasswordAsync(user, request.Password, db, hasher, sessions, devices, self ? Devices.Of(principal) : null, ct);
+        if (self)
             await SignInAgainAsync(http, user);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<Results<NoContent, ValidationProblem, NotFound>> TurnOffTwoFactorAsync(
+        Guid id, ClaimsPrincipal principal, StroopwafelCastDbContext db, UserSessions sessions, ILoggerFactory loggers, CancellationToken ct)
+    {
+        if (id == principal.GetUserId())
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["id"] = ["Turn off your own in the menu under your name."] });
+        var user = await db.Users.FindAsync([id], ct);
+        if (user is null)
+            return TypedResults.NotFound();
+        await TwoFactor.TurnOffAsync(db, user, ct);
+        sessions.Forget(id);
+        SignInLog.Of(loggers).LogInformation("Two-factor authentication turned off for {Username} by an administrator", user.Username);
         return TypedResults.NoContent();
     }
 
@@ -144,7 +203,7 @@ public static class UserEndpoints
         var (hash, problem) = await ReadPictureAsync(http, images, ct);
         if (problem is not null) return problem;
         await SetPictureAsync(db, images, user, hash, ct);
-        return TypedResults.Ok(UserResponse.From(user));
+        return TypedResults.Ok(await ResponseAsync(db, user, ct));
     }
 
     /// <summary>The picture in the request body (up to 20 MB), kept cropped and small: its hash, or why it can't be.</summary>
@@ -191,14 +250,37 @@ public static class UserEndpoints
     private static ValidationProblem InvalidImage(string message) =>
         TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["image"] = [message] });
 
-    /// <summary>A new password and a new stamp: every other session of this user is signed out.</summary>
-    internal static async Task StorePasswordAsync(
-        User user, string password, StroopwafelCastDbContext db, IPasswordHasher<User> hasher, UserSessions sessions, CancellationToken ct)
+    /// <summary>A new password and a new stamp: every session of this user but <paramref name="keep"/>'s is signed out.</summary>
+    internal static async Task StorePasswordAsync(User user, string password, StroopwafelCastDbContext db, IPasswordHasher<User> hasher,
+        UserSessions sessions, Devices devices, Guid? keep, CancellationToken ct)
     {
         user.PasswordHash = hasher.HashPassword(user, password);
+        await SignOutEverywhereAsync(user, db, sessions, devices, keep, ct);
+    }
+
+    /// <summary>
+    /// Ends all sessions but <paramref name="keep"/>'s, which needs <see cref="SignInAgainAsync"/> after this. The new
+    /// stamp also ends cookies that no device is kept for yet.
+    /// </summary>
+    private static async Task SignOutEverywhereAsync(
+        User user, StroopwafelCastDbContext db, UserSessions sessions, Devices devices, Guid? keep, CancellationToken ct)
+    {
         user.SecurityStamp = User.NewStamp();
         await db.SaveChangesAsync(ct);
         sessions.Forget(user.Id);
+        await devices.EndAllAsync(user.Id, keep, ct);
+    }
+
+    /// <summary>An administrator signs someone out on all their devices; for themselves, on all but this one.</summary>
+    private static async Task<Results<NoContent, NotFound>> SignOutDevicesAsync(Guid id, ClaimsPrincipal principal, StroopwafelCastDbContext db,
+        UserSessions sessions, Devices devices, HttpContext http, ILoggerFactory loggers, CancellationToken ct)
+    {
+        if (await db.Users.FindAsync([id], ct) is not { } user) return TypedResults.NotFound();
+        var self = id == principal.GetUserId();
+        await SignOutEverywhereAsync(user, db, sessions, devices, self ? Devices.Of(principal) : null, ct);
+        if (self) await SignInAgainAsync(http, user);
+        SignInLog.Of(loggers).LogInformation("Signed {Username} out on all devices, by an administrator", user.Username);
+        return TypedResults.NoContent();
     }
 
     /// <summary>
@@ -213,7 +295,7 @@ public static class UserEndpoints
             return;
         }
         var result = await http.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-        await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, ClaimsPrincipalExtensions.CreatePrincipal(user),
+        await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, ClaimsPrincipalExtensions.CreatePrincipal(user, Devices.Of(http.User)!.Value),
             new AuthenticationProperties { IsPersistent = result.Properties?.IsPersistent ?? false });
     }
 

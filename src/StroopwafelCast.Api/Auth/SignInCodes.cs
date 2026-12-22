@@ -19,8 +19,8 @@ public sealed record SignInCodeView(string Code, string? Device, DeviceKind Kind
 /// <summary>A device showing a code right now, for a notice to people at home, which leads to approving it.</summary>
 public sealed record WaitingDevice(string Code, string? Device, DeviceKind Kind, string? Address);
 
-/// <summary>Where a code is, for the device polling with its secret; the approver's id once approved.</summary>
-public sealed record SignInCodeOutcome(SignInCodeState State, Guid? UserId, string? Device);
+/// <summary>Where a code is, for the device polling with its secret; the approver's id and device once approved.</summary>
+public sealed record SignInCodeOutcome(SignInCodeState State, Guid? UserId, string? Device, Guid? ApprovedOn = null);
 
 public sealed record SignInCodeStarted(string Code, string Secret, DateTime ExpiresAt);
 
@@ -74,6 +74,7 @@ public sealed class SignInCodes : IDisposable
         public DateTime SeenAt { get; set; } = requestedAt;
         public SignInCodeState State { get; set; } = SignInCodeState.Waiting;
         public Guid? ApprovedBy { get; set; }
+        public Guid? ApprovedOn { get; set; }
 
         public SignInCodeView View() => new(Code, Device, Kind, Address, Network, RequestedAt, ExpiresAt);
     }
@@ -131,10 +132,11 @@ public sealed class SignInCodes : IDisposable
     public SignInCodeLookup Find(string? typed, Guid user) => Act(typed, user, _ => true);
 
     /// <summary>Approves a waiting code: the device's next poll signs it in as <paramref name="user"/>.</summary>
-    public SignInCodeLookup Approve(string? typed, Guid user) => Act(typed, user, entry =>
+    public SignInCodeLookup Approve(string? typed, Guid user, Guid? device = null) => Act(typed, user, entry =>
     {
         entry.State = SignInCodeState.Approved;
         entry.ApprovedBy = user;
+        entry.ApprovedOn = device;
         return true;
     });
 
@@ -167,7 +169,7 @@ public sealed class SignInCodes : IDisposable
             if (!Remove(entry)) return new SignInCodeOutcome(SignInCodeState.Expired, null, null);
             return entry.State == SignInCodeState.Waiting
                 ? new SignInCodeOutcome(SignInCodeState.Expired, null, entry.Device)
-                : new SignInCodeOutcome(entry.State, entry.ApprovedBy, entry.Device);
+                : new SignInCodeOutcome(entry.State, entry.ApprovedBy, entry.Device, entry.ApprovedOn);
         }
     }
 

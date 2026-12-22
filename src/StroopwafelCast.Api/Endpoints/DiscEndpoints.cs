@@ -18,7 +18,7 @@ public static class DiscEndpoints
 {
     public static void MapDiscEndpoints(this IEndpointRouteBuilder api)
     {
-        var group = api.MapGroup("/discs/{fileId:guid}").WithTags("Discs").RequireAuthorization();
+        var group = api.MapGroup("/discs/{fileId:guid}").WithTags("Discs").RequireAuthorization().RequireFileAccess("fileId");
         group.MapGet("/", ProgramAsync);
         group.MapGet("/cells/{key}", CellAsync);
         group.MapGet("/assets/{name}", AssetAsync).ExcludeFromDescription();

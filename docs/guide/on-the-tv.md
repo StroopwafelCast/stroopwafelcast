@@ -10,7 +10,7 @@ Get [**StroopwafelCast** from the Microsoft Store](https://apps.microsoft.com/de
 1. Open the app. The first time, it shows the servers on your network. Choose your server, or type its address.
 2. Sign in with a code (see [Signing in with a code](#signing-in-with-a-code)). After this, the app opens your server
    automatically.
-3. To change the server, hold the **View** button for two seconds. You can also choose **Change server…** in the menu
+3. To change the server, hold the **View** button for two seconds. You can also choose **Change server** in the menu
    under your name.
 
 You can also use the browser. Open the address of the server in Microsoft Edge on the Xbox and sign in. To use the
@@ -47,7 +47,7 @@ code.
 2. If you are not signed in on the phone, sign in there.
 3. Choose **Sign in as …**.
 
-The TV is now signed in. On a computer or phone, you can also use **Sign in another device…** in the menu under your
+The TV is now signed in. On a computer or phone, you can also use **Sign in another device** in the menu under your
 name.
 
 If you are signed in on the same network, **A device wants to connect** shows while the TV shows its code. Click it to

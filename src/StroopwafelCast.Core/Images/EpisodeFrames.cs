@@ -8,22 +8,22 @@ using Microsoft.EntityFrameworkCore;
 namespace StroopwafelCast.Core.Images;
 
 /// <summary>
-/// Gives episodes without a picture one of their own video (<see cref="ArtworkSource.Frame"/>). Only the row is made
+/// Gives episodes and extras without a picture one of their own video (<see cref="ArtworkSource.Frame"/>). Only the row is made
 /// here: <see cref="ImageStore"/> takes the frame when someone first looks. Any other picture wins, and its frame goes.
 /// </summary>
 public static class EpisodeFrames
 {
-    /// <summary>Brings a library's frames up to date; returns how many episodes show one.</summary>
+    /// <summary>Brings a library's frames up to date; returns how many episodes and extras show one.</summary>
     public static async Task<int> SyncAsync(StroopwafelCastDbContext db, Guid libraryId, CancellationToken ct)
     {
-        var episodes = db.Items.Where(i => i.LibraryId == libraryId && i.Kind == ItemKind.Episode);
-        var frames = await db.Artwork.Where(a => a.Source == ArtworkSource.Frame && episodes.Any(i => i.Id == a.ItemId)).ToDictionaryAsync(a => a.ItemId!.Value, ct);
-        var bare = await episodes.AsNoTracking().Where(i => i.PrimaryImageId == null || db.Artwork.Any(a => a.Id == i.PrimaryImageId && a.Source == ArtworkSource.Frame))
+        var items = db.Items.Where(i => i.LibraryId == libraryId && (i.Kind == ItemKind.Episode || i.Kind == ItemKind.Extra));
+        var frames = await db.Artwork.Where(a => a.Source == ArtworkSource.Frame && items.Any(i => i.Id == a.ItemId)).ToDictionaryAsync(a => a.ItemId!.Value, ct);
+        var bare = await items.AsNoTracking().Where(i => i.PrimaryImageId == null || db.Artwork.Any(a => a.Id == i.PrimaryImageId && a.Source == ArtworkSource.Frame))
             .Select(i => i.Id).ToListAsync(ct);
 
         // Discs aren't a file ffmpeg can open at a moment.
         var files = (await db.MediaFiles.AsNoTracking()
-                .Where(f => f.Item.LibraryId == libraryId && f.Item.Kind == ItemKind.Episode && f.MissingSince == null && f.ProbeError == null
+                .Where(f => f.Item.LibraryId == libraryId && (f.Item.Kind == ItemKind.Episode || f.Item.Kind == ItemKind.Extra) && f.MissingSince == null && f.ProbeError == null
                             && f.StreamsJson != null && f.DurationTicks > 0 && f.Container != "dvd" && f.Container != "bluray"
                             && (f.Item.PrimaryImageId == null || db.Artwork.Any(a => a.Id == f.Item.PrimaryImageId && a.Source == ArtworkSource.Frame)))
                 .Select(f => new { f.ItemId, f.LibraryFolderId, f.RelativePath, f.Size, f.ModifiedAt }).ToListAsync(ct))

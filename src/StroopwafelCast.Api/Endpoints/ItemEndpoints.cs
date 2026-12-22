@@ -135,6 +135,20 @@ public static class ItemEndpoints
             return await RunAsync(() => metadata.RefreshAsync(id, ct), db, id, principal.GetUserId(), ct);
         }).RequireAuthorization(Policies.Admin);
 
+        // The minimum age of a film or show, for people with an age limit (docs/users.md).
+        items.MapPut("/{id:guid}/age-rating", async Task<Results<NoContent, NotFound, ValidationProblem>> (
+            Guid id, AgeRatingRequest request, StroopwafelCastDbContext db, CancellationToken ct) =>
+        {
+            if (request.Age is < 0 or > AgeRatings.Highest) return Invalid("age", "Between 0 and 18.");
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var changed = await db.Items.Where(i => i.Id == id && (i.Kind == ItemKind.Movie || i.Kind == ItemKind.Series))
+                .ExecuteUpdateAsync(s => s.SetProperty(i => i.ChosenAge, request.Age), ct);
+            if (changed == 0) return TypedResults.NotFound();
+            await AgeRatings.SyncAsync(db, id, ct);
+            await tx.CommitAsync(ct);
+            return TypedResults.NoContent();
+        }).RequireAuthorization(Policies.Admin);
+
         // f: "png" or "jpg" instead of WebP (the lock screen's artwork: GNOME's media notification can't read WebP).
         api.MapGet("/images/{id:guid}/{hash}", async Task<Results<SharedFileResult, RedirectHttpResult, NotFound>> (
             Guid id, string hash, int? w, string? f, ImageStore store, HttpContext http, CancellationToken ct) =>

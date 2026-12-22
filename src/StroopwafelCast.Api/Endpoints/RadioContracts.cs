@@ -62,7 +62,7 @@ public sealed record UpdateRadioStationRequest(string? Name, bool? Hidden, bool?
 /// <summary>A listener's sleep timer: its playlists end after <c>Seconds</c> (null clears it).</summary>
 public sealed record RadioSleepRequest(string Viewer, int? Seconds);
 
-public sealed record NavigationResponse(bool LiveTv, bool Radio, bool MusicApps);
+public sealed record NavigationResponse(bool LiveTv, bool Radio, bool MusicApps, bool ListenBrainz);
 
 public sealed record RadioDeviceResponse(string Key, string Name, bool Added);
 

@@ -19,14 +19,19 @@ using StroopwafelCast.Core.IO;
 
 namespace StroopwafelCast.Core.Trickplay;
 
-/// <summary>What the player gets: a video's previews so far, and the stamp its sheet URLs carry.</summary>
-public sealed record TrickplayState(TrickplayManifest Manifest, string Version);
+/// <summary>
+/// What the player gets: a video's previews so far, and the stamp its sheet URLs carry. <c>Finer</c>: these are the first
+/// round's, all made, and the second round's are still to come.
+/// </summary>
+public sealed record TrickplayState(TrickplayManifest Manifest, string Version, bool Finer = false);
 
 /// <summary>
 /// Makes seek previews (trickplay) in the background: per video a thumbnail every <c>IntervalSeconds</c>, 10 × 10 to a
 /// WebP sheet (<see cref="TrickplayStore"/>). Scan fast, prepare later: a scan only asks (<see cref="Request"/>); the pass
 /// takes one video at a time, newest first, one thumbnail at a time (<see cref="TrickplayPlan"/>), and slows down while
-/// someone watches. A video someone plays before the pass got to it is done next (<see cref="Prefer"/>): the video in
+/// someone watches. Two rounds: every video gets a few thumbnails first, and only then more of them
+/// (<c>FineIntervalSeconds</c>); players get the second round's once they're all made. While anything is converted it stops.
+/// A video someone plays before the pass got to it is done next (<see cref="Prefer"/>): the video in
 /// hand is set aside after its current sheet (its manifest keeps its place), and the viewer's previews come sheet by sheet.
 /// A DVD's main title and its extras (the titles its item page lists) are videos of their own, read through the disc
 /// reader (<see cref="DvdTitleStream"/>) into ffmpeg's stdin.
@@ -59,6 +64,9 @@ public sealed class TrickplayService(
     private readonly ConcurrentQueue<(Guid File, DvdTitleRef? Title)> _preferred = new();
     private volatile bool _busy;
 
+    /// <summary>There may be new videos: a pass in its second round looks again, so they don't wait hours for their first.</summary>
+    private volatile bool _added;
+
     /// <summary>The <see cref="TaskBoard"/>'s name for it.</summary>
     public const string TaskKey = "trickplay";
 
@@ -73,7 +81,9 @@ public sealed class TrickplayService(
     /// <summary>Asks for a pass over every video; returns at once.</summary>
     public void Request()
     {
-        if (Enabled) _requests.Writer.TryWrite(true);
+        if (!Enabled) return;
+        _added = true;
+        _requests.Writer.TryWrite(true);
     }
 
     /// <summary>Someone plays this video (a disc: this title): it's done next (and a pass starts if none runs).</summary>
@@ -81,7 +91,7 @@ public sealed class TrickplayService(
     {
         if (!Enabled) return;
         if (_preferred.Count < MaxPreferred && !_preferred.Contains((fileId, title))) _preferred.Enqueue((fileId, title));
-        Request();
+        _requests.Writer.TryWrite(true);
     }
 
     // ---- For the player ------------------------------------------------------------------------
@@ -123,10 +133,22 @@ public sealed class TrickplayService(
         var dir = store.DirOf(fileId, row.Size, row.ModifiedAt, title);
         var version = TrickplayStore.Stamp(row.Size, row.ModifiedAt);
         var manifest = store.Read(dir);
-        if (manifest is { Complete: true }) return new TrickplayState(Measured(dir, manifest), version);
+        var complete = manifest is { Complete: true };
+        if (complete)
+        {
+            manifest = Measured(dir, manifest!);
+            if (store.Read(TrickplayStore.FineDirOf(dir)) is { Complete: true } fine)
+                return new TrickplayState(fine with { Picture = manifest.Picture }, TrickplayStore.FineStamp(version, fine));
+        }
 
         var makes = row.On && video is not null && duration > 0 && row.MissingSince is null && row.ProbeError is null &&
                     !row.IsOffline && locator.FfmpegPath is not null && !TrickplayStore.FailedLately(dir, DateTime.UtcNow);
+        if (complete)
+        {
+            var finer = makes && WantsFine(dir, manifest!, DateTime.UtcNow);
+            if (finer) Prefer(fileId, title);
+            return new TrickplayState(manifest!, version, finer);
+        }
         if (!makes) return manifest is { Count: > 0 } ? new TrickplayState(manifest, version) : null;
 
         Prefer(fileId, title);
@@ -177,12 +199,20 @@ public sealed class TrickplayService(
                 join folder in db.LibraryFolders on f.LibraryFolderId equals folder.Id
                 select new { f.Size, f.ModifiedAt, f.Container, Folder = folder.Path, f.RelativePath })
             .FirstOrDefaultAsync(ct);
-        if (file is null || version != TrickplayStore.Stamp(file.Size, file.ModifiedAt)) return null;
+        if (file is null || version is null) return null;
+        var stamp = TrickplayStore.Stamp(file.Size, file.ModifiedAt);
+        if (version != stamp && !version.StartsWith(stamp + "-", StringComparison.Ordinal)) return null;
         if (file.Container != "dvd" && title is not null) return null;
         if (file.Container == "dvd" && title is null)
             title = DiscTitles(Path.Combine(file.Folder, file.RelativePath), file.Size, file.ModifiedAt).Select(t => (DvdTitleRef?)t.Title).FirstOrDefault();
         if (file.Container == "dvd" && title is null) return null;
-        var path = TrickplayStore.SheetPath(store.DirOf(fileId, file.Size, file.ModifiedAt, title), sheet);
+        var dir = store.DirOf(fileId, file.Size, file.ModifiedAt, title);
+        if (version != stamp)
+        {
+            dir = TrickplayStore.FineDirOf(dir);
+            if (store.Read(dir) is not { } fine || version != TrickplayStore.FineStamp(stamp, fine)) return null;
+        }
+        var path = TrickplayStore.SheetPath(dir, sheet);
         return File.Exists(path) ? path : null;
     }
 
@@ -241,9 +271,12 @@ public sealed class TrickplayService(
         while ((_busy || _requests.Reader.Count > 0) && DateTime.UtcNow < until) await Task.Delay(50);
     }
 
-    /// <summary>A video to make previews of; a disc's <see cref="Title"/> is one of its own.</summary>
+    /// <summary>
+    /// A video to make previews of, in the first round or the second (<see cref="Fine"/>); a disc's <see cref="Title"/> is
+    /// one of its own.
+    /// </summary>
     private sealed record Candidate(Guid Id, string FullPath, long Size, DateTime Modified, double Duration, ProbeStream Video, string? Container,
-        DvdTitleRef? Title = null)
+        DateTime Added, DvdTitleRef? Title = null, bool Fine = false)
     {
         public (Guid, DvdTitleRef?) Key => (Id, Title);
 
@@ -251,6 +284,14 @@ public sealed class TrickplayService(
 
         /// <summary>Read by our own disc readers, which feed ffmpeg's stdin.</summary>
         public bool Piped => Title is not null || IsBluray;
+    }
+
+    /// <summary>The pass's turn at the <see cref="MediaWorkGate"/>, which it gives back while it stands still.</summary>
+    private sealed class Turn(IDisposable? held) : IDisposable
+    {
+        public IDisposable? Held { get; set; } = held;
+
+        public void Dispose() => Held?.Dispose();
     }
 
     private enum Outcome { Made, Skipped, Failed, SetAside }
@@ -264,27 +305,28 @@ public sealed class TrickplayService(
             return false;
         }
         await SweepAsync(ct);
-        var now = DateTime.UtcNow;
-        var todo = new LinkedList<Candidate>((await CandidatesAsync(null, ct)).Where(c => NeedsWork(c, now)));
+        var todo = await TodoAsync(ct);
         if (todo.Count == 0 && _preferred.IsEmpty) return false;
 
         using var run = board?.Begin(TaskKey);
-        int done = 0, made = 0, failed = 0, failedInRow = 0;
+        int done = 0, made = 0, finer = 0, failed = 0, failedInRow = 0;
         var stopped = false;
         while (true)
         {
             ct.ThrowIfCancellationRequested();
+            if (_added) todo = await TodoAsync(ct);
             // Takes turns with intros and credits, a video each; one someone plays doesn't wait.
-            using var turn = _preferred.IsEmpty && todo.Count > 0 ? await gate.EnterAsync(() => !_preferred.IsEmpty, () => run?.Wait(), ct) : null;
+            using var turn = new Turn(_preferred.IsEmpty && todo.Count > 0 ? await gate.EnterAsync(() => !_preferred.IsEmpty, () => run?.Wait(), ct) : null);
             var (next, preferred) = await NextAsync(todo, ct);
             if (next is null) break;
-            if (turn is null && !preferred)
+            if (turn.Held is null && !preferred)
             {
                 todo.AddFirst(next); // nothing played after all: wait for a turn
                 continue;
             }
-            run?.Report(done, done + todo.Count + 1);
-            var outcome = await MakeAsync(next, preferred, ct);
+            var total = done + todo.Count + 1;
+            run?.Report(done, total);
+            var outcome = await MakeAsync(next, preferred, () => StandStillAsync(turn, run, done, total, ct), ct);
             if (outcome == Outcome.SetAside)
             {
                 todo.AddFirst(next);
@@ -293,8 +335,17 @@ public sealed class TrickplayService(
             done++;
             if (outcome == Outcome.Made)
             {
-                made++;
                 failedInRow = 0;
+                if (next.Fine) finer++;
+                else
+                {
+                    made++;
+                    if (RoundOf(next, DateTime.UtcNow) is { } second)
+                    {
+                        AddSecond(todo, second);
+                        if (preferred) Prefer(second.Id, second.Title); // someone plays it: the rest goes first too
+                    }
+                }
             }
             else if (outcome == Outcome.Failed)
             {
@@ -306,10 +357,44 @@ public sealed class TrickplayService(
                 }
             }
         }
-        var summary = (made > 0 ? $"{made} videos got seek previews" : "Nothing new to make") +
+        var summary = (made > 0 ? $"{made} videos got seek previews" + (finer > 0 ? $"; {finer} got more of them" : "")
+                          : finer > 0 ? $"{finer} videos got more seek previews" : "Nothing new to make") +
                       (failed > 0 ? $"; {failed} failed" : "") + (stopped ? "; stopped after failures in a row" : "");
         run?.Finish(stopped ? TaskResult.Failed : failed > 0 ? TaskResult.Partial : TaskResult.Ok, summary);
         return stopped;
+    }
+
+    /// <summary>What's left to do: the first round newest first, then the second.</summary>
+    private async Task<LinkedList<Candidate>> TodoAsync(CancellationToken ct)
+    {
+        _added = false; // before looking, so what's added meanwhile makes it look again
+        var now = DateTime.UtcNow;
+        return new LinkedList<Candidate>((await CandidatesAsync(null, ct)).Select(c => RoundOf(c, now)).OfType<Candidate>().OrderBy(c => c.Fine));
+    }
+
+    /// <summary>Puts a video whose first round is done in the second, which is newest first too.</summary>
+    private static void AddSecond(LinkedList<Candidate> todo, Candidate second)
+    {
+        for (var node = todo.First; node is not null; node = node.Next)
+            if (node.Value.Fine && node.Value.Added < second.Added)
+            {
+                todo.AddBefore(node, second);
+                return;
+            }
+        todo.AddLast(second);
+    }
+
+    /// <summary>While anything is converted, nothing is made: a small server needs all it has. Its turn goes to others.</summary>
+    private async Task StandStillAsync(Turn turn, TaskRun? run, int done, int total, CancellationToken ct)
+    {
+        if (slots.Running == 0) return;
+        run?.Wait();
+        var held = turn.Held;
+        turn.Held = null;
+        held?.Dispose();
+        while (slots.Running > 0) await Task.Delay(GiveWayDelay, ct);
+        if (held is not null) turn.Held = await gate.EnterAsync(() => !_preferred.IsEmpty, null, ct);
+        run?.Report(done, total);
     }
 
     /// <summary>The next video: one someone plays first, else the next newest.</summary>
@@ -324,17 +409,28 @@ public sealed class TrickplayService(
                     todo.Remove(node);
                     return (node.Value, true);
                 }
-            if ((await CandidatesAsync(key.File, ct)).FirstOrDefault(c => c.Title == key.Title || key.Title is null) is { } found && NeedsWork(found, now))
-                return (found, true);
+            if ((await CandidatesAsync(key.File, ct)).FirstOrDefault(c => c.Title == key.Title || key.Title is null) is { } found && RoundOf(found, now) is { } needed)
+                return (needed, true);
         }
         if (todo.First is not { } first) return (null, false);
         todo.RemoveFirst();
         return (first.Value, false);
     }
 
-    private bool NeedsWork(Candidate c, DateTime now)
+    /// <summary>The video in the round it needs next; null when it's done, or failed lately.</summary>
+    private Candidate? RoundOf(Candidate c, DateTime now)
     {
         var dir = store.DirOf(c.Id, c.Size, c.Modified, c.Title);
+        if (store.Read(dir) is { Complete: true } first) return WantsFine(dir, first, now) ? c with { Fine = true } : null;
+        return TrickplayStore.FailedLately(dir, now) ? null : c with { Fine = false };
+    }
+
+    /// <summary>Whether a video whose first round is done still needs the second.</summary>
+    private bool WantsFine(string dir, TrickplayManifest first, DateTime now)
+    {
+        var interval = options.Value.Trickplay.FineIntervalSeconds;
+        if (interval <= 0 || interval >= first.Interval) return false;
+        dir = TrickplayStore.FineDirOf(dir);
         return store.Read(dir) is not { Complete: true } && !TrickplayStore.FailedLately(dir, now);
     }
 
@@ -361,9 +457,9 @@ public sealed class TrickplayService(
             var path = Path.Combine(f.Folder, f.RelativePath);
             if (f.Container == "dvd")
                 candidates.AddRange(DiscTitles(path, f.Size, f.ModifiedAt)
-                    .Select(t => new Candidate(f.Id, path, f.Size, f.ModifiedAt, t.Duration, t.Video, f.Container, t.Title)));
+                    .Select(t => new Candidate(f.Id, path, f.Size, f.ModifiedAt, t.Duration, t.Video, f.Container, f.DateAdded, t.Title)));
             else if (VideoOf(f.StreamsJson) is { } video)
-                candidates.Add(new Candidate(f.Id, path, f.Size, f.ModifiedAt, f.DurationTicks!.Value / (double)TimeSpan.TicksPerSecond, video, f.Container));
+                candidates.Add(new Candidate(f.Id, path, f.Size, f.ModifiedAt, f.DurationTicks!.Value / (double)TimeSpan.TicksPerSecond, video, f.Container, f.DateAdded));
         }
         return candidates;
     }
@@ -417,13 +513,14 @@ public sealed class TrickplayService(
 
     // ---- One video -----------------------------------------------------------------------------
 
-    private async Task<Outcome> MakeAsync(Candidate c, bool preferred, CancellationToken ct)
+    private async Task<Outcome> MakeAsync(Candidate c, bool preferred, Func<Task> standStill, CancellationToken ct)
     {
         var trickplay = options.Value.Trickplay;
-        var dir = store.DirOf(c.Id, c.Size, c.Modified, c.Title);
+        var firstDir = store.DirOf(c.Id, c.Size, c.Modified, c.Title);
+        var dir = c.Fine ? TrickplayStore.FineDirOf(firstDir) : firstDir;
         if (TrickplayStore.FailedLately(dir, DateTime.UtcNow)) return Outcome.Skipped;
         var (width, height) = TrickplayPlan.Size(c.Video, trickplay.Width);
-        var interval = trickplay.IntervalSeconds;
+        var interval = c.Fine ? trickplay.FineIntervalSeconds : trickplay.IntervalSeconds;
         var total = TrickplayPlan.Count(c.Duration, interval);
         var manifest = store.Read(dir);
         if (manifest is { Complete: true }) return Outcome.Skipped;
@@ -434,6 +531,8 @@ public sealed class TrickplayService(
             store.Write(dir, manifest);
         }
 
+        using var first = c.Fine && store.Read(firstDir) is { Complete: true } made && made.Width == width && made.Height == height
+            ? new MadeThumbnails(firstDir, made) : null;
         var ffmpeg = locator.FfmpegPath!;
         var filters = TrickplayPlan.Filters(c.Video, width, height);
         var frame = new byte[width * height * 4];
@@ -450,8 +549,17 @@ public sealed class TrickplayService(
             bitmap.Erase(SKColors.Black);
             for (var i = 0; i < tiles; i++)
             {
-                if (!preferred) await GiveWayAsync(ct);
-                var at = TrickplayPlan.PointAt(sheet * TrickplayPlan.PerSheet + i, interval, c.Duration);
+                var index = sheet * TrickplayPlan.PerSheet + i;
+                if (first is not null && TrickplayPlan.FromFirstRound(index, interval, first.Interval, c.Duration) is { } same && first.Read(same, frame))
+                {
+                    last ??= new byte[frame.Length];
+                    Buffer.BlockCopy(frame, 0, last, 0, frame.Length);
+                    Paste(bitmap, last, i % TrickplayPlan.Columns * width, i / TrickplayPlan.Columns * height, width, height);
+                    continue;
+                }
+                await standStill();
+                if (!preferred || c.Fine) await GiveWayAsync(ct);
+                var at = TrickplayPlan.PointAt(index, interval, c.Duration);
                 var (ok, error) = await GrabAsync(ffmpeg, c, at, filters, quick, frame, ct);
                 if (!ok && quick)
                 {
@@ -487,11 +595,44 @@ public sealed class TrickplayService(
             }
             manifest = manifest with { Count = sheet * TrickplayPlan.PerSheet + tiles };
             store.Write(dir, manifest);
-            if (!manifest.Complete && _preferred.Any(key => key != c.Key)) return Outcome.SetAside;
+            if (!manifest.Complete && (_preferred.Any(key => key != c.Key) || c.Fine && !preferred && _added)) return Outcome.SetAside;
         }
         logger.LogInformation("Made {Count} seek previews of {Path}{Title} in {Seconds:0.0} s", manifest.Count - from, c.FullPath,
             c.Title is { } title ? $" (title {title})" : "", Stopwatch.GetElapsedTime(started).TotalSeconds);
         return Outcome.Made;
+    }
+
+    /// <summary>The first round's thumbnails of a video, read back from its sheets (one decoded at a time).</summary>
+    private sealed class MadeThumbnails(string dir, TrickplayManifest manifest) : IDisposable
+    {
+        private SKBitmap? _sheet;
+        private int _number = -1;
+
+        public double Interval => manifest.Interval;
+
+        /// <summary>Thumbnail <paramref name="index"/> as RGBA rows; false when it can't be read.</summary>
+        public bool Read(int index, byte[] frame)
+        {
+            if (index < 0 || index >= manifest.Count) return false;
+            var perSheet = manifest.Columns * manifest.Rows;
+            var (number, tile) = (index / perSheet, index % perSheet);
+            if (number != _number)
+            {
+                _sheet?.Dispose();
+                var rows = (Math.Min(perSheet, manifest.Total - number * perSheet) + manifest.Columns - 1) / manifest.Columns;
+                _sheet = SKBitmap.Decode(TrickplayStore.SheetPath(dir, number),
+                    new SKImageInfo(manifest.Columns * manifest.Width, rows * manifest.Height, SKColorType.Rgba8888, SKAlphaType.Opaque));
+                _number = number;
+            }
+            var (x, y) = (tile % manifest.Columns * manifest.Width, tile / manifest.Columns * manifest.Height);
+            if (_sheet is null || _sheet.Width < x + manifest.Width || _sheet.Height < y + manifest.Height) return false;
+            var pixels = _sheet.GetPixelSpan();
+            for (var row = 0; row < manifest.Height; row++)
+                pixels.Slice((y + row) * _sheet.RowBytes + x * 4, manifest.Width * 4).CopyTo(frame.AsSpan(row * manifest.Width * 4));
+            return true;
+        }
+
+        public void Dispose() => _sheet?.Dispose();
     }
 
     /// <summary>Copies a thumbnail's RGBA rows into the sheet at (<paramref name="x"/>, <paramref name="y"/>).</summary>
@@ -503,7 +644,7 @@ public sealed class TrickplayService(
             Marshal.Copy(tile, row * width * 4, pixels + (y + row) * rowBytes + x * 4, width * 4);
     }
 
-    /// <summary>While someone watches a video or TV, or anything is being converted, a pause before each thumbnail.</summary>
+    /// <summary>While someone watches a video or TV, a pause before each thumbnail.</summary>
     private async Task GiveWayAsync(CancellationToken ct)
     {
         if (GiveWay.Needed(activity, slots)) await Task.Delay(GiveWayDelay, ct);

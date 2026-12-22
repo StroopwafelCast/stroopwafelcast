@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { fetchClient, unwrap } from "@/api/client"
 import type { LogEntry } from "./logs-filter"
 
-/** What the page keeps of a file while following it; the oldest go first. */
+/** What the page keeps of a file while it grows; the oldest go first, but never while someone reads back. */
 const MAX_ENTRIES = 20_000
 const FOLLOW_MS = 2000
 
@@ -24,10 +24,9 @@ function read(name: string, query: { from?: number; to?: number }) {
 }
 
 /**
- * A log file's last entries, and, while following, every 2 s (only while the page is visible) what's been written
- * since. `loadEarlier` adds the entries before the first one.
+ * A log file's last entries, and every 2 s (only while the page is visible) what's been written since. `loadEarlier` adds the entries before the first one.
  */
-export function useLogTail(name: string | undefined, follow: boolean) {
+export function useLogTail(name: string | undefined, mayDrop: () => boolean) {
   const [tail, setTail] = useState<Tail | null>(null)
   const [failure, setFailure] = useState<{
     name: string
@@ -35,8 +34,10 @@ export function useLogTail(name: string | undefined, follow: boolean) {
   } | null>(null)
   const [loadingEarlier, setLoadingEarlier] = useState(false)
   const tailRef = useRef(tail)
+  const mayDropRef = useRef(mayDrop)
   useEffect(() => {
     tailRef.current = tail
+    mayDropRef.current = mayDrop
   })
   const busy = useRef(false)
 
@@ -61,7 +62,7 @@ export function useLogTail(name: string | undefined, follow: boolean) {
   }, [name])
 
   useEffect(() => {
-    if (!name || !follow) return
+    if (!name) return
     const poll = async () => {
       const at = tailRef.current
       if (busy.current || !at || at.name !== name || document.hidden) return
@@ -69,6 +70,7 @@ export function useLogTail(name: string | undefined, follow: boolean) {
       try {
         const page = await read(name, { from: at.end })
         setFailure(null)
+        const drop = mayDropRef.current()
         setTail((t) => {
           if (!t || t.name !== name || t.end !== at.end) return t
           if (page.entries.length === 0 && page.end === t.end) return t
@@ -77,7 +79,7 @@ export function useLogTail(name: string | undefined, follow: boolean) {
           let entries = restarted
             ? page.entries
             : t.entries.concat(page.entries)
-          if (entries.length > MAX_ENTRIES)
+          if (drop && entries.length > MAX_ENTRIES)
             entries = entries.slice(entries.length - MAX_ENTRIES)
           return {
             name,
@@ -99,7 +101,7 @@ export function useLogTail(name: string | undefined, follow: boolean) {
       clearInterval(timer)
       document.removeEventListener("visibilitychange", visible)
     }
-  }, [name, follow])
+  }, [name])
 
   const loadEarlier = useCallback(async () => {
     const at = tailRef.current

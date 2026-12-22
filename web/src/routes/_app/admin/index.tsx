@@ -14,6 +14,7 @@ import { MetadataPanel } from "@/components/admin/metadata-panel"
 import { MusicPanel } from "@/components/admin/music-panel"
 import { StatusPanel } from "@/components/admin/status-panel"
 import { TasksPanel } from "@/components/admin/tasks-panel"
+import { TranscodingPanel } from "@/components/admin/transcoding-panel"
 import { UsersPanel } from "@/components/admin/users-panel"
 import { Icon } from "@/components/icon"
 import { useSystemTasks } from "@/components/layout/task-indicator"
@@ -36,6 +37,7 @@ import {
   SignInIcon,
   SystemIcon,
   TasksIcon,
+  TranscodingIcon,
   UsersIcon,
 } from "@/lib/icons"
 import { gpuLabel } from "@/lib/transcoding"
@@ -52,6 +54,7 @@ const TABS = [
   "sign-in",
   "import",
   "status",
+  "transcoding",
   "activity",
   "tasks",
   "logs",
@@ -97,6 +100,7 @@ const SECTIONS: {
     label: "System",
     tabs: [
       { value: "status", label: "Status", icon: SystemIcon },
+      { value: "transcoding", label: "Transcoding", icon: TranscodingIcon },
       { value: "activity", label: "Activity", icon: ActivityIcon },
       { value: "tasks", label: "Tasks", icon: TasksIcon },
       { value: "logs", label: "Logs", icon: LogsIcon },
@@ -136,6 +140,8 @@ function AdminPage() {
   // From md up the tabs are a column on the left of the panels; on a phone that would take a third of the screen, so
   // they're a row under the title there (arrow keys follow: up/down in the column, left/right in the row).
   const phone = useIsMobile()
+  // The log scrolls in a box of its own, so the page is as high as the window there; the tabs scroll if they must.
+  const ownScroll = tab === "logs"
   // On a phone the tabs are wider than the screen and scroll sideways: the open one is scrolled into view (the row
   // only, never the page), again whenever a tab changes width (the web font coming in, the Needs attention count).
   const tabList = useRef<HTMLDivElement>(null)
@@ -168,7 +174,7 @@ function AdminPage() {
         })
       }
       orientation={phone ? "horizontal" : "vertical"}
-      className="flex flex-col gap-0 md:min-h-[calc(100svh-2.5rem-var(--player-bar-h,env(safe-area-inset-bottom)))]"
+      className={`flex flex-col gap-0 ${ownScroll ? "h-[calc(100svh-2.5rem-var(--player-bar-h,env(safe-area-inset-bottom)))]" : "md:min-h-[calc(100svh-2.5rem-var(--player-bar-h,env(safe-area-inset-bottom)))]"}`}
     >
       {/* The title and status; the rule spans the page and the row lines up with the column below. */}
       <div className="md:border-b">
@@ -238,12 +244,16 @@ function AdminPage() {
       {/* Phones: the tabs on a row of their own (scrolling sideways if needed) over the panel. From md up: a column on
           the left, stuck under the top bar, whose rule runs down to the bottom of the window or the panel, whichever is
           further (the open tab's line sits on it). */}
-      <div className={`${COLUMN} flex flex-1 flex-col md:flex-row`}>
-        <div className="border-b md:w-48 md:shrink-0 md:border-r md:border-b-0 md:py-3 md:pl-[7px]">
+      <div
+        className={`${COLUMN} flex flex-1 flex-col md:flex-row ${ownScroll ? "min-h-0" : ""}`}
+      >
+        <div
+          className={`border-b md:w-48 md:shrink-0 md:border-r md:border-b-0 md:py-3 md:pl-[7px] ${ownScroll ? "shrink-0 md:overflow-y-auto" : ""}`}
+        >
           <TabsList
             ref={tabList}
             variant="line"
-            className="h-10 w-full scroll-px-4 [scrollbar-width:none] justify-start overflow-x-auto px-4 md:sticky md:top-13 md:h-fit md:overflow-visible md:px-[3px] [&::-webkit-scrollbar]:hidden"
+            className={`h-10 w-full scroll-px-4 [scrollbar-width:none] justify-start overflow-x-auto px-4 md:h-fit md:overflow-visible md:px-[3px] [&::-webkit-scrollbar]:hidden ${ownScroll ? "" : "md:sticky md:top-13"}`}
           >
             {SECTIONS.map((section, i) => (
               <Fragment key={section.label}>
@@ -284,7 +294,9 @@ function AdminPage() {
             ))}
           </TabsList>
         </div>
-        <div className="min-w-0 flex-1">
+        <div
+          className={`min-w-0 flex-1 ${ownScroll ? "flex min-h-0 flex-col" : ""}`}
+        >
           <TabsContent value="libraries">
             <LibrariesPanel
               scans={scans.data?.scans ?? []}
@@ -321,13 +333,16 @@ function AdminPage() {
           <TabsContent value="status">
             <StatusPanel />
           </TabsContent>
+          <TabsContent value="transcoding">
+            <TranscodingPanel />
+          </TabsContent>
           <TabsContent value="activity">
             <ActivityPanel />
           </TabsContent>
           <TabsContent value="tasks">
             <TasksPanel />
           </TabsContent>
-          <TabsContent value="logs">
+          <TabsContent value="logs" className="flex min-h-0 flex-col">
             <LogsPanel
               level={level ?? "all"}
               onLevelChange={(next) =>

@@ -1,11 +1,13 @@
 using System.Buffers;
 using System.Security.Cryptography;
 using System.Text;
+using StroopwafelCast.Api.Auth;
 using StroopwafelCast.Api.Endpoints;
 using StroopwafelCast.Core.Activity;
 using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.LiveTv.Hls;
+using StroopwafelCast.Core.Music;
 using StroopwafelCast.Core.Radio;
 using StroopwafelCast.Core.Recordings;
 using Microsoft.AspNetCore.DataProtection;
@@ -96,7 +98,7 @@ public static class SubsonicRadio
     /// joined, then its segments' sound as they come. HTTP statuses, not Subsonic errors: the app's player asks.
     /// </summary>
     private static async Task<IResult> ServeAsync(string key, string file, HttpContext http, SubsonicRadioLinks links, StroopwafelCastDbContext db,
-        ISecretProtector secrets, RadioHub hub, ActivityTracker activity, MusicSettingsStore music)
+        ISecretProtector secrets, RadioHub hub, ActivityTracker activity, MusicSettingsStore music, UserSessions sessions)
     {
         var ct = http.RequestAborted;
         if (!(await music.GetAsync(ct)).MusicApps) return TypedResults.NotFound();
@@ -104,6 +106,7 @@ public static class SubsonicRadio
         var stored = await db.Users.AsNoTracking().Where(u => u.Id == link.UserId).Select(u => u.ProtectedAppPassword).FirstOrDefaultAsync(ct);
         if (stored is null || secrets.Unprotect(stored) is not { } password || SubsonicRadioLinks.Stamp(password) != link.Stamp)
             return TypedResults.NotFound();
+        db.Access = await sessions.AccessAsync(link.UserId, ct);
         if (await RadioEndpoints.StationInfoAsync(db, link.StationId, ct) is not { } station) return TypedResults.NotFound();
 
         var response = http.Response;

@@ -28,7 +28,9 @@ public static class PlaylistEndpoints
     }
 
     internal static IQueryable<Playlist> Visible(StroopwafelCastDbContext db, Guid userId) =>
-        db.Playlists.AsNoTracking().Where(p => p.OwnerId == userId || p.Shared || p.OwnerId == null);
+        db.Playlists.AsNoTracking().Where(p => p.OwnerId == userId
+            // Someone else's with only songs this person doesn't have (entries are filtered): not shown.
+            || ((p.Shared || p.OwnerId == null) && (db.Access.IsEverything || db.PlaylistEntries.Any(e => e.PlaylistId == p.Id))));
 
     /// <summary>Mine (latest changed first), then others' shared ones, then the music folder's (A–Z).</summary>
     private static async Task<Ok<List<PlaylistSummary>>> ListAsync(ClaimsPrincipal principal, StroopwafelCastDbContext db, CancellationToken ct)

@@ -49,6 +49,7 @@ await png("web/public/favicon.png", markSvg(64, { background: dark, radius: 18, 
 await png("web/public/apple-touch-icon.png", markSvg(180, { background: dark, scale: 0.82 }), "svg")
 await png("web/public/icon-192.png", markSvg(192, { background: dark, scale: 0.82 }), "svg")
 await png("web/public/icon-512.png", markSvg(512, { background: dark, scale: 0.82 }), "svg")
+await png("synology/icon.png", markSvg(256), "svg")
 await png("web/public/icon-512-maskable.png", markSvg(512, { background: dark, scale: 0.66 }), "svg")
 
 // The mark beside the wordmark, `height` high.

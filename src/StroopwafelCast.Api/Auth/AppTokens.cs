@@ -34,13 +34,14 @@ public sealed class AppTokens(IDbContextFactory<StroopwafelCastDbContext> dbFact
     private readonly ConcurrentDictionary<string, Entry> _cache = new();
 
     /// <summary>A new token for <paramref name="user"/>, as the app gets it (stored only as its hash).</summary>
-    public async Task<string> IssueAsync(User user, string? deviceName, CancellationToken ct)
+    public async Task<string> IssueAsync(User user, string? deviceName, CancellationToken ct, Guid? id = null)
     {
         var token = Prefix + WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
         var now = Now;
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         db.AppSessions.Add(new AppSession
         {
+            Id = id ?? Guid.CreateVersion7(),
             UserId = user.Id,
             TokenHash = Hash(token),
             DeviceName = CleanDeviceName(deviceName),
@@ -81,7 +82,7 @@ public sealed class AppTokens(IDbContextFactory<StroopwafelCastDbContext> dbFact
             await db.AppSessions.Where(s => s.Id == entry.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.LastUsedAt, now), ct);
         }
 
-        return ClaimsPrincipalExtensions.CreatePrincipal(entry.UserId, session.Username, session.IsAdmin, session.Stamp, Scheme);
+        return ClaimsPrincipalExtensions.CreatePrincipal(entry.UserId, session.Username, session.IsAdmin, session.Stamp, entry.Id, Scheme);
     }
 
     /// <summary>Signs the app out: the token stops working at once.</summary>
