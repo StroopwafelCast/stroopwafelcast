@@ -1,0 +1,52 @@
+#!/bin/sh
+# Starts and stops StroopwafelCast for DSM, as the package's own user (conf/privilege).
+APP="$SYNOPKG_PKGDEST/app"
+PID_FILE="$SYNOPKG_PKGVAR/stroopwafelcast.pid"
+# Only what the app says before its own log starts (data/logs), or when it cannot start.
+OUTPUT="$SYNOPKG_PKGVAR/output.log"
+
+# The process of the PID file, if it is still ours: after a restart of the NAS, another program can have its number.
+running() {
+  pid="$(cat "$PID_FILE" 2> /dev/null)"
+  [ -n "$pid" ] && kill -0 "$pid" 2> /dev/null && grep -q StroopwafelCast "/proc/$pid/cmdline" 2> /dev/null
+}
+
+case "$1" in
+  start)
+    running && exit 0
+    export HOME="$SYNOPKG_PKGHOME"
+    # /tmp is small on DSM.
+    export TMPDIR="$SYNOPKG_PKGTMP"
+    export STROOPWAFELCAST_DATA_DIR="$SYNOPKG_PKGVAR/data"
+    export StroopwafelCast__FfmpegDir="$SYNOPKG_PKGDEST/ffmpeg"
+    # A package cannot use TV and radio sticks.
+    export StroopwafelCast__LiveTv__Tuners__Enabled=false
+    export StroopwafelCast__Radio__Tuners__Enabled=false
+    export LD_LIBRARY_PATH="$SYNOPKG_PKGDEST/ffmpeg/lib:$SYNOPKG_PKGDEST/lib"
+    export LIBVA_DRIVERS_PATH="$SYNOPKG_PKGDEST/ffmpeg/lib/dri"
+    cd "$APP" || exit 1
+    ./StroopwafelCast.Api > "$OUTPUT" 2>&1 < /dev/null &
+    echo $! > "$PID_FILE"
+    sleep 3
+    if ! running; then
+      rm -f "$PID_FILE"
+      tail -n 20 "$OUTPUT"
+      exit 1
+    fi
+    ;;
+  stop)
+    running || exit 0
+    kill -TERM "$pid"
+    # The app can take 45 s to stop, when it finishes a recording.
+    i=0
+    while [ "$i" -lt 50 ] && running; do sleep 1; i=$((i + 1)); done
+    running && kill -KILL "$pid"
+    rm -f "$PID_FILE"
+    ;;
+  status)
+    running && exit 0
+    [ -f "$PID_FILE" ] && exit 1
+    exit 3
+    ;;
+esac
+exit 0

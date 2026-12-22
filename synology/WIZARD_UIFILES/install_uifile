@@ -1,0 +1,10 @@
+[
+  {
+    "step_title": "Your media folders",
+    "items": [
+      {
+        "desc": "After the installation, give StroopwafelCast access to your media:<br><br>1. Open Control Panel → Shared Folder.<br>2. Select the folder, then Edit → Permissions.<br>3. Choose <b>System internal user</b> in the list.<br>4. Select <b>Read only</b> for <b>stroopwafelcast</b>."
+      }
+    ]
+  }
+]

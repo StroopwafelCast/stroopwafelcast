@@ -1,0 +1,6 @@
+{
+  "video-driver": {},
+  "port-config": {
+    "protocol-file": "ui/stroopwafelcast.sc"
+  }
+}

@@ -17,13 +17,13 @@ namespace StroopwafelCast.Api.Infrastructure;
 /// its license, MIT with the .nuspec's copyright line;</item>
 /// <item>the programs next to it whose notices are on disk: .NET's, and in the image jellyfin-ffmpeg's, welle-cli's
 /// and the apt packages the Dockerfile adds (their Debian copyright files, plus the common licenses they point to); in
-/// the Windows package .NET's and jellyfin-ffmpeg's.</item>
+/// the Windows and Synology packages the same from their own folder.</item>
 /// </list>
 /// Read once. Identical texts are stored once, keyed by their hash.
 /// </summary>
 public sealed class ThirdPartyNotices
 {
-    readonly Lazy<LicensesResponse> all = new(() => Read(OperatingSystem.IsWindows() ? WindowsSources() : new ThirdPartySources(
+    readonly Lazy<LicensesResponse> all = new(() => Read(Directory.Exists(PackagedPrograms) ? PackageSources() : new ThirdPartySources(
         AppContext.BaseDirectory,
         DepsFile,
         Path.GetFullPath(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", "..")),
@@ -34,15 +34,18 @@ public sealed class ThirdPartyNotices
     static string DepsFile => typeof(ThirdPartyNotices).Assembly.GetName().Name + ".deps.json";
 
     /// <summary>
-    /// The Windows package (docs/windows.md): its programs' notices in <c>third-party-programs\</c> next to the app, in
-    /// the image's layout (jellyfin-ffmpeg\README, …), and .NET's in <c>third-party-programs\dotnet</c> (the app
-    /// carries its own .NET, so there's no dotnet folder). No Debian files.
+    /// The Windows and Synology packages (docs/windows.md, docs/synology.md): their programs' notices in
+    /// <c>third-party-programs</c> next to the app, in the image's layout (jellyfin-ffmpeg/README, …), and .NET's in its
+    /// <c>dotnet</c> folder (the app carries its own .NET). Synology's also has the Debian files, Windows has none.
     /// </summary>
-    static ThirdPartySources WindowsSources()
+    static ThirdPartySources PackageSources()
     {
-        var programs = Path.Combine(AppContext.BaseDirectory, "third-party-programs");
-        return new ThirdPartySources(AppContext.BaseDirectory, DepsFile, Path.Combine(programs, "dotnet"), programs, "", "");
+        var common = Path.Combine(PackagedPrograms, "common-licenses");
+        return new ThirdPartySources(AppContext.BaseDirectory, DepsFile, Path.Combine(PackagedPrograms, "dotnet"), PackagedPrograms,
+            Directory.Exists(common) ? common : "", Path.Combine(PackagedPrograms, "dpkg-status"), EveryProgram: true);
     }
+
+    static string PackagedPrograms => Path.Combine(AppContext.BaseDirectory, "third-party-programs");
 
     public LicensesResponse Get() => all.Value;
 
@@ -174,6 +177,13 @@ public sealed class ThirdPartyNotices
         return reader.ReadToEnd();
     }
 
+    /// <summary>A package's folder has only what it ships, so the libraries that aren't in the image's list count too.</summary>
+    static IEnumerable<ProgramEntry> OtherPrograms(string root) =>
+        Directory.GetDirectories(root).Select(f => Path.GetFileName(f))
+            .Where(name => name is not ("dotnet" or "common-licenses") && !ProgramEntries.Any(p => p.Doc == name))
+            .Order(StringComparer.Ordinal)
+            .Select(name => new ProgramEntry(name, name, null, null));
+
     static ThirdPartyList ReadPrograms(ThirdPartySources sources)
     {
         var list = new ListBuilder();
@@ -187,7 +197,7 @@ public sealed class ThirdPartyNotices
             list.Packages.Add(new ThirdPartyPackage(".NET", Environment.Version.ToString(), "MIT", null, "https://github.com/dotnet/dotnet", dotnetTexts));
 
         var versions = DpkgVersions(sources.DpkgStatus);
-        foreach (var program in ProgramEntries)
+        foreach (var program in sources.EveryProgram ? ProgramEntries.Concat(OtherPrograms(sources.DocRoot)) : ProgramEntries)
         {
             var folder = Path.Combine(sources.DocRoot, program.Doc);
             if (!Directory.Exists(folder)) continue;
@@ -277,7 +287,8 @@ public sealed class ThirdPartyNotices
 
 /// <summary>Where <see cref="ThirdPartyNotices"/> reads from; the defaults in production, folders of their own in tests.</summary>
 public sealed record ThirdPartySources(
-    string AppDirectory, string DepsFile, string DotnetRoot, string DocRoot, string CommonLicenses, string DpkgStatus);
+    string AppDirectory, string DepsFile, string DotnetRoot, string DocRoot, string CommonLicenses, string DpkgStatus,
+    bool EveryProgram = false);
 
 /// <summary>The server's packages and the programs next to it (only those whose notices are on disk).</summary>
 public sealed record LicensesResponse(ThirdPartyList Server, ThirdPartyList Programs);
