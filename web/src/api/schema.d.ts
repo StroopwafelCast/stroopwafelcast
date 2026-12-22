@@ -8324,6 +8324,7 @@ export interface components {
             password: string;
             isAdmin: boolean;
             displayName?: null | string;
+            access?: null | components["schemas"]["UserAccess"];
         };
         /** @enum {unknown} */
         CreditKind: "Actor" | "Director" | "Writer" | "Producer" | "Creator";
@@ -10563,6 +10564,13 @@ export interface components {
             username: string;
             isAdmin: boolean;
             displayName?: null | string;
+            access?: null | components["schemas"]["UserAccess"];
+        };
+        UserAccess: {
+            allLibraries: boolean;
+            libraryIds: string[];
+            liveTv: boolean;
+            radio: boolean;
         };
         UserDataRequest: {
             played: null | boolean;
@@ -10589,6 +10597,7 @@ export interface components {
             /** Format: date-time */
             lastLoginAt: null | string;
             imageHash: null | string;
+            access: components["schemas"]["UserAccess"];
         };
         ValidatePathRequest: {
             path: string;

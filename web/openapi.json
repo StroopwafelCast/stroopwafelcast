@@ -8116,6 +8116,16 @@
               "null",
               "string"
             ]
+          },
+          "access": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UserAccess"
+              }
+            ]
           }
         }
       },
@@ -17204,6 +17214,43 @@
               "null",
               "string"
             ]
+          },
+          "access": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UserAccess"
+              }
+            ]
+          }
+        }
+      },
+      "UserAccess": {
+        "required": [
+          "allLibraries",
+          "libraryIds",
+          "liveTv",
+          "radio"
+        ],
+        "type": "object",
+        "properties": {
+          "allLibraries": {
+            "type": "boolean"
+          },
+          "libraryIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "liveTv": {
+            "type": "boolean"
+          },
+          "radio": {
+            "type": "boolean"
           }
         }
       },
@@ -17274,7 +17321,8 @@
           "isAdmin",
           "createdAt",
           "lastLoginAt",
-          "imageHash"
+          "imageHash",
+          "access"
         ],
         "type": "object",
         "properties": {
@@ -17307,6 +17355,9 @@
               "null",
               "string"
             ]
+          },
+          "access": {
+            "$ref": "#/components/schemas/UserAccess"
           }
         }
       },

@@ -115,9 +115,19 @@ builder.Services.AddDbContextFactory<StroopwafelCastDbContext>((sp, o) => o
     .UseSqlite($"Data Source={paths.DatabaseFile}")
     // SQLite table rebuilds turn foreign keys off outside the migration's transaction; EF warns about each one on
     // every new database. Expected, so not worth a warning in a friend's log.
-    .ConfigureWarnings(w => w.Ignore(RelationalEventId.NonTransactionalMigrationOperationWarning))
+    .ConfigureWarnings(w => w.Ignore(RelationalEventId.NonTransactionalMigrationOperationWarning)
+        // A file or folder reached through its item or library is meant to go with it (the access filters).
+        .Ignore(CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning))
     .AddInterceptors(sp.GetRequiredService<SqlitePragmaInterceptor>()));
-builder.Services.AddScoped(sp => sp.GetRequiredService<IDbContextFactory<StroopwafelCastDbContext>>().CreateDbContext());
+// A request's context sees what the signed-in person has (docs/users.md); outside a request, everything.
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped(sp =>
+{
+    var db = sp.GetRequiredService<IDbContextFactory<StroopwafelCastDbContext>>().CreateDbContext();
+    if (sp.GetRequiredService<IHttpContextAccessor>().HttpContext is { } http)
+        db.Access = sp.GetRequiredService<UserSessions>().AccessOf(http.User);
+    return db;
+});
 
 // ---- Scanning & images -----------------------------------------------------------------------
 // Always registered (endpoints resolve them, also during OpenAPI generation); only the hosted service is gated.

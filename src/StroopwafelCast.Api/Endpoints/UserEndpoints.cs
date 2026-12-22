@@ -15,17 +15,25 @@ namespace StroopwafelCast.Api.Endpoints;
 
 /// <param name="ImageHash">Their picture's version (<c>/api/users/{id}/image?v=…</c>), or null without one.</param>
 public sealed record UserResponse(Guid Id, string Username, string DisplayName, bool IsAdmin, DateTime CreatedAt, DateTime? LastLoginAt,
-    string? ImageHash)
+    string? ImageHash, UserAccess Access)
 {
-    public static UserResponse From(User user) =>
-        new(user.Id, user.Username, user.DisplayName, user.IsAdmin, user.CreatedAt, user.LastLoginAt, user.ImageHash);
+    public static UserResponse From(User user, IEnumerable<Guid> libraries) =>
+        new(user.Id, user.Username, user.DisplayName, user.IsAdmin, user.CreatedAt, user.LastLoginAt, user.ImageHash,
+            new UserAccess(user.AllLibraries, user.AllLibraries ? [] : libraries.ToList(), user.LiveTv, user.Radio));
 }
 
+/// <summary>What a person sees and plays. Administrators have everything, whatever this says.</summary>
+/// <param name="AllLibraries">Every library, also ones added later; <c>LibraryIds</c> is empty then.</param>
+/// <param name="LiveTv">Channels, the guide and recordings.</param>
+public sealed record UserAccess(bool AllLibraries, List<Guid> LibraryIds, bool LiveTv, bool Radio);
+
 /// <param name="DisplayName">The name people see; empty or left out gives the username.</param>
-public sealed record CreateUserRequest(string Username, string Password, bool IsAdmin, string? DisplayName = null);
+/// <param name="Access">Left out: everything.</param>
+public sealed record CreateUserRequest(string Username, string Password, bool IsAdmin, string? DisplayName = null, UserAccess? Access = null);
 
 /// <param name="DisplayName">The name people see; empty gives the username, left out keeps it.</param>
-public sealed record UpdateUserRequest(string Username, bool IsAdmin, string? DisplayName = null);
+/// <param name="Access">Left out keeps it.</param>
+public sealed record UpdateUserRequest(string Username, bool IsAdmin, string? DisplayName = null, UserAccess? Access = null);
 
 public sealed record SetPasswordRequest(string Password);
 
@@ -42,7 +50,8 @@ public static class UserEndpoints
         group.MapGet("/", async (StroopwafelCastDbContext db, CancellationToken ct) =>
         {
             var users = await db.Users.AsNoTracking().OrderBy(u => u.CreatedAt).ToListAsync(ct);
-            return users.Select(UserResponse.From).ToList();
+            var libraries = (await db.UserLibraries.AsNoTracking().ToListAsync(ct)).ToLookup(l => l.UserId, l => l.LibraryId);
+            return users.Select(u => UserResponse.From(u, libraries[u.Id])).ToList();
         });
         group.MapPost("/", CreateAsync);
         group.MapPut("/{id:guid}", UpdateAsync);
@@ -71,9 +80,10 @@ public static class UserEndpoints
         };
         user.PasswordHash = hasher.HashPassword(user, request.Password);
         db.Users.Add(user);
+        if (request.Access is { } access) await SetAccessAsync(db, user, access, ct);
         if (!await SaveUniqueAsync(db, user, ct))
             return NameTaken();
-        return TypedResults.Ok(UserResponse.From(user));
+        return TypedResults.Ok(await ResponseAsync(db, user, ct));
     }
 
     private static async Task<Results<Ok<UserResponse>, ValidationProblem, NotFound>> UpdateAsync(
@@ -95,11 +105,28 @@ public static class UserEndpoints
         user.NormalizedUsername = User.Normalize(user.Username);
         if (request.DisplayName is not null) user.DisplayName = request.DisplayName.Trim(); // blank: the (new) username
         user.IsAdmin = request.IsAdmin;
+        if (request.Access is { } access) await SetAccessAsync(db, user, access, ct);
         if (!await SaveUniqueAsync(db, user, ct))
             return NameTaken();
         sessions.Forget(id);
-        return TypedResults.Ok(UserResponse.From(user));
+        return TypedResults.Ok(await ResponseAsync(db, user, ct));
     }
+
+    /// <summary>What they see and play from now on (saved with the user); libraries that are gone meanwhile are left out.</summary>
+    private static async Task SetAccessAsync(StroopwafelCastDbContext db, User user, UserAccess access, CancellationToken ct)
+    {
+        user.AllLibraries = access.AllLibraries;
+        user.LiveTv = access.LiveTv;
+        user.Radio = access.Radio;
+        var wanted = access.AllLibraries ? [] : access.LibraryIds ?? [];
+        var libraries = await db.Libraries.Where(l => l.Type != LibraryType.Recordings && wanted.Contains(l.Id)).Select(l => l.Id).ToListAsync(ct);
+        var have = await db.UserLibraries.Where(l => l.UserId == user.Id).ToListAsync(ct);
+        db.UserLibraries.RemoveRange(have.Where(l => !libraries.Contains(l.LibraryId)));
+        db.UserLibraries.AddRange(libraries.Except(have.Select(l => l.LibraryId)).Select(l => new UserLibrary { UserId = user.Id, LibraryId = l }));
+    }
+
+    private static async Task<UserResponse> ResponseAsync(StroopwafelCastDbContext db, User user, CancellationToken ct) =>
+        UserResponse.From(user, await db.UserLibraries.Where(l => l.UserId == user.Id).Select(l => l.LibraryId).ToListAsync(ct));
 
     private static async Task<Results<NoContent, ValidationProblem, NotFound>> SetPasswordAsync(
         Guid id, SetPasswordRequest request, ClaimsPrincipal principal, StroopwafelCastDbContext db, IPasswordHasher<User> hasher,
@@ -144,7 +171,7 @@ public static class UserEndpoints
         var (hash, problem) = await ReadPictureAsync(http, images, ct);
         if (problem is not null) return problem;
         await SetPictureAsync(db, images, user, hash, ct);
-        return TypedResults.Ok(UserResponse.From(user));
+        return TypedResults.Ok(await ResponseAsync(db, user, ct));
     }
 
     /// <summary>The picture in the request body (up to 20 MB), kept cropped and small: its hash, or why it can't be.</summary>

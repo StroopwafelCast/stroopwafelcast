@@ -54,8 +54,8 @@ public static class RadioEndpoints
             }
             return TypedResults.NoContent();
         });
-        group.MapGet("/stations/{id:guid}/now", NowPlaying);
-        group.MapGet("/stations/{id:guid}/slide", Slide);
+        group.MapGet("/stations/{id:guid}/now", NowPlaying).RequireStationAccess();
+        group.MapGet("/stations/{id:guid}/slide", Slide).RequireStationAccess();
 
         var admin = group.MapGroup("").RequireAuthorization(Policies.Admin);
         admin.MapGet("/sources", Sources);

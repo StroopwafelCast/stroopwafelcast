@@ -224,6 +224,8 @@ public static class BrowseEndpoints
         var credits = await db.Credits.AsNoTracking().Where(c => c.PersonId == id)
             .Select(c => new { c.ItemId, c.Kind, c.Role, c.Order })
             .ToListAsync(ct);
+        // Only in films and shows they don't have: not someone they know of.
+        if (credits.Count == 0 && !db.Access.IsEverything) return TypedResults.NotFound();
         var itemIds = credits.Select(c => c.ItemId).Distinct().ToList();
         var items = await ItemQueries.SummariesAsync(db, db.Items.AsNoTracking().Where(i => itemIds.Contains(i.Id))
             .OrderBy(i => i.Year == null).ThenByDescending(i => i.Year).ThenBy(i => i.SortTitle), principal.GetUserId(), ct);

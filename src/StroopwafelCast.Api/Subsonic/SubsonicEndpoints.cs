@@ -158,7 +158,7 @@ public static class SubsonicEndpoints
     private static Task<IResult> NotHere(SubsonicRequest _) => throw new SubsonicException(50, "Radio stations are added in StroopwafelCast.");
 
     private static async Task<IResult> DispatchAsync(string method, HttpContext http, StroopwafelCastDbContext db, ISecretProtector secrets,
-        SubsonicThrottle throttle, MusicSettingsStore music, SignInGuard guard, HomeNetwork homeNetwork, ILoggerFactory loggers,
+        SubsonicThrottle throttle, MusicSettingsStore music, SignInGuard guard, HomeNetwork homeNetwork, ILoggerFactory loggers, UserSessions sessions,
         CancellationToken ct)
     {
         IEnumerable<KeyValuePair<string, Microsoft.Extensions.Primitives.StringValues>> values = http.Request.Query;
@@ -180,6 +180,7 @@ public static class SubsonicEndpoints
             else if (!Methods.TryGetValue(name, out var handler)) result = SubsonicResult.Error(0, $"Not supported here: {name}");
             else
             {
+                db.Access = await sessions.AccessAsync(user.Id, ct); // no cookie here: this is where the person is known
                 try
                 {
                     result = await handler(new SubsonicRequest(http, p, user, db, ct));
