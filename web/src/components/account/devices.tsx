@@ -36,32 +36,36 @@ export function Devices() {
     )
   const signedOut = data.filter((d) => !d.signedIn)
   return (
-    <Table className="table-fixed">
-      <TableHeader>
-        <TableRow>
-          <TableHead>Device</TableHead>
-          <TableHead className="w-32 max-sm:hidden">Address</TableHead>
-          <TableHead className="w-28 max-sm:hidden">Last used</TableHead>
-          <TableHead className="w-20" />
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {data
-          .filter((d) => d.signedIn)
-          .map((d) => (
+    <div className="rounded-md border">
+      <Table className="table-fixed">
+        <TableHeader>
+          <TableRow>
+            <TableHead>Device</TableHead>
+            <TableHead className="w-32 max-sm:hidden">Address</TableHead>
+            <TableHead className="w-28 max-sm:hidden">Last used</TableHead>
+            <TableHead className="w-20" />
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {data
+            .filter((d) => d.signedIn)
+            .map((d) => (
+              <DeviceRow key={d.id} device={d} />
+            ))}
+          {signedOut.length > 0 && (
+            <TableRow className="hover:bg-transparent">
+              {/* Not across all columns: that brings a phone's hidden ones back. */}
+              <TableHead className="text-muted-foreground">
+                Signed out
+              </TableHead>
+            </TableRow>
+          )}
+          {signedOut.map((d) => (
             <DeviceRow key={d.id} device={d} />
           ))}
-        {signedOut.length > 0 && (
-          <TableRow className="hover:bg-transparent">
-            {/* Not across all columns: that brings a phone's hidden ones back. */}
-            <TableHead className="text-muted-foreground">Signed out</TableHead>
-          </TableRow>
-        )}
-        {signedOut.map((d) => (
-          <DeviceRow key={d.id} device={d} />
-        ))}
-      </TableBody>
-    </Table>
+        </TableBody>
+      </Table>
+    </div>
   )
 }
 
