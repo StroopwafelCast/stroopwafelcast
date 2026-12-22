@@ -50,8 +50,8 @@ const appsQuery = $api.queryOptions("get", "/api/admin/music/apps")
 const metadataQuery = $api.queryOptions("get", "/api/admin/metadata")
 
 /**
- * Administration → Music: music apps (the Subsonic API) and who uses them, where lyrics come from, and the space for
- * converted songs. Everything is saved as it's picked, but for the LRCLIB address.
+ * Administration → Music: music apps (the Subsonic API) and who uses them, where lyrics come from, ListenBrainz, and
+ * the space for converted songs. Everything is saved as it's picked, but for the LRCLIB address.
  */
 export function MusicPanel() {
   const settings = useQuery(settingsQuery)
@@ -73,6 +73,7 @@ export function MusicPanel() {
     <div className="flex flex-col gap-6 p-4">
       <MusicApps settings={settings.data} />
       <Lyrics settings={metadata.data} />
+      <PlayHistory settings={settings.data} />
       <Conversions settings={settings.data} />
     </div>
   )
@@ -94,7 +95,7 @@ function useSaveSettings() {
       unwrap(fetchClient.PUT("/api/admin/music", { body })),
     onSuccess: (saved) => {
       queryClient.setQueryData(settingsQuery.queryKey, saved)
-      // Account… offers Subsonic API only while music apps are allowed.
+      // Account… offers Subsonic API and ListenBrainz only while they are allowed.
       void queryClient.invalidateQueries({
         queryKey: navigationQuery().queryKey,
       })
@@ -360,6 +361,30 @@ function Lyrics({ settings }: { settings: Metadata }) {
           </Field>
         </form>
       )}
+    </Section>
+  )
+}
+
+/** People connect their own account in Account…. */
+function PlayHistory({ settings }: { settings: Settings }) {
+  const id = useId()
+  const save = useSaveSettings()
+  return (
+    <Section title="Play history">
+      <Field orientation="horizontal" className="w-fit">
+        <Switch
+          id={id}
+          checked={
+            (save.isPending ? save.variables.listenBrainz : null) ??
+            settings.listenBrainz
+          }
+          disabled={save.isPending}
+          onCheckedChange={(listenBrainz) => save.mutate({ listenBrainz })}
+        />
+        <FieldLabel htmlFor={id} className="font-normal">
+          Let people connect ListenBrainz
+        </FieldLabel>
+      </Field>
     </Section>
   )
 }

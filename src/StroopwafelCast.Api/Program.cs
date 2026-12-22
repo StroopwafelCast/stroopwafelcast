@@ -206,6 +206,7 @@ builder.Services.AddSingleton<ThirdPartyNotices>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Music.Online.MusicInfoClients>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Music.Online.MusicInfoService>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Music.Online.LyricsService>();
+builder.Services.AddSingleton<StroopwafelCast.Core.Music.Online.ListenBrainzService>();
 // MusicBrainz, Wikidata, Wikipedia, Deezer, LRCLIB: no keys, and no loggers (nothing logs a URL); redirects followed (Commons).
 builder.Services.AddHttpClient(StroopwafelCast.Core.Music.Online.MusicInfoClients.HttpClientName, c => c.Timeout = Timeout.InfiniteTimeSpan)
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(15) })
@@ -329,6 +330,7 @@ if (!isGeneratingOpenApi)
     builder.Services.AddHostedService<RadioService>();
     builder.Services.AddHostedService<ArtworkPrefetchService>();
     builder.Services.AddHostedService<MusicInfoBackgroundService>();
+    builder.Services.AddHostedService<ListenBrainzBackgroundService>();
     builder.Services.AddHostedService<DvdMenuPrepareService>();
     builder.Services.AddHostedService<TrickplayBackgroundService>();
     builder.Services.AddHostedService<SegmentBackgroundService>();

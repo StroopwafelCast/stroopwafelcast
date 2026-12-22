@@ -60,6 +60,7 @@ public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbC
     public DbSet<Playlist> Playlists => Set<Playlist>();
     public DbSet<PlaylistEntry> PlaylistEntries => Set<PlaylistEntry>();
     public DbSet<PlayQueue> PlayQueues => Set<PlayQueue>();
+    public DbSet<PendingListen> PendingListens => Set<PendingListen>();
     public DbSet<TrackLyrics> Lyrics => Set<TrackLyrics>();
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
@@ -123,6 +124,8 @@ public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbC
             e.Property(x => x.ImageHash).HasMaxLength(16);
             e.Property(x => x.ProtectedAppPassword).HasMaxLength(1024);
             e.Property(x => x.MusicApp).HasMaxLength(64);
+            e.Property(x => x.ListenBrainzName).HasMaxLength(128);
+            e.Property(x => x.ProtectedListenBrainzToken).HasMaxLength(1024);
             // On for everyone there already; the sentinel as for Library's switches.
             e.Property(x => x.AllLibraries).HasDefaultValue(true).HasSentinel(true);
             e.Property(x => x.LiveTv).HasDefaultValue(true).HasSentinel(true);
@@ -248,6 +251,12 @@ public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbC
             e.ToTable("Lyrics");
             e.HasKey(x => x.ItemId);
             e.HasOne<MediaItem>().WithMany().HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<PendingListen>(e =>
+        {
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.UserId, x.PlayedAt });
         });
 
         b.Entity<PlayQueue>(e =>

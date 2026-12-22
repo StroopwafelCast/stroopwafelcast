@@ -992,6 +992,42 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.ToTable("MediaSegments");
                 });
 
+            modelBuilder.Entity("StroopwafelCast.Core.Entities.PendingListen", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Album")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Artist")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("DurationMs")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("PlayedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("TrackNumber")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "PlayedAt");
+
+                    b.ToTable("PendingListens");
+                });
+
             modelBuilder.Entity("StroopwafelCast.Core.Entities.Person", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2012,6 +2048,10 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.Property<DateTime?>("LastLoginAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ListenBrainzName")
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("LiveTv")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER")
@@ -2037,6 +2077,10 @@ namespace StroopwafelCast.Core.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("ProtectedAppPassword")
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProtectedListenBrainzToken")
                         .HasMaxLength(1024)
                         .HasColumnType("TEXT");
 
@@ -2329,6 +2373,15 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.HasOne("StroopwafelCast.Core.Entities.MediaFile", null)
                         .WithMany()
                         .HasForeignKey("MediaFileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("StroopwafelCast.Core.Entities.PendingListen", b =>
+                {
+                    b.HasOne("StroopwafelCast.Core.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

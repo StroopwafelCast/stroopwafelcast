@@ -59,6 +59,7 @@ public static class AuthEndpoints
 
         group.MapTwoFactorEndpoints();
         group.MapDeviceEndpoints();
+        group.MapListenBrainzEndpoints();
 
         // Signing a TV in with a code a signed-in phone approves (CodeSignInEndpoints).
         group.MapCodeSignInEndpoints();

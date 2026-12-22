@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { navigationQuery } from "@/api/queries"
 import { Devices } from "@/components/account/devices"
+import { ListenBrainz } from "@/components/account/listenbrainz"
 import { MusicApps } from "@/components/account/music-apps"
 import { ChangePassword } from "@/components/account/password"
 import { Profile } from "@/components/account/profile"
@@ -15,11 +16,16 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 export type AccountTab =
-  "profile" | "password" | "two-factor" | "devices" | "subsonic"
+  | "profile"
+  | "password"
+  | "two-factor"
+  | "devices"
+  | "subsonic"
+  | "listenbrainz"
 
 /**
- * The user menu's Account…: one's own name and picture, password, two-factor, devices, and what a music app needs
- * (while an admin allows music apps). One size for every tab, so nothing moves.
+ * The user menu's Account…: one's own name and picture, password, two-factor, devices, what a music app needs and
+ * ListenBrainz (while an admin allows them). One size for every tab, so nothing moves.
  */
 export function AccountDialog({
   tab,
@@ -29,7 +35,7 @@ export function AccountDialog({
   tab: AccountTab | null
   onTabChange: (tab: AccountTab | null) => void
 }) {
-  const offersMusicApps = !!useQuery(navigationQuery()).data?.musicApps
+  const offers = useQuery(navigationQuery()).data
   return (
     <Dialog
       open={tab !== null}
@@ -51,8 +57,11 @@ export function AccountDialog({
               <TabsTrigger value="password">Password</TabsTrigger>
               <TabsTrigger value="two-factor">Two-factor</TabsTrigger>
               <TabsTrigger value="devices">Devices</TabsTrigger>
-              {offersMusicApps && (
+              {offers?.musicApps && (
                 <TabsTrigger value="subsonic">Subsonic API</TabsTrigger>
+              )}
+              {offers?.listenBrainz && (
+                <TabsTrigger value="listenbrainz">ListenBrainz</TabsTrigger>
               )}
             </TabsList>
             <Panel value="profile">
@@ -69,6 +78,9 @@ export function AccountDialog({
             </Panel>
             <Panel value="subsonic">
               <MusicApps />
+            </Panel>
+            <Panel value="listenbrainz">
+              <ListenBrainz />
             </Panel>
           </Tabs>
         )}

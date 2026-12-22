@@ -47,11 +47,11 @@ public static class MusicEndpoints
     }
 
     private static async Task<MusicSettingsDto> ToDtoAsync(MusicSettings s, AudioConversions conversions) =>
-        new(s.MusicApps, s.ConversionGigabytes, await Task.Run(conversions.Size));
+        new(s.MusicApps, s.ConversionGigabytes, await Task.Run(conversions.Size), s.ListenBrainz);
 
     /// <summary>What is left out stays as it is. Less space for converted songs is made at once.</summary>
     private static async Task<Results<Ok<MusicSettingsDto>, ValidationProblem>> SaveSettingsAsync(
-        SaveMusicSettingsRequest request, MusicSettingsStore store, AudioConversions conversions, CancellationToken ct)
+        SaveMusicSettingsRequest request, MusicSettingsStore store, AudioConversions conversions, ListenBrainzService listenBrainz, CancellationToken ct)
     {
         if (request.ConversionGigabytes is < 1 or > MusicSettings.MaxConversionGigabytes)
             return TypedResults.ValidationProblem(new Dictionary<string, string[]>
@@ -59,8 +59,10 @@ public static class MusicEndpoints
                 ["conversionGigabytes"] = [$"Enter 1 to {MusicSettings.MaxConversionGigabytes} GB."],
             });
         var before = await store.GetAsync(ct);
-        var settings = new MusicSettings(request.MusicApps ?? before.MusicApps, request.ConversionGigabytes ?? before.ConversionGigabytes);
+        var settings = new MusicSettings(request.MusicApps ?? before.MusicApps, request.ConversionGigabytes ?? before.ConversionGigabytes,
+            request.ListenBrainz ?? before.ListenBrainz);
         await store.SaveAsync(settings, ct);
+        if (settings.ListenBrainz && !before.ListenBrainz) listenBrainz.Request(); // what waited while it was off
         if (settings.ConversionBytes < before.ConversionBytes) await Task.Run(() => conversions.Trim(settings.ConversionBytes), CancellationToken.None);
         return TypedResults.Ok(await ToDtoAsync(settings, conversions));
     }
@@ -156,13 +158,15 @@ public static class MusicEndpoints
     /// latest played. Music has no resume points or played state.
     /// </summary>
     private static async Task<Results<NoContent, NotFound, UnauthorizedHttpResult>> PlayedAsync(
-        TrackPlayedRequest request, ClaimsPrincipal principal, StroopwafelCastDbContext db, CancellationToken ct)
+        TrackPlayedRequest request, ClaimsPrincipal principal, StroopwafelCastDbContext db, ListenBrainzService listenBrainz, CancellationToken ct)
     {
         var now = DateTime.UtcNow;
         try
         {
             var rows = await UserDataWrites.CountPlayAsync(db, principal.GetUserId(), request.TrackId, now, now, ct);
-            return rows == 0 ? TypedResults.NotFound() : TypedResults.NoContent();
+            if (rows == 0) return TypedResults.NotFound();
+            await listenBrainz.PlayedAsync(principal.GetUserId(), request.TrackId, now, isStart: false, ct);
+            return TypedResults.NoContent();
         }
         catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.SqliteErrorCode == 19) // the user no longer exists
         {

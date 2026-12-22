@@ -19,7 +19,8 @@ service on Windows, and plays in the browser: on a computer, a phone or a TV.
 - **Radio:** internet stations, and FM and DAB+ with an RTL-SDR stick, in the server or on
   another device in your network.
 - **Music:** artists, albums and songs from your files' tags, artist pictures and bios, synced lyrics, playlists, even
-  loudness between songs, and the OpenSubsonic API for phone music apps (Amperfy, Symfonium, …).
+  loudness between songs, play history to ListenBrainz, and the OpenSubsonic API for phone music apps (Amperfy,
+  Symfonium, …).
 - **On your phone:** apps for iPhone and Android, coming soon. Download movies and episodes to watch offline; where you got to and
   what you marked played is synced when the server's back.
 - **On the TV:** an [Xbox app](https://apps.microsoft.com/detail/9PP75K0WPTL7) in the Microsoft Store, and a TV layout for a controller or remote on any TV's browser.

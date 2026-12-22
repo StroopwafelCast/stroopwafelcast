@@ -1648,6 +1648,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/me/listenbrainz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ListenBrainzResponse"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ConnectListenBrainzRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ListenBrainzResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/sign-in": {
         parameters: {
             query?: never;
@@ -8875,6 +8959,9 @@ export interface components {
             /** Format: int32 */
             unplayed: number;
         };
+        ConnectListenBrainzRequest: {
+            token: string;
+        };
         CreateCollectionRequest: {
             name: string;
             overview: null | string;
@@ -9817,6 +9904,10 @@ export interface components {
             server: components["schemas"]["ThirdPartyList"];
             programs: components["schemas"]["ThirdPartyList"];
         };
+        ListenBrainzResponse: {
+            username: null | string;
+            connected: boolean;
+        };
         LiveChannel: {
             /** Format: uuid */
             id: string;
@@ -9956,11 +10047,13 @@ export interface components {
             conversionGigabytes: number;
             /** Format: int64 */
             conversionBytes: number;
+            listenBrainz: boolean;
         };
         NavigationResponse: {
             liveTv: boolean;
             radio: boolean;
             musicApps: boolean;
+            listenBrainz: boolean;
         };
         NetworkStickRequest: {
             address: null | string;
@@ -10647,6 +10740,7 @@ export interface components {
             musicApps?: null | boolean;
             /** Format: int32 */
             conversionGigabytes?: null | number;
+            listenBrainz?: null | boolean;
         };
         /** @enum {unknown} */
         ScanIssueKind: "Unparsed" | "Unnumbered" | "Duplicate" | "OnlyExtras" | "EmptyFolder" | "MultipleVideos" | "YearMismatch" | "Unreadable" | "Offline" | "PlaylistIncomplete" | "ProbeFailed" | "NoMatch" | "EpisodesNotOnTmdb";
