@@ -2,9 +2,23 @@
 # Starts StroopwafelCast without root: as PUID:PGID (default 1000:1000), owning /config, and in the groups that own the
 # devices passed in (/dev/dri: the GPU, /dev/dvb: TV tuners, /dev/bus/usb: RTL-SDR sticks), so they work without
 # group_add. Started with `user:` (not root), it runs the app as that user and changes nothing.
+# It stops with a clear message when that user cannot write to /config: owning the folder is not always enough (the
+# permission lists of a Synology NAS, a read-only or network folder).
 set -eu
 
+# Makes a file in /config, with the command in front that changes the user.
+check_config() {
+  if ! "$@" sh -c 'f="/config/.write-test-$$" && : > "$f" && rm -f "$f"' 2> /dev/null; then
+    echo "StroopwafelCast: cannot start. User $PUID (group $PGID) cannot write to /config." >&2
+    echo "StroopwafelCast: give this user read and write access to the folder that is /config, or set PUID and PGID to a user that has it." >&2
+    exit 1
+  fi
+}
+
 if [ "$(id -u)" != "0" ]; then
+  PUID="$(id -u)"
+  PGID="$(id -g)"
+  check_config env
   exec "$@"
 fi
 
@@ -13,8 +27,9 @@ PGID="${PGID:-1000}"
 
 mkdir -p /config
 if [ "$(stat -c %u:%g /config)" != "$PUID:$PGID" ]; then
-  echo "StroopwafelCast: /config now belongs to $PUID:$PGID"
-  chown -R "$PUID:$PGID" /config
+  if chown -R "$PUID:$PGID" /config; then
+    echo "StroopwafelCast: /config now belongs to $PUID:$PGID"
+  fi
 fi
 
 groups="$PGID"
@@ -29,4 +44,5 @@ for dev in /dev/dri/* /dev/dvb/*/* /dev/bus/usb/*/*; do
   esac
 done
 
+check_config setpriv --reuid="$PUID" --regid="$PGID" --groups="$groups" --inh-caps=-all
 exec setpriv --reuid="$PUID" --regid="$PGID" --groups="$groups" --inh-caps=-all "$@"
