@@ -1,2 +1,4 @@
 #!/bin/sh
+# Also runs in an upgrade. The next upgrade's wizard starts with this answer (WIZARD_UIFILES/install_uifile.sh).
+if [ -n "$wizard_share" ]; then printf '%s\n' "$wizard_share" > "$SYNOPKG_PKGVAR/share"; fi
 exit 0

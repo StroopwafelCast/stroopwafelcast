@@ -50,7 +50,8 @@ cd "$SPK"
 cp "$TARGET/ui/images/stroopwafelcast-64.png" PACKAGE_ICON.PNG
 cp "$TARGET/ui/images/stroopwafelcast-256.png" PACKAGE_ICON_256.PNG
 cp -r "$SRC/conf" "$SRC/scripts" "$SRC/WIZARD_UIFILES" "$SRC/LICENSE" .
-chmod 755 scripts/*
+cp WIZARD_UIFILES/install_uifile.sh WIZARD_UIFILES/upgrade_uifile.sh
+chmod 755 scripts/* WIZARD_UIFILES/*.sh
 chmod -R u+rwX,go+rX,go-w target
 tar -C target --owner=0 --group=0 --numeric-owner -czf package.tgz .
 sed -e "s/@VERSION@/$PACKAGE_VERSION/" -e "s/@CHECKSUM@/$(md5sum package.tgz | cut -d' ' -f1)/" \

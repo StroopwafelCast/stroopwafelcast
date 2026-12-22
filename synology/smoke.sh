@@ -16,7 +16,7 @@ docker exec "$NAME" sh -ec '
   [ "$(md5sum /spk/package.tgz | cut -d" " -f1)" = "$(sed -n "s/^checksum=\"\(.*\)\"/\1/p" /spk/INFO)" ]
   grep -Eq "^version=\"[0-9.]+-[0-9]+\"$" /spk/INFO
   ! grep -q @ /spk/INFO
-  for f in LICENSE PACKAGE_ICON.PNG PACKAGE_ICON_256.PNG conf/privilege conf/resource WIZARD_UIFILES/install_uifile; do test -s /spk/$f; done
+  for f in LICENSE PACKAGE_ICON.PNG PACKAGE_ICON_256.PNG conf/privilege conf/resource WIZARD_UIFILES/install_uifile.sh WIZARD_UIFILES/upgrade_uifile.sh; do test -s /spk/$f; done
   for s in preinst postinst preuninst postuninst preupgrade postupgrade start-stop-status; do test -x /spk/scripts/$s; done
   tar -xzf /spk/package.tgz -C /pkg/target
   test -s /pkg/target/ui/stroopwafelcast.sc; test -s /pkg/target/ui/images/stroopwafelcast-64.png
@@ -35,8 +35,16 @@ healthy() {
   fail "no answer"
 }
 
-# The wizard and the permission it gives use the same answer.
-key="$(docker exec "$NAME" cat /spk/WIZARD_UIFILES/install_uifile | jq -r '.[0].items[0].subitems[0].key')" || fail "the wizard"
+# The wizard always has a folder, an upgrade starts with the one of the installation, and the permission uses it.
+docker exec "$NAME" sh -c 'mkdir -p /var/packages && ln -s /pkg /var/packages/stroopwafelcast'
+wizard() {
+  docker exec -u 4242:4242 -e SYNOPKG_TEMP_LOGFILE=/pkg/tmp/wizard "$NAME" "/spk/WIZARD_UIFILES/$1_uifile.sh" &&
+    docker exec "$NAME" cat /pkg/tmp/wizard | jq -r ".[0].items[0].subitems[0].$2"
+}
+[ "$(wizard install defaultValue)" = video ] || fail "the installation wizard"
+docker exec -u 4242:4242 -e SYNOPKG_PKGVAR=/pkg/var -e wizard_share="Made-up films" "$NAME" /spk/scripts/postinst || fail "postinst"
+[ "$(wizard upgrade defaultValue)" = "Made-up films" ] || fail "the upgrade wizard"
+key="$(wizard install key)"
 docker exec "$NAME" cat /spk/conf/resource |
   jq -e --arg name "{{$key}}" '."data-share".shares[0] | .name == $name and .once and .permission == {"ro": ["stroopwafelcast"]}' > /dev/null || fail "conf/resource"
 
