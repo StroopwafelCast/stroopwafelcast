@@ -51,6 +51,12 @@ public sealed class User
     public string? MusicApp { get; set; }
     public DateTime? MusicAppUsedAt { get; set; }
 
+    /// <summary>Their ListenBrainz account (docs/listenbrainz.md). Null: their plays are not sent.</summary>
+    public string? ListenBrainzName { get; set; }
+
+    /// <summary>Its token, encrypted (<c>ISecretProtector</c>). Null with a name: ListenBrainz no longer accepts it.</summary>
+    public string? ProtectedListenBrainzToken { get; set; }
+
     /// <summary>
     /// The secret of their authenticator app, encrypted (<c>ISecretProtector</c>): checking a code needs it readable.
     /// Null: no two-factor authentication (docs/two-factor.md).

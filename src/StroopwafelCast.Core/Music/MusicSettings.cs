@@ -8,8 +8,10 @@ namespace StroopwafelCast.Core.Music;
 /// <summary>
 /// Administration → Music. <see cref="MusicApps"/>: whether music apps may use the Subsonic API.
 /// <see cref="ConversionGigabytes"/>: the space converted songs may take (<see cref="AudioConversions"/>).
+/// <see cref="ListenBrainz"/>: whether people may have their plays sent to their ListenBrainz account.
 /// </summary>
-public sealed record MusicSettings(bool MusicApps = true, int ConversionGigabytes = MusicSettings.DefaultConversionGigabytes)
+public sealed record MusicSettings(bool MusicApps = true, int ConversionGigabytes = MusicSettings.DefaultConversionGigabytes,
+    bool ListenBrainz = false)
 {
     public const int DefaultConversionGigabytes = 2;
     public const int MaxConversionGigabytes = 1000;

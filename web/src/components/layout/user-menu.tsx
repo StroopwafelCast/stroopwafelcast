@@ -99,11 +99,11 @@ export function UserMenu() {
           )}
           <DropdownMenuItem onClick={() => setAccount("profile")}>
             <Icon icon={UserIcon} />
-            Account…
+            Account
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => setSigningIn(true)}>
             <Icon icon={SignInCodeIcon} />
-            Sign in another device…
+            Sign in another device
           </DropdownMenuItem>
           <DropdownMenuCheckboxItem
             checked={tv}
@@ -115,7 +115,7 @@ export function UserMenu() {
           {inXboxApp() && (
             <DropdownMenuItem onClick={changeServer}>
               <Icon icon={ServerIcon} />
-              Change server…
+              Change server
             </DropdownMenuItem>
           )}
           <DropdownMenuItem onClick={logout}>

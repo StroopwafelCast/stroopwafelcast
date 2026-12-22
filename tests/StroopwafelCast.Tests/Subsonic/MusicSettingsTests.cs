@@ -109,6 +109,7 @@ public sealed class MusicSettingsTests : IAsyncLifetime
         var after = await admin.GetFromJsonAsync<JsonElement>("/api/admin/music", Ct);
         Assert.False(after.GetProperty("musicApps").GetBoolean());
         Assert.Equal(10, after.GetProperty("conversionGigabytes").GetInt32());
+        Assert.False(after.GetProperty("listenBrainz").GetBoolean());
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync("/api/admin/music", new { conversionGigabytes = 0 }, Ct)).StatusCode);
     }
 

@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { $api, ApiError, fetchClient, unwrap, type Schemas } from "@/api/client"
 import { navigationQuery } from "@/api/queries"
-import { CopyText } from "@/components/copy-text"
 import { Icon } from "@/components/icon"
 import {
   AlertDialog,
@@ -15,7 +14,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -37,9 +35,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { UserAvatar } from "@/components/user-avatar"
 import { formatBytes, formatRelative } from "@/lib/format"
-import { CheckIcon } from "@/lib/icons"
+import { InfoIcon } from "@/lib/icons"
 
 type Settings = Schemas["MusicSettingsDto"]
 type AppUser = Schemas["MusicAppUser"]
@@ -50,8 +53,8 @@ const appsQuery = $api.queryOptions("get", "/api/admin/music/apps")
 const metadataQuery = $api.queryOptions("get", "/api/admin/metadata")
 
 /**
- * Administration → Music: music apps (the Subsonic API) and who uses them, where lyrics come from, and the space for
- * converted songs. Everything is saved as it's picked, but for the LRCLIB address.
+ * Administration → Music: music apps (the Subsonic API) and who uses them, where lyrics come from, ListenBrainz, and
+ * the space for converted songs. Everything is saved as it's picked, but for the LRCLIB address.
  */
 export function MusicPanel() {
   const settings = useQuery(settingsQuery)
@@ -73,6 +76,7 @@ export function MusicPanel() {
     <div className="flex flex-col gap-6 p-4">
       <MusicApps settings={settings.data} />
       <Lyrics settings={metadata.data} />
+      <PlayHistory settings={settings.data} />
       <Conversions settings={settings.data} />
     </div>
   )
@@ -94,7 +98,7 @@ function useSaveSettings() {
       unwrap(fetchClient.PUT("/api/admin/music", { body })),
     onSuccess: (saved) => {
       queryClient.setQueryData(settingsQuery.queryKey, saved)
-      // Account… offers Subsonic API only while music apps are allowed.
+      // Account offers Subsonic API and ListenBrainz only while they are allowed.
       void queryClient.invalidateQueries({
         queryKey: navigationQuery().queryKey,
       })
@@ -121,21 +125,7 @@ function MusicApps({ settings }: { settings: Settings }) {
         <FieldLabel htmlFor={id} className="font-normal">
           Subsonic API
         </FieldLabel>
-        {on && (
-          <Badge
-            variant="outline"
-            className="border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
-          >
-            <Icon icon={CheckIcon} />
-            Enabled
-          </Badge>
-        )}
       </Field>
-      {on && (
-        <div className="max-w-sm">
-          <CopyText label="Server" value={window.location.origin} />
-        </div>
-      )}
       <AppUsers />
     </Section>
   )
@@ -360,6 +350,38 @@ function Lyrics({ settings }: { settings: Metadata }) {
           </Field>
         </form>
       )}
+    </Section>
+  )
+}
+
+/** People connect their own account in Account. */
+function PlayHistory({ settings }: { settings: Settings }) {
+  const id = useId()
+  const save = useSaveSettings()
+  return (
+    <Section title="Play history">
+      <Field orientation="horizontal" className="w-fit">
+        <Switch
+          id={id}
+          checked={
+            (save.isPending ? save.variables.listenBrainz : null) ??
+            settings.listenBrainz
+          }
+          disabled={save.isPending}
+          onCheckedChange={(listenBrainz) => save.mutate({ listenBrainz })}
+        />
+        <Tooltip>
+          <TooltipTrigger
+            render={<FieldLabel htmlFor={id} className="font-normal" />}
+          >
+            Let people connect ListenBrainz
+            <Icon icon={InfoIcon} className="size-3.5 text-muted-foreground" />
+          </TooltipTrigger>
+          <TooltipContent className="block">
+            Each person connects their own account in Account → ListenBrainz.
+          </TooltipContent>
+        </Tooltip>
+      </Field>
     </Section>
   )
 }

@@ -1177,6 +1177,72 @@
         }
       }
     },
+    "/api/auth/me/listenbrainz": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListenBrainzResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectListenBrainzRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListenBrainzResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/admin/sign-in": {
       "get": {
         "tags": [
@@ -8381,6 +8447,17 @@
           }
         }
       },
+      "ConnectListenBrainzRequest": {
+        "required": [
+          "token"
+        ],
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        }
+      },
       "CreateCollectionRequest": {
         "required": [
           "name",
@@ -12185,6 +12262,24 @@
           }
         }
       },
+      "ListenBrainzResponse": {
+        "required": [
+          "username",
+          "connected"
+        ],
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "connected": {
+            "type": "boolean"
+          }
+        }
+      },
       "LiveChannel": {
         "required": [
           "id",
@@ -12753,7 +12848,8 @@
         "required": [
           "musicApps",
           "conversionGigabytes",
-          "conversionBytes"
+          "conversionBytes",
+          "listenBrainz"
         ],
         "type": "object",
         "properties": {
@@ -12767,6 +12863,9 @@
           "conversionBytes": {
             "type": "integer",
             "format": "int64"
+          },
+          "listenBrainz": {
+            "type": "boolean"
           }
         }
       },
@@ -12774,7 +12873,8 @@
         "required": [
           "liveTv",
           "radio",
-          "musicApps"
+          "musicApps",
+          "listenBrainz"
         ],
         "type": "object",
         "properties": {
@@ -12785,6 +12885,9 @@
             "type": "boolean"
           },
           "musicApps": {
+            "type": "boolean"
+          },
+          "listenBrainz": {
             "type": "boolean"
           }
         }
@@ -15630,6 +15733,12 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "listenBrainz": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },

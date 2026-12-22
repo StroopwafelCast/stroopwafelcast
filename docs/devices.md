@@ -29,7 +29,7 @@
 
 ## The web app
 
-- The menu under the person's name → **Account…** → **Devices** (`components/account/devices.tsx`). The notice of one's own sign-in opens it there.
+- The menu under the person's name → **Account** → **Devices** (`components/account/devices.tsx`). The notice of one's own sign-in opens it there.
 - Administration → **Users** → **⋯** → **Sign out everywhere…**, or **Sign out other devices…** on one's own row.
 - The walkthrough gives an empty list of sign-ins to its browsers, because the notices cover what it clicks.
 

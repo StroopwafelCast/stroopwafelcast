@@ -60,6 +60,21 @@ to play from there.
 - If the lyrics are wrong, an administrator can choose other lyrics with the search button in the lyrics view. The
   administrator can also choose **No lyrics**. **Automatic** goes back to the automatic choice.
 
+## ListenBrainz
+
+[ListenBrainz](https://listenbrainz.org) is a free, open service that keeps a history of the songs you play.
+StroopwafelCast can send your plays to your account there.
+
+1. An administrator turns on **Let people connect ListenBrainz** in Administration → **Music**.
+2. Go to your name in the top bar → **Account** → **ListenBrainz**.
+3. Click **Get your token** and copy the user token from ListenBrainz.
+4. Paste the token and click **Connect**.
+
+StroopwafelCast sends a song after you play half of it, or 4 minutes. This includes songs that you play in a
+[music app](music-apps.md). If ListenBrainz is not available, StroopwafelCast keeps your plays and sends them later. Turn
+off ListenBrainz in the music app itself, or your account gets each play two times. **Disconnect** stops this. Your history
+on ListenBrainz stays.
+
 ## Converted songs
 
 StroopwafelCast converts a song if your browser or music app cannot play it, or if the app asks for a lower bitrate. It

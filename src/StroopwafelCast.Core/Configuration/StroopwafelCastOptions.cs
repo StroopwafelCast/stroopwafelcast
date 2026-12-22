@@ -128,6 +128,7 @@ public sealed class MusicInfoOptions
     public string CommonsUrl { get; set; } = "https://commons.wikimedia.org/";
     public string DeezerUrl { get; set; } = "https://api.deezer.com/";
     public string CoverArtUrl { get; set; } = "https://coverartarchive.org/";
+    public string ListenBrainzUrl { get; set; } = "https://api.listenbrainz.org/";
 
     /// <summary>MusicBrainz asks for at most one request a second.</summary>
     public double MusicBrainzPerSecond { get; set; } = 1;

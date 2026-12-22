@@ -46,7 +46,7 @@ public static class AuthEndpoints
 
         group.MapPost("/password", ChangePasswordAsync).RequireAuthorization().RequireRateLimiting(LoginRateLimitPolicy);
 
-        // Everyone's own display name and picture (the top bar's Account…); admins change anyone's in Users.
+        // Everyone's own display name and picture (the top bar's Account); admins change anyone's in Users.
         group.MapPut("/me", UpdateProfileAsync).RequireAuthorization();
         // The picture itself as the body, as for an admin's PUT /api/users/{id}/image.
         group.MapPut("/me/image", SetOwnImageAsync).RequireAuthorization().ExcludeFromDescription();
@@ -59,6 +59,7 @@ public static class AuthEndpoints
 
         group.MapTwoFactorEndpoints();
         group.MapDeviceEndpoints();
+        group.MapListenBrainzEndpoints();
 
         // Signing a TV in with a code a signed-in phone approves (CodeSignInEndpoints).
         group.MapCodeSignInEndpoints();
