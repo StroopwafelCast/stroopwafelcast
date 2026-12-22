@@ -1,0 +1,39 @@
+# Looks for known security problems in the released image each week, also when nothing here changed: Ubuntu's packages,
+# .NET, ffmpeg's libraries and the npm and NuGet packages. Only problems that have a fix are reported, in Security →
+# Code scanning. A new image (a release) is what fixes them, since each build takes the newest packages.
+name: Image scan
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  scan:
+    name: Scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      # From its GitHub release, checked against its checksum.
+      - name: Get Grype
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/grype.tar.gz" \
+            https://github.com/anchore/grype/releases/download/v0.124.0/grype_0.124.0_linux_amd64.tar.gz
+          echo "eac3d7bfde660dcf286c32da3e470e1dd957fe5fe31bf4b32967587b35fb28fe  $RUNNER_TEMP/grype.tar.gz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/grype.tar.gz" -C "$RUNNER_TEMP" grype
+
+      - name: Scan the released image
+        run: |
+          "$RUNNER_TEMP/grype" registry:ghcr.io/stroopwafelcast/stroopwafelcast:latest --only-fixed \
+            -o table -o "sarif=$RUNNER_TEMP/image.sarif"
+
+      - uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: ${{ runner.temp }}/image.sarif
+          category: image
