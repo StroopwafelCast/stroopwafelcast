@@ -36,6 +36,10 @@ service on Windows, and plays in the browser: on a computer, a phone or a TV.
 `http://localhost:8097`. It runs as a service, so it starts with the computer. TV and radio sticks need the Docker
 version on Linux.
 
+**On a Synology NAS** (DSM 7.2 or newer, Intel or AMD): download `StroopwafelCast-…-synology-x86_64.spk` from the
+[latest release](https://github.com/StroopwafelCast/stroopwafelcast/releases/latest) and choose **Manual Install** in
+Package Center. The [guide](docs/guide/synology.md) has the steps.
+
 **With Docker** you need Docker Compose, on an x86-64 computer that stays on (a PC, mini PC or NAS).
 
 1. Make a folder and put [`compose.yaml`](compose.yaml) in it (`curl -O https://stroopwafelcast.org/compose.yaml`).

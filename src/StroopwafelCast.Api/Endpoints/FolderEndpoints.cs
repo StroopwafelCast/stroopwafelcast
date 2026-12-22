@@ -32,8 +32,10 @@ public static class FolderEndpoints
         var recordings = recorder.FolderOf(await recorder.GetAsync(ct));
         var mounts = await Task.Run(MountTable.All, ct);
         var inContainer = Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") == "true";
+        // Set by the Synology package (synology/scripts/start-stop-status).
+        var synologyRoot = Environment.GetEnvironmentVariable("STROOPWAFELCAST_PACKAGE") == "synology" ? "/" : null;
         // Stat calls on a share that hangs mustn't hold the dialog: what's known after a few seconds.
-        var places = await Task.Run(() => FolderBrowser.Places(paths.DataDir, recordings, folders, mounts, inContainer), CancellationToken.None)
+        var places = await Task.Run(() => FolderBrowser.Places(paths.DataDir, recordings, folders, mounts, inContainer, synologyRoot), CancellationToken.None)
             .WaitAsync(FolderBrowser.Timeout, ct);
         return places.Select(p => new BrowsePlaceResponse(p.Label, p.Path, p.Group, p.Network, p.ServerData)).ToList();
     }

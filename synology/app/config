@@ -1,0 +1,14 @@
+{
+  ".url": {
+    "org.stroopwafelcast": {
+      "title": "StroopwafelCast",
+      "desc": "StroopwafelCast",
+      "icon": "images/stroopwafelcast-{0}.png",
+      "type": "url",
+      "protocol": "http",
+      "port": "8097",
+      "url": "/",
+      "allUsers": true
+    }
+  }
+}
