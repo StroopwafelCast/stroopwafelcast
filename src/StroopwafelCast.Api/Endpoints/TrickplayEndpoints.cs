@@ -1,3 +1,4 @@
+using StroopwafelCast.Api.Auth;
 using StroopwafelCast.Core.Discs;
 using StroopwafelCast.Core.Trickplay;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -10,7 +11,7 @@ public static class TrickplayEndpoints
 {
     public static void MapTrickplayEndpoints(this IEndpointRouteBuilder api)
     {
-        var files = api.MapGroup("/files/{id:guid}/trickplay").WithTags("Playback").RequireAuthorization();
+        var files = api.MapGroup("/files/{id:guid}/trickplay").WithTags("Playback").RequireAuthorization().RequireFileAccess();
         files.MapGet("", InfoAsync);
         files.MapGet("/{sheet:int}.webp", SheetAsync).ExcludeFromDescription();
     }

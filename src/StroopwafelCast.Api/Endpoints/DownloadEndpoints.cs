@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using StroopwafelCast.Api.Auth;
 using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.IO;
 using StroopwafelCast.Core.Playback;
@@ -16,7 +17,7 @@ public static class DownloadEndpoints
 {
     public static void MapDownloadEndpoints(this IEndpointRouteBuilder api)
     {
-        api.MapPost("/files/{id:guid}/downloads", RequestAsync).WithTags("Downloads").RequireAuthorization();
+        api.MapPost("/files/{id:guid}/downloads", RequestAsync).WithTags("Downloads").RequireAuthorization().RequireFileAccess();
         api.MapPost("/files/versions", VersionsAsync).WithTags("Downloads").RequireAuthorization();
         api.MapPost("/downloads/sizes", SizesAsync).WithTags("Downloads").RequireAuthorization();
         var downloads = api.MapGroup("/downloads/{download}").WithTags("Downloads").RequireAuthorization();
@@ -168,7 +169,7 @@ public static class DownloadEndpoints
     {
         var ids = request.Ids?.Distinct().ToList() ?? [];
         if (ids.Count > 2000) return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, title: "At most 2000 ids.");
-        var found = await db.MediaFiles.AsNoTracking().Where(f => ids.Contains(f.Id) && f.MissingSince == null)
+        var found = await db.MediaFiles.AsNoTracking().Where(f => ids.Contains(f.Id) && f.MissingSince == null && db.Items.Any(i => i.Id == f.ItemId))
             .Select(f => new { f.Id, f.Size, f.ModifiedAt }).ToListAsync(ct);
         var versions = found.ToDictionary(f => f.Id, f => FileVersion.Of(f.Id, f.Size, f.ModifiedAt));
         return TypedResults.Ok(ids.Select(id => new FileVersionInfo(id, versions.GetValueOrDefault(id))).ToList());
@@ -180,10 +181,11 @@ public static class DownloadEndpoints
     /// names; none given: every track an MP4 holds is copied) converted. An item without a file has no sizes.
     /// </summary>
     private static async Task<Results<Ok<List<ItemDownloadSizes>>, ProblemHttpResult>> SizesAsync(
-        DownloadSizesRequest request, PlaybackService playback, DownloadSizes sizes, TranscodeHardware hardware, CancellationToken ct)
+        DownloadSizesRequest request, StroopwafelCastDbContext db, PlaybackService playback, DownloadSizes sizes, TranscodeHardware hardware, CancellationToken ct)
     {
         var ids = request.ItemIds?.Distinct().ToList() ?? [];
         if (ids.Count > 1000) return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, title: "At most 1000 ids.");
+        var seen = (await db.Items.Where(i => ids.Contains(i.Id)).Select(i => i.Id).ToListAsync(ct)).ToHashSet();
         var encoder = (await hardware.GetAsync(ct)).Encoder;
         var converts = DownloadSizes.Converts(request.PlayableAudio);
         var answers = new ItemDownloadSizes[ids.Count];
@@ -194,6 +196,7 @@ public static class DownloadEndpoints
                 PlaybackSource source;
                 try
                 {
+                    if (!seen.Contains(id)) throw new PlaybackException(SourceProblem.NotFound, "No such item.");
                     source = await playback.ForItemAsync(id, null, token);
                 }
                 catch (PlaybackException)

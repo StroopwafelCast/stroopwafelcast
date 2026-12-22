@@ -27,9 +27,9 @@ public static class MusicEndpoints
         music.MapGet("/{libraryId:guid}/artists", ArtistsAsync);
         music.MapGet("/{libraryId:guid}/tracks", TracksAsync);
         music.MapGet("/albums/{id:guid}", AlbumAsync);
-        music.MapGet("/artists/{id:guid}", ArtistAsync);
+        music.MapGet("/artists/{id:guid}", ArtistAsync).RequireItemAccess();
         music.MapPost("/tracks/lookup", LookupAsync);
-        music.MapGet("/tracks/{id:guid}/lyrics", LyricsAsync);
+        music.MapGet("/tracks/{id:guid}/lyrics", LyricsAsync).RequireItemAccess();
         music.MapPut("/tracks/{id:guid}/lyrics", ChooseLyricsAsync).RequireAuthorization(Policies.Admin);
         music.MapGet("/lyrics/search", SearchLyricsAsync).RequireAuthorization(Policies.Admin);
         music.MapPost("/plays", PlayedAsync);

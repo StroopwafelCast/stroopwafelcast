@@ -1901,6 +1901,11 @@ namespace StroopwafelCast.Core.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("AllLibraries")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
@@ -1919,6 +1924,11 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.Property<DateTime?>("LastLoginAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("LiveTv")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
                     b.Property<string>("NormalizedUsername")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -1931,6 +1941,11 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.Property<string>("ProtectedAppPassword")
                         .HasMaxLength(1024)
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("Radio")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
 
                     b.Property<string>("SecurityStamp")
                         .IsRequired()
@@ -2010,6 +2025,21 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.HasIndex("UserId", "LastPlayedAt");
 
                     b.ToTable("UserItemData");
+                });
+
+            modelBuilder.Entity("StroopwafelCast.Core.Entities.UserLibrary", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("LibraryId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("UserId", "LibraryId");
+
+                    b.HasIndex("LibraryId");
+
+                    b.ToTable("UserLibraries");
                 });
 
             modelBuilder.Entity("StroopwafelCast.Core.Entities.UserStationFavorite", b =>
@@ -2397,6 +2427,21 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.HasOne("StroopwafelCast.Core.Entities.MediaItem", null)
                         .WithMany()
                         .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("StroopwafelCast.Core.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("StroopwafelCast.Core.Entities.UserLibrary", b =>
+                {
+                    b.HasOne("StroopwafelCast.Core.Entities.Library", null)
+                        .WithMany()
+                        .HasForeignKey("LibraryId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 

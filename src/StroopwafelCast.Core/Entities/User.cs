@@ -25,6 +25,17 @@ public sealed class User
     public bool IsAdmin { get; set; }
 
     /// <summary>
+    /// Has every library, also ones added later. Off: only their <see cref="UserLibrary"/> rows. Administrators always
+    /// have everything, whatever this and the two below say.
+    /// </summary>
+    public bool AllLibraries { get; set; } = true;
+
+    /// <summary>Has Live TV: channels, guide and recordings.</summary>
+    public bool LiveTv { get; set; } = true;
+
+    public bool Radio { get; set; } = true;
+
+    /// <summary>
     /// The password music apps sign in with (the Subsonic API), encrypted (<c>ISecretProtector</c>): apps send
     /// md5(password + salt), which needs it readable, so it's a password of its own, never the account's. Null: none.
     /// </summary>

@@ -37,10 +37,15 @@ public static class ScanEndpoints
         var scans = api.MapGroup("/scans").WithTags("Scans").RequireAuthorization();
 
         // Everyone may see progress (the library page shows "Scanning…"); starting and stopping is for admins.
-        scans.MapGet("/", (ScanProgress progress, LibraryWatcher watcher, FfmpegLocator ffmpeg, MetadataService metadata, TmdbStatus tmdb, TranscodeHardware hardware,
-            Remuxer remuxer) =>
-            new ScansResponse(progress.Generation, new FfprobeStatus(ffmpeg.FfprobePath is not null, ffmpeg.Version),
-                TmdbOf(metadata, tmdb), TranscodingOf(ffmpeg, hardware, remuxer), progress.Snapshot(), watcher.Waiting()));
+        // Of their own libraries: a scan's current path names what's in it.
+        scans.MapGet("/", async (StroopwafelCastDbContext db, ScanProgress progress, LibraryWatcher watcher, FfmpegLocator ffmpeg, MetadataService metadata, TmdbStatus tmdb, TranscodeHardware hardware,
+            Remuxer remuxer, CancellationToken ct) =>
+        {
+            var own = db.Access.Libraries is null ? null : await db.Libraries.Select(l => l.Id).ToListAsync(ct);
+            return new ScansResponse(progress.Generation, new FfprobeStatus(ffmpeg.FfprobePath is not null, ffmpeg.Version),
+                TmdbOf(metadata, tmdb), TranscodingOf(ffmpeg, hardware, remuxer), 
+                progress.Snapshot().Where(s => own?.Contains(s.LibraryId) ?? true).ToList(), watcher.Waiting().Where(w => own?.Contains(w.LibraryId) ?? true).ToList());
+        });
 
         scans.MapPost("/", async (StroopwafelCastDbContext db, ScanQueue queue, CancellationToken ct) =>
         {

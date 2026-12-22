@@ -15,6 +15,7 @@ public static class SubsonicLyrics
     public static async Task<IResult> BySongIdAsync(SubsonicRequest r)
     {
         var id = r.RequiredId();
+        if (!await r.Db.Items.AnyAsync(t => t.Id == id, r.Ct)) throw new SubsonicException(70, "No such song.");
         var lyrics = await r.Service<LyricsService>().GetAsync(id, r.Ct) ?? throw new SubsonicException(70, "No such song.");
         var list = new SubsonicNode("lyricsList");
         if (lyrics.Lines is not { Count: > 0 } && lyrics.Text is null) return SubsonicResult.Ok(list.List("structuredLyrics", []));

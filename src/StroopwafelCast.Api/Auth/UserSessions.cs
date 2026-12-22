@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Security.Claims;
 using StroopwafelCast.Core.Data;
+using StroopwafelCast.Core.Libraries;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
@@ -15,7 +16,8 @@ namespace StroopwafelCast.Api.Auth;
 /// </summary>
 public sealed class UserSessions(IDbContextFactory<StroopwafelCastDbContext> dbFactory)
 {
-    public sealed record Session(string Username, bool IsAdmin, string Stamp);
+    /// <param name="Access">What they see and play; everything for administrators.</param>
+    public sealed record Session(string Username, bool IsAdmin, string Stamp, LibraryAccess Access);
 
     private readonly ConcurrentDictionary<Guid, Session?> _cache = new();
     private long _generation;
@@ -28,12 +30,30 @@ public sealed class UserSessions(IDbContextFactory<StroopwafelCastDbContext> dbF
         // A change made while this read runs must not be overwritten by what it read.
         var generation = Interlocked.Read(ref _generation);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var session = await db.Users.AsNoTracking().Where(u => u.Id == userId)
-            .Select(u => new Session(u.Username, u.IsAdmin, u.SecurityStamp))
-            .SingleOrDefaultAsync(ct);
+        var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == userId, ct);
+        var libraries = user is { IsAdmin: false, AllLibraries: false }
+            ? await db.UserLibraries.Where(l => l.UserId == userId).Select(l => l.LibraryId).ToListAsync(ct)
+            : null;
+        var session = user is null ? null : new Session(user.Username, user.IsAdmin, user.SecurityStamp,
+            user.IsAdmin ? LibraryAccess.Everything : new LibraryAccess(libraries, user.LiveTv, user.Radio));
         if (Interlocked.Read(ref _generation) == generation)
             _cache[userId] = session;
         return session;
+    }
+
+    /// <summary>What a user sees and plays; nothing for one that's gone.</summary>
+    public async ValueTask<LibraryAccess> AccessAsync(Guid userId, CancellationToken ct) =>
+        (await GetAsync(userId, ct))?.Access ?? LibraryAccess.Nothing;
+
+    /// <summary>
+    /// What a request's database context sees. Nobody signed in: nothing (the Subsonic API signs in later and sets it
+    /// itself). Signing in just read the user, so this comes from the cache but for a change at that very moment.
+    /// </summary>
+    public LibraryAccess AccessOf(ClaimsPrincipal principal)
+    {
+        if (principal.Identity?.IsAuthenticated != true || !Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var id))
+            return LibraryAccess.Nothing;
+        return AccessAsync(id, CancellationToken.None).AsTask().GetAwaiter().GetResult();
     }
 
     public void Forget(Guid userId)

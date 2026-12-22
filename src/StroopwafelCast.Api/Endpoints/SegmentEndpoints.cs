@@ -1,3 +1,4 @@
+using StroopwafelCast.Api.Auth;
 using StroopwafelCast.Core.Segments;
 using Microsoft.AspNetCore.Http.HttpResults;
 
@@ -7,7 +8,7 @@ namespace StroopwafelCast.Api.Endpoints;
 public static class SegmentEndpoints
 {
     public static void MapSegmentEndpoints(this IEndpointRouteBuilder api) =>
-        api.MapGroup("/files/{id:guid}/segments").WithTags("Playback").RequireAuthorization().MapGet("", InfoAsync);
+        api.MapGroup("/files/{id:guid}/segments").WithTags("Playback").RequireAuthorization().RequireFileAccess().MapGet("", InfoAsync);
 
     /// <summary>
     /// A file's intro and credits so far (chapters named so, else what the background pass found). Not complete while
