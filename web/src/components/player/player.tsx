@@ -131,9 +131,14 @@ const ACTIVITY_METHOD: Record<
   transcode: "Transcode",
 }
 
-/** One per player: the server keeps one stream per session (a seek replaces it). */
+/**
+ * One per player: the server keeps one stream per session (a seek replaces it). Not randomUUID, which browsers have
+ * only on HTTPS and localhost.
+ */
 const newSession = () =>
-  Math.random().toString(36).slice(2) + Date.now().toString(36)
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+    b.toString(16).padStart(2, "0")
+  ).join("")
 const STALL_AFTER = 15_000
 const NO_CUES: Cue[] = []
 /** A converted stream paused this long restarts on play: the server ends an ffmpeg that can't write for 10 minutes. */
