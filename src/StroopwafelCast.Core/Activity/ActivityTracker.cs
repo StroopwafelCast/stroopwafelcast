@@ -35,7 +35,11 @@ public sealed record ActivitySession(
     string? UserAgent,
     DateTime StartedAt,
     DateTime LastSeen,
-    DateTime? Until = null);
+    DateTime? Until = null)
+{
+    /// <summary>Where it is by now: players report every 15 s, so while it plays the time since then is added.</summary>
+    public long? PositionAt(DateTime now) => Paused ? PositionTicks : PositionTicks + Math.Max(0, (now - LastSeen).Ticks);
+}
 
 /// <summary>
 /// What's playing now (Administration → System → Activity), in memory: every player reports while it's open, paused

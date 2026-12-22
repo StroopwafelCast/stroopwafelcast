@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react"
 import { Link } from "@tanstack/react-router"
 import { $api, type Schemas } from "@/api/client"
 import { UserAvatar } from "@/components/user-avatar"
@@ -63,11 +64,45 @@ function Thumb({ s }: { s: Session }) {
   )
 }
 
-function SessionRow({ s }: { s: Session }) {
-  const progress =
-    s.positionTicks != null && s.durationTicks
-      ? Math.min(1, s.positionTicks / s.durationTicks)
-      : null
+/** Counts on by itself between the server's answers; `at` is when the last one came. */
+function Progress({
+  position,
+  duration,
+  paused,
+  at,
+}: {
+  position: number
+  duration: number
+  paused: boolean
+  at: number
+}) {
+  const [now, setNow] = useState(at)
+  useEffect(() => {
+    if (paused) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [paused])
+  const since = paused ? 0 : Math.max(0, now - at) / 1000
+  const current = Math.min(duration, position + since)
+  return (
+    <div className="flex items-center gap-2">
+      <div className="h-1 w-40 max-w-full overflow-hidden rounded-full bg-muted">
+        <div
+          className="h-full bg-foreground/60"
+          style={{ width: `${Math.round((current / duration) * 100)}%` }}
+        />
+      </div>
+      <span
+        className="text-[0.6875rem] text-muted-foreground tabular-nums"
+        data-testid="activity-position"
+      >
+        {formatClock(current)} / {formatClock(duration)}
+      </span>
+    </div>
+  )
+}
+
+function SessionRow({ s, at }: { s: Session; at: number }) {
   return (
     <li
       className="flex items-center gap-3 px-3 py-2"
@@ -82,19 +117,13 @@ function SessionRow({ s }: { s: Session }) {
         {s.subtitle && (
           <div className="truncate text-muted-foreground">{s.subtitle}</div>
         )}
-        {progress !== null && (
-          <div className="flex items-center gap-2">
-            <div className="h-1 w-40 max-w-full overflow-hidden rounded-full bg-muted">
-              <div
-                className="h-full bg-foreground/60"
-                style={{ width: `${Math.round(progress * 100)}%` }}
-              />
-            </div>
-            <span className="text-[0.6875rem] text-muted-foreground tabular-nums">
-              {formatClock(s.positionTicks! / TICKS)} /{" "}
-              {formatClock(s.durationTicks! / TICKS)}
-            </span>
-          </div>
+        {s.positionTicks != null && !!s.durationTicks && (
+          <Progress
+            position={s.positionTicks / TICKS}
+            duration={s.durationTicks / TICKS}
+            paused={s.paused}
+            at={at}
+          />
         )}
         {s.how && (
           <div className="truncate text-[0.6875rem] text-muted-foreground">
@@ -163,7 +192,11 @@ export function ActivityPanel() {
       ) : (
         <ul className="divide-y rounded-md border">
           {a.sessions.map((s) => (
-            <SessionRow key={`${s.user.id}-${s.player}`} s={s} />
+            <SessionRow
+              key={`${s.user.id}-${s.player}`}
+              s={s}
+              at={activity.dataUpdatedAt}
+            />
           ))}
         </ul>
       )}
