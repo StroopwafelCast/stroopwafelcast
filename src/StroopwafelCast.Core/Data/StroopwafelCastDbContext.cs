@@ -26,6 +26,7 @@ public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbC
     public DbSet<User> Users => Set<User>();
     public DbSet<UserLibrary> UserLibraries => Set<UserLibrary>();
     public DbSet<AppSession> AppSessions => Set<AppSession>();
+    public DbSet<TwoFactorRecoveryCode> TwoFactorRecoveryCodes => Set<TwoFactorRecoveryCode>();
     public DbSet<ServerSetting> ServerSettings => Set<ServerSetting>();
     public DbSet<Library> Libraries => Set<Library>();
     public DbSet<LibraryFolder> LibraryFolders => Set<LibraryFolder>();
@@ -131,6 +132,13 @@ public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbC
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Library>().WithMany().HasForeignKey(x => x.LibraryId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => x.LibraryId);
+        });
+
+        b.Entity<TwoFactorRecoveryCode>(e =>
+        {
+            e.HasKey(x => new { x.UserId, x.Hash });
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.Hash).HasMaxLength(32);
         });
 
         b.Entity<AppSession>(e =>

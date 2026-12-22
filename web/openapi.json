@@ -915,6 +915,172 @@
         }
       }
     },
+    "/api/auth/me/two-factor": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwoFactorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TurnOnTwoFactorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/me/two-factor/secret": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwoFactorPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwoFactorSecretResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/me/two-factor/off": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwoFactorPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/me/two-factor/recovery-codes": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwoFactorPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/sign-in": {
       "get": {
         "tags": [
@@ -1158,6 +1324,42 @@
           },
           "required": true
         },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/users/{id}/two-factor": {
+      "delete": {
+        "tags": [
+          "Users"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
           "204": {
             "description": "No Content"
@@ -12020,6 +12222,12 @@
           },
           "rememberMe": {
             "type": "boolean"
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -12173,7 +12381,8 @@
           "username",
           "displayName",
           "isAdmin",
-          "imageHash"
+          "imageHash",
+          "twoFactorSetup"
         ],
         "type": "object",
         "properties": {
@@ -12195,6 +12404,9 @@
               "null",
               "string"
             ]
+          },
+          "twoFactorSetup": {
+            "type": "boolean"
           }
         }
       },
@@ -15058,6 +15270,20 @@
           "Cancelled"
         ]
       },
+      "RecoveryCodesResponse": {
+        "required": [
+          "codes"
+        ],
+        "type": "object",
+        "properties": {
+          "codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "ScanIssueKind": {
         "enum": [
           "Unparsed",
@@ -15874,13 +16100,21 @@
           "adminsFromAnywhere": {
             "type": "boolean",
             "default": false
+          },
+          "adminsNeedTwoFactor": {
+            "type": "boolean",
+            "default": false
+          },
+          "twoFactor": {
+            "$ref": "#/components/schemas/TwoFactorRequirement"
           }
         }
       },
       "SignInVia": {
         "enum": [
           "Password",
-          "MusicApp"
+          "MusicApp",
+          "Code"
         ]
       },
       "SongLyrics": {
@@ -16274,6 +16508,12 @@
             "type": "string"
           },
           "deviceName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "code": {
             "type": [
               "null",
               "string"
@@ -17016,6 +17256,25 @@
           }
         }
       },
+      "TurnOnTwoFactorRequest": {
+        "required": [
+          "password",
+          "secret",
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        }
+      },
       "TvheadendServerResponse": {
         "required": [
           "name",
@@ -17033,6 +17292,60 @@
           "checkedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "TwoFactorPasswordRequest": {
+        "required": [
+          "password"
+        ],
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string"
+          }
+        }
+      },
+      "TwoFactorRequirement": {
+        "enum": [
+          "NotRequired",
+          "Administrators",
+          "Everyone"
+        ],
+        "default": "NotRequired"
+      },
+      "TwoFactorResponse": {
+        "required": [
+          "enabled",
+          "required",
+          "recoveryCodesLeft"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "recoveryCodesLeft": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "TwoFactorSecretResponse": {
+        "required": [
+          "secret",
+          "uri"
+        ],
+        "type": "object",
+        "properties": {
+          "secret": {
+            "type": "string"
+          },
+          "uri": {
+            "type": "string"
           }
         }
       },
@@ -17410,7 +17723,8 @@
           "createdAt",
           "lastLoginAt",
           "imageHash",
-          "access"
+          "access",
+          "twoFactor"
         ],
         "type": "object",
         "properties": {
@@ -17446,6 +17760,9 @@
           },
           "access": {
             "$ref": "#/components/schemas/UserAccess"
+          },
+          "twoFactor": {
+            "type": "boolean"
           }
         }
       },

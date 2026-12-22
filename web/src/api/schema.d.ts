@@ -1285,6 +1285,215 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/me/two-factor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TwoFactorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TurnOnTwoFactorRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RecoveryCodesResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/me/two-factor/secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TwoFactorPasswordRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TwoFactorSecretResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/me/two-factor/off": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TwoFactorPasswordRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/me/two-factor/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TwoFactorPasswordRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RecoveryCodesResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/sign-in": {
         parameters: {
             query?: never;
@@ -1596,6 +1805,57 @@ export interface paths {
         };
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{id}/two-factor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -9321,6 +9581,7 @@ export interface components {
             username: string;
             password: string;
             rememberMe: boolean;
+            code?: null | string;
         };
         LogPage: {
             name: string;
@@ -9365,6 +9626,7 @@ export interface components {
             displayName: string;
             isAdmin: boolean;
             imageHash: null | string;
+            twoFactorSetup: boolean;
         };
         MetadataSettingsDto: {
             defaultLanguage: string;
@@ -10056,6 +10318,9 @@ export interface components {
         };
         /** @enum {unknown} */
         RecordingStatus: "Scheduled" | "Recording" | "Done" | "Failed" | "Cancelled";
+        RecoveryCodesResponse: {
+            codes: string[];
+        };
         /** @enum {unknown} */
         ScanIssueKind: "Unparsed" | "Unnumbered" | "Duplicate" | "OnlyExtras" | "EmptyFolder" | "MultipleVideos" | "YearMismatch" | "Unreadable" | "Offline" | "PlaylistIncomplete" | "ProbeFailed" | "NoMatch" | "EpisodesNotOnTmdb";
         /** @enum {unknown} */
@@ -10291,9 +10556,12 @@ export interface components {
             codesFromAnywhere: boolean;
             /** @default false */
             adminsFromAnywhere: boolean;
+            /** @default false */
+            adminsNeedTwoFactor: boolean;
+            twoFactor?: components["schemas"]["TwoFactorRequirement"];
         };
         /** @enum {unknown} */
-        SignInVia: "Password" | "MusicApp";
+        SignInVia: "Password" | "MusicApp" | "Code";
         SongLyrics: {
             source: components["schemas"]["LyricsSource"];
             lines: null | components["schemas"]["LyricLine"][];
@@ -10378,6 +10646,7 @@ export interface components {
             username: string;
             password: string;
             deviceName?: null | string;
+            code?: null | string;
         };
         TokenResponse: {
             token: string;
@@ -10559,11 +10828,34 @@ export interface components {
             multiplex: null | string;
             signal: null | components["schemas"]["SignalLevel"];
         };
+        TurnOnTwoFactorRequest: {
+            password: string;
+            secret: string;
+            code: string;
+        };
         TvheadendServerResponse: {
             name: string;
             version: string;
             /** Format: date-time */
             checkedAt: string;
+        };
+        TwoFactorPasswordRequest: {
+            password: string;
+        };
+        /**
+         * @default NotRequired
+         * @enum {unknown}
+         */
+        TwoFactorRequirement: "NotRequired" | "Administrators" | "Everyone";
+        TwoFactorResponse: {
+            enabled: boolean;
+            required: boolean;
+            /** Format: int32 */
+            recoveryCodesLeft: number;
+        };
+        TwoFactorSecretResponse: {
+            secret: string;
+            uri: string;
         };
         UnpauseRequest: {
             key: string;
@@ -10665,6 +10957,7 @@ export interface components {
             lastLoginAt: null | string;
             imageHash: null | string;
             access: components["schemas"]["UserAccess"];
+            twoFactor: boolean;
         };
         ValidatePathRequest: {
             path: string;

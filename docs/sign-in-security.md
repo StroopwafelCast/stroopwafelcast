@@ -25,6 +25,7 @@
 
 ## Administrators away from home
 
+- Two-factor authentication, who must have it, and the choice **From anywhere with two-factor authentication** for administrators: [Two-factor authentication](two-factor.md).
 - `SignInSettings.AdminsFromAnywhere` (default off). The password is checked first, then a right password for an administrator away from home is treated as a wrong one: the same 401, counted towards the pause, so a bot can't tell it guessed right. The log says `Refused administrator {Username} from {Address}: administrators sign in at home only (Administration → Sign-in)`. Away from home with the setting off, every 401 reads "Invalid username or password. Administrators can only sign in at home." (the rule isn't secret; which accounts are administrators is).
 
 ## The pause (`Api/Auth/SignInGuard.cs`, in memory)
@@ -64,13 +65,13 @@ Typed usernames are logged with control characters replaced (no forged lines) an
 ## Administration → Sign-in
 
 - `GET /api/admin/sign-in` (admins): `settings`, `you` (address, atHome), `paused` (key, username, until, pauses), `failures` (newest first). `PUT /api/admin/sign-in` the settings (`ServerSetting` `signIn`, `SignInSettingsStore`, cached). `POST /api/admin/sign-in/unpause {key}`: 204, 404 when it isn't paused.
-- `components/admin/sign-in-panel.tsx`, under People: This device, two radio groups (shadcn `radio-group`, added for this) saved as picked, Paused accounts with Unpause (when any), Failed sign-ins (When, Name, Address, Where, With); refetched every 10 s.
+- `components/admin/sign-in-panel.tsx`, under People: This device, three radio groups (shadcn `radio-group`, added for this) saved as picked, Paused accounts with Unpause (when any), Failed sign-ins (When, Name, Address, Where, With); refetched every 10 s.
 
 ## Other hardening
 
 - **Headers** (`Infrastructure/SecurityHeadersMiddleware.cs`, right after `UseForwardedHeaders`; only those a response hasn't set, so the live proxy's `CSP: sandbox` stays): `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Content-Security-Policy: frame-ancestors 'self'` (a framed /link page can't be clicked through), `Referrer-Policy: same-origin` (proxy URLs carry tokens), `X-Robots-Tag: noindex, nofollow`. And `web/public/robots.txt`: `Disallow: /`. No full CSP (MSE, blob workers and the DVD VM would need care) and no HSTS (the proxy's to give).
 - **`SubsonicThrottle`** forgets addresses quiet for its minute once it holds more than 1,000 (before, every address stayed).
-- **Not done:** escalating per-address bans (fail2ban does it, and the pause covers the account); persisting pauses over restarts; a full CSP; two-factor sign-in.
+- **Not done:** escalating per-address bans (fail2ban does it, and the pause covers the account); persisting pauses over restarts; a full CSP.
 
 ## Verified (2026-12-03)
 

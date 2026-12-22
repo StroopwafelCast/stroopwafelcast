@@ -47,6 +47,17 @@ public sealed class User
     /// </summary>
     public string? ProtectedAppPassword { get; set; }
 
+    /// <summary>
+    /// The secret of their authenticator app, encrypted (<c>ISecretProtector</c>): checking a code needs it readable.
+    /// Null: no two-factor authentication (docs/two-factor.md).
+    /// </summary>
+    public string? ProtectedTwoFactorSecret { get; set; }
+
+    /// <summary>The time step of the last code used, so a code works only once.</summary>
+    public long TwoFactorStep { get; set; }
+
+    public bool HasTwoFactor => ProtectedTwoFactorSecret is not null;
+
     /// <summary>Their picture (<c>data/images/users/{hash}.jpg</c>, see <c>UserImages</c>), or null.</summary>
     public string? ImageHash { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

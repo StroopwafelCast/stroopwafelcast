@@ -58,7 +58,7 @@ public static class CodeSignInEndpoints
 
     private static async Task<Ok<SignInCodeStatus>> PollAsync(
         SignInCodePollRequest request, SignInCodes codes, StroopwafelCastDbContext db, HttpContext http, KnownDevices knownDevices,
-        ILoggerFactory loggers, CancellationToken ct)
+        SignInSettingsStore settings, ILoggerFactory loggers, CancellationToken ct)
     {
         var outcome = codes.Poll(request.Secret, request.Showing);
         if (outcome.State != SignInCodeState.Approved || outcome.UserId is not { } userId)
@@ -74,7 +74,7 @@ public static class CodeSignInEndpoints
         knownDevices.Remember(http, user.Id);
         SignInLog.Of(loggers).LogInformation("Signed {Username} in on {Device} from {Address} with a code", user.Username,
             outcome.Device ?? "a device", HomeNetwork.AddressOf(http));
-        return TypedResults.Ok(new SignInCodeStatus(SignInCodeState.Approved, MeResponse.From(user)));
+        return TypedResults.Ok(new SignInCodeStatus(SignInCodeState.Approved, MeResponse.From(user, await settings.GetAsync(ct))));
     }
 
     private static Results<Ok<SignInCodeInfo>, ProblemHttpResult> Lookup(
