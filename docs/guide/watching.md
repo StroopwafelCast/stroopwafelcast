@@ -40,7 +40,7 @@ Plex.
 - **Audio:** choose another sound track. StroopwafelCast converts a track that the browser cannot play.
 - **Chapters:** if the file has chapters, the player shows marks on the seek bar and a Chapters menu.
 - **Seek previews:** point at the seek bar or drag it to see a thumbnail of that moment. The thumbnails appear after the
-  library makes them.
+  library makes them: first one for each minute, and later one for each 10 seconds.
 - **Black bars:** some files have black bars inside the picture. In a wide window, the player leaves them out and shows the
   movie larger. It does this after the library makes the seek previews of the movie.
 - **Skip intro and Up next:** during the intro of an episode, the **Skip intro** button goes to the end of the intro. At

@@ -94,10 +94,13 @@ public sealed class TrickplayOptions
     public bool Enabled { get; set; } = true;
 
     /// <summary>
-    /// A thumbnail per this many seconds of video (the user's call, 2026-11-21: every 10 s took ~17 hours for the dev
-    /// library over SMB; a minute is ~3).
+    /// The first round: a thumbnail per this many seconds of video, for every video before any gets more (the user's
+    /// call, 2026-11-21: every 10 s took ~17 hours for the dev library over SMB; a minute is ~3).
     /// </summary>
     public double IntervalSeconds { get; set; } = 60;
+
+    /// <summary>The second round: a thumbnail per this many seconds. 0, or not less than the first round's: no second round.</summary>
+    public double FineIntervalSeconds { get; set; } = 10;
 
     /// <summary>A thumbnail's width in pixels (its height follows the picture's shape).</summary>
     public int Width { get; set; } = 320;
