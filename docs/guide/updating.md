@@ -16,9 +16,16 @@ Before an update changes the database, StroopwafelCast copies it to `./config/ba
 copies. To go back to your earlier version:
 
 1. Run `docker compose down`.
-2. Put the copy back as `./config/stroopwafelcast.db`.
-3. In `compose.yaml`, set the earlier version on the `image:` line, for example
+2. In `./config`, move `stroopwafelcast.db` to another folder. Move `stroopwafelcast.db-wal` and `stroopwafelcast.db-shm`
+   too, if they exist. They belong to the newer database and can damage the copy.
+3. Put the copy back as `./config/stroopwafelcast.db`.
+4. In `compose.yaml`, set the earlier version on the `image:` line, for example
    `image: ghcr.io/stroopwafelcast/stroopwafelcast:0.9.3`.
-4. Run `docker compose up -d`.
+5. Run `docker compose up -d`.
+
+The copy does not have what changed after the update, for example new users and what people watched.
+
+If you install an earlier version and do not put a copy back, StroopwafelCast does not start and does not change the
+database. The log (`docker compose logs`) then shows which copy you can use.
 
 To get updates again, change the line back to `:latest`.

@@ -240,16 +240,13 @@ public static partial class SystemEndpoints
             .ToList();
     }
 
-    [GeneratedRegex(@"^stroopwafelcast-(?<migration>.+)-(?<made>\d{8}-\d{6})\.db$")]
-    private static partial Regex BackupName();
-
     private static List<BackupFile> Backups(StroopwafelCastPaths paths)
     {
         if (!Directory.Exists(paths.BackupsDir)) return [];
         return new DirectoryInfo(paths.BackupsDir).EnumerateFiles("stroopwafelcast-*.db")
             .Select(f =>
             {
-                var match = BackupName().Match(f.Name);
+                var match = DatabaseInitializer.BackupName().Match(f.Name);
                 var made = match.Success && DateTime.TryParseExact(match.Groups["made"].Value, "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture,
                     DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var parsed) ? parsed : f.LastWriteTimeUtc;
                 return new BackupFile(f.Name, made, match.Success ? match.Groups["migration"].Value : null, f.Length);
