@@ -41,9 +41,17 @@ wizard() {
   docker exec -u 4242:4242 -e SYNOPKG_TEMP_LOGFILE=/pkg/tmp/wizard "$NAME" "/spk/WIZARD_UIFILES/$1_uifile.sh" &&
     docker exec "$NAME" cat /pkg/tmp/wizard | jq -r ".[0].items[0].subitems[0].$2"
 }
-[ "$(wizard install defaultValue)" = video ] || fail "the installation wizard"
+values() { wizard "$1" 'store.data | map(.[1]) | join(",")'; }
+[ "$(wizard install defaultValue) $(values install)" = "video video" ] || fail "the wizard without shared folders"
+tip() { wizard install defaultValue > /dev/null; docker exec "$NAME" grep -c "<b>homes</b>" /pkg/tmp/wizard || true; }
+[ "$(tip)" = 0 ] || fail "the tip about homes without homes"
+docker exec "$NAME" sh -c 'cd / && mkdir -p volume1/homes volume1/docker volume1/@appdata "volume1/#recycle" "volume1/Made-up films" volume2/music'
+[ "$(wizard install defaultValue) $(values install)" = "video video,Made-up films,docker,homes,music" ] || fail "the wizard's folders: $(values install)"
+[ "$(tip)" = 1 ] || fail "the tip about homes"
 docker exec -u 4242:4242 -e SYNOPKG_PKGVAR=/pkg/var -e wizard_share="Made-up films" "$NAME" /spk/scripts/postinst || fail "postinst"
 [ "$(wizard upgrade defaultValue)" = "Made-up films" ] || fail "the upgrade wizard"
+docker exec "$NAME" mkdir /volume1/video
+[ "$(values upgrade)" = "Made-up films,docker,homes,music,video" ] || fail "the wizard with a video folder: $(values upgrade)"
 key="$(wizard install key)"
 docker exec "$NAME" cat /spk/conf/resource |
   jq -e --arg name "{{$key}}" '."data-share".shares[0] | .name == $name and .once and .permission == {"ro": ["stroopwafelcast"]}' > /dev/null || fail "conf/resource"
