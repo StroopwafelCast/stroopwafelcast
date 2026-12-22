@@ -429,7 +429,7 @@ The user asked for a System section in Administration, starting with logs, and p
 - Live TV extras: catch-up for M3U playlists (Kodi's `catchup=` attributes, on M12's catch-up playback), reminders.
 - TV tuners: teletext 888 and DVB subtitles, cable (DVB-C) and satellite scans, radio, more audio tracks, a signal meter for aiming the antenna.
 - Radio extras: logos for FM-only stations (RadioDNS: the Dutch broadcasters publish 600×600 logos and official names there; DAB SPI over the air), favourites and presets, recording, several FM windows on one stick, switching DAB↔FM while playing, network SDRs (rtl_tcp from elsewhere), `radio="true"` entries in TV playlists.
-- Parental controls, guest stars, phone layout tuning.
+- Guest stars, phone layout tuning. (Parental controls: done 2026-12-22, see Access and Age limit in [users.md](users.md).)
 - ~~**Harden sign-in for servers on the internet**~~ (the user's ask, 2026-12-02; done 2026-12-03 for the Xbox reviewer's demo server, [sign-in-security.md](sign-in-security.md)): setup, codes and administrators' passwords at home only (settings in Administration → Sign-in; setup away from home with a code from the log), HTTPS away from home, a per-account pause that home and known devices skip, passwords of 12+ characters and common ones refused, failed sign-ins listed and logged for fail2ban, security headers. Not done: escalating per-address bans, pauses kept over restarts.
 
 ### M17 Seek previews (planned and done 2026-11-21)

@@ -146,7 +146,8 @@ internal static class ItemQueries
             seasons, extras,
             credits.Where(c => c.Kind == CreditKind.Actor).ToList(),
             credits.Where(c => c.Kind != CreditKind.Actor).ToList(),
-            self.Played, self.IsFavorite, self.UnplayedCount, self.PlayedCount, self.PositionTicks, self.Progress, playNext, collections, recording);
+            self.Played, self.IsFavorite, self.UnplayedCount, self.PlayedCount, self.PositionTicks, self.Progress, playNext, collections, recording,
+            item.MinAge, item.ChosenAge);
     }
 
     /// <summary>A series' episodes as <see cref="EpisodeRef"/>s for "what's next", with one user's played state.</summary>

@@ -242,6 +242,9 @@ public sealed partial class LibraryScanner(
         }
 
         await db.SaveChangesAsync(ct);
+        // New episodes and changed NFO ratings, before anyone can see them.
+        foreach (var root in db.ChangeTracker.Entries<MediaItem>().Select(e => e.Entity.SeriesId ?? e.Entity.ParentId ?? e.Entity.Id).Distinct().ToList())
+            await AgeRatings.SyncAsync(db, root, ct);
         await tx.CommitAsync(ct);
         return (session.NewFiles, session.ChangedFiles);
     }
@@ -664,6 +667,22 @@ public sealed partial class LibraryScanner(
                 Source = CASE WHEN excluded.Source = 'Manual' THEN 'Manual' ELSE Source END,
                 Removed = Removed OR excluded.Removed
             """, ct);
+        // And the age an admin chose, for a film and for a show.
+        await db.Database.ExecuteSqlRawAsync("UPDATE Items SET ChosenAge = c.Age FROM (SELECT t.Id AS Id, max(o.ChosenAge) AS Age FROM Items o " + sameMovie + $"""
+
+            WHERE o.Kind = 'Movie' AND o.ChosenAge IS NOT NULL AND {gone} AND {present} GROUP BY t.Id) c
+            WHERE Items.Id = c.Id AND Items.ChosenAge IS NULL
+            """, ct);
+        await db.Database.ExecuteSqlRawAsync("""
+            UPDATE Items SET ChosenAge = c.Age
+            FROM (SELECT t.Id AS Id, max(o.ChosenAge) AS Age
+                  FROM Items o JOIN Items t ON t.Id <> o.Id AND t.Kind = 'Series' AND t.TmdbId = o.TmdbId
+                  WHERE o.Kind = 'Series' AND o.ChosenAge IS NOT NULL
+                    AND NOT EXISTS (SELECT 1 FROM Items e JOIN MediaFiles f ON f.ItemId = e.Id WHERE e.SeriesId = o.Id)
+                  GROUP BY t.Id) c
+            WHERE Items.Id = c.Id AND Items.ChosenAge IS NULL
+            """, ct);
+        await AgeRatings.SyncAsync(db, null, ct);
         // Episodes: same show (by TMDB id), same season and number.
         await db.Database.ExecuteSqlRawAsync(insert + $"""
             JOIN Items os ON os.Id = o.SeriesId

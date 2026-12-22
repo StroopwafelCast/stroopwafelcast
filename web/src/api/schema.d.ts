@@ -3037,6 +3037,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/items/{id}/age-rating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AgeRatingRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/music/{libraryId}/albums": {
         parameters: {
             query?: never;
@@ -8041,6 +8096,10 @@ export interface components {
             customLogo: boolean;
             ownLogo: null | components["schemas"]["ImageRef"];
         };
+        AgeRatingRequest: {
+            /** Format: int32 */
+            age: null | number;
+        };
         AlbumDetail: {
             album: components["schemas"]["AlbumSummary"];
             tracks: components["schemas"]["TrackSummary"][];
@@ -9034,6 +9093,10 @@ export interface components {
             playNext: null | components["schemas"]["ItemSummary"];
             collections: components["schemas"]["CollectionRef"][];
             recording: null | components["schemas"]["RecordingInfo"];
+            /** Format: int32 */
+            minAge: null | number;
+            /** Format: int32 */
+            chosenAge: null | number;
         };
         ItemDownloadSizes: {
             /** Format: uuid */
@@ -10571,6 +10634,10 @@ export interface components {
             libraryIds: string[];
             liveTv: boolean;
             radio: boolean;
+            /** Format: int32 */
+            maxAge?: null | number;
+            /** @default false */
+            showUnrated: boolean;
         };
         UserDataRequest: {
             played: null | boolean;

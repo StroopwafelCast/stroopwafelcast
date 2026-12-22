@@ -35,6 +35,12 @@ public sealed class User
 
     public bool Radio { get; set; } = true;
 
+    /// <summary>Films and shows for older people than this are hidden (<see cref="MediaItem.MinAge"/>). Null: no limit.</summary>
+    public int? MaxAge { get; set; }
+
+    /// <summary>With a <see cref="MaxAge"/>: films and shows without a rating are shown.</summary>
+    public bool ShowUnrated { get; set; }
+
     /// <summary>
     /// The password music apps sign in with (the Subsonic API), encrypted (<c>ISecretProtector</c>): apps send
     /// md5(password + salt), which needs it readable, so it's a password of its own, never the account's. Null: none.

@@ -49,7 +49,7 @@ The rest of this guidance lives in `docs/`, one file per subject. Read the "Star
 | [metadata.md](docs/metadata.md) | TMDB: the built-in key, per-library fetching, the scan phase, lookup order and matching, state rules, seasons and episode groups, images and the artwork prefetch. |
 | [collections.md](docs/collections.md) | TMDB's and admins' collections: membership, editing, images, when one shows. |
 | [browsing.md](docs/browsing.md) | User data, item lists, search, library order, the sidebar, filters, genres, person bios, the item context menu, item pages, the phone drawer, web query options. |
-| [users.md](docs/users.md) | User management, display names, pictures, sessions that follow the database. |
+| [users.md](docs/users.md) | User management, display names, access to libraries, Live TV and Radio, the age limit, pictures, sessions that follow the database. |
 | [watch-history-import.md](docs/watch-history-import.md) | Importing watch history from Jellyfin, Emby and Plex: the page, sign-ins, matching, pictures, merging, Plex's servers and people, live tests. |
 
 ### Playback

@@ -1,5 +1,6 @@
 using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Data;
+using StroopwafelCast.Core.Metadata;
 using Microsoft.EntityFrameworkCore;
 
 namespace StroopwafelCast.Api.Infrastructure;
@@ -19,6 +20,7 @@ public static class DatabaseInitializer
         // WAL is persistent on the database file; readers don't block the scanner's writes.
         await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;", ct);
         await SearchIndex.BackfillAsync(db, ct);
+        await AgeRatings.SyncAsync(db, null, ct);
     }
 
     /// <summary>

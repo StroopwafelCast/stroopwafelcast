@@ -3,6 +3,7 @@ using StroopwafelCast.Api.Auth;
 using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.Images;
+using StroopwafelCast.Core.Metadata;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -19,13 +20,16 @@ public sealed record UserResponse(Guid Id, string Username, string DisplayName, 
 {
     public static UserResponse From(User user, IEnumerable<Guid> libraries) =>
         new(user.Id, user.Username, user.DisplayName, user.IsAdmin, user.CreatedAt, user.LastLoginAt, user.ImageHash,
-            new UserAccess(user.AllLibraries, user.AllLibraries ? [] : libraries.ToList(), user.LiveTv, user.Radio));
+            new UserAccess(user.AllLibraries, user.AllLibraries ? [] : libraries.ToList(), user.LiveTv, user.Radio,
+                user.MaxAge, user.ShowUnrated));
 }
 
 /// <summary>What a person sees and plays. Administrators have everything, whatever this says.</summary>
 /// <param name="AllLibraries">Every library, also ones added later; <c>LibraryIds</c> is empty then.</param>
 /// <param name="LiveTv">Channels, the guide and recordings.</param>
-public sealed record UserAccess(bool AllLibraries, List<Guid> LibraryIds, bool LiveTv, bool Radio);
+/// <param name="MaxAge">Films and shows for older people than this are hidden (0 to 17); null for no limit.</param>
+/// <param name="ShowUnrated">With a <c>MaxAge</c>: films and shows without a rating are shown.</param>
+public sealed record UserAccess(bool AllLibraries, List<Guid> LibraryIds, bool LiveTv, bool Radio, int? MaxAge = null, bool ShowUnrated = false);
 
 /// <param name="DisplayName">The name people see; empty or left out gives the username.</param>
 /// <param name="Access">Left out: everything.</param>
@@ -69,6 +73,7 @@ public static class UserEndpoints
     {
         var errors = UserRules.Validate(request.Username, request.Password);
         UserRules.ValidateDisplayName(errors, request.DisplayName);
+        ValidateAccess(errors, request.Access);
         if (errors.Count > 0)
             return TypedResults.ValidationProblem(errors);
 
@@ -96,6 +101,7 @@ public static class UserEndpoints
         var errors = new Dictionary<string, string[]>();
         UserRules.ValidateUsername(errors, request.Username);
         UserRules.ValidateDisplayName(errors, request.DisplayName);
+        ValidateAccess(errors, request.Access);
         if (id == principal.GetUserId() && request.IsAdmin != user.IsAdmin)
             errors["isAdmin"] = ["You can't change your own administrator rights."];
         if (errors.Count > 0)
@@ -112,12 +118,19 @@ public static class UserEndpoints
         return TypedResults.Ok(await ResponseAsync(db, user, ct));
     }
 
+    private static void ValidateAccess(Dictionary<string, string[]> errors, UserAccess? access)
+    {
+        if (access?.MaxAge is < 0 or >= AgeRatings.Highest) errors["maxAge"] = ["Between 0 and 17."];
+    }
+
     /// <summary>What they see and play from now on (saved with the user); libraries that are gone meanwhile are left out.</summary>
     private static async Task SetAccessAsync(StroopwafelCastDbContext db, User user, UserAccess access, CancellationToken ct)
     {
         user.AllLibraries = access.AllLibraries;
         user.LiveTv = access.LiveTv;
         user.Radio = access.Radio;
+        user.MaxAge = access.MaxAge;
+        user.ShowUnrated = access.ShowUnrated;
         var wanted = access.AllLibraries ? [] : access.LibraryIds ?? [];
         var libraries = await db.Libraries.Where(l => l.Type != LibraryType.Recordings && wanted.Contains(l.Id)).Select(l => l.Id).ToListAsync(ct);
         var have = await db.UserLibraries.Where(l => l.UserId == user.Id).ToListAsync(ct);

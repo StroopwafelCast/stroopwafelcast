@@ -698,6 +698,9 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.Property<Guid?>("BackdropImageId")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("ChosenAge")
+                        .HasColumnType("INTEGER");
+
                     b.Property<double?>("CommunityRating")
                         .HasColumnType("REAL");
 
@@ -783,6 +786,9 @@ namespace StroopwafelCast.Core.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("MinAge")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("MusicBrainzId")
                         .HasMaxLength(36)
@@ -1929,6 +1935,9 @@ namespace StroopwafelCast.Core.Data.Migrations
                         .HasColumnType("INTEGER")
                         .HasDefaultValue(true);
 
+                    b.Property<int?>("MaxAge")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("NormalizedUsername")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -1951,6 +1960,9 @@ namespace StroopwafelCast.Core.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("ShowUnrated")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Username")
                         .IsRequired()
