@@ -17404,7 +17404,8 @@
           "count",
           "total",
           "version",
-          "picture"
+          "picture",
+          "finer"
         ],
         "type": "object",
         "properties": {
@@ -17448,6 +17449,9 @@
                 "$ref": "#/components/schemas/PictureArea"
               }
             ]
+          },
+          "finer": {
+            "type": "boolean"
           }
         }
       },

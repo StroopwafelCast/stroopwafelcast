@@ -60,6 +60,15 @@ public sealed class TrickplayPlanTests
         Assert.Equal(0, TrickplayPlan.TilesIn(3, 250));
     }
 
+    [Theory]
+    [InlineData(3, 0)] // 30–40 s: the first minute's, at 30 s
+    [InlineData(9, 1)] // 90–100 s
+    [InlineData(2, null)]
+    [InlineData(4, null)]
+    [InlineData(12, 2)] // 120–130 s: the last minute is cut short, its thumbnail is at 129 s
+    public void The_second_round_uses_the_first_rounds_thumbnails(int index, int? first) =>
+        Assert.Equal(first, TrickplayPlan.FromFirstRound(index, 10, 60, 130));
+
     [Fact]
     public void One_keyframe_at_the_moment_as_raw_RGBA()
     {

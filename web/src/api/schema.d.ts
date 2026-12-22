@@ -11183,6 +11183,7 @@ export interface components {
             total: number;
             version: string;
             picture: null | components["schemas"]["PictureArea"];
+            finer: boolean;
         };
         TunerDeviceResponse: {
             key: string;

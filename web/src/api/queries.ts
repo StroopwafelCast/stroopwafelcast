@@ -174,7 +174,9 @@ export function trickplayQuery(fileId: string, title?: string) {
       retry: false,
       refetchInterval: (query) => {
         const data = query.state.data
-        return data && data.count < data.total ? 15_000 : false
+        if (!data) return false
+        // The second round's come all at once, minutes later.
+        return data.count < data.total ? 15_000 : data.finer ? 60_000 : false
       },
     }
   )

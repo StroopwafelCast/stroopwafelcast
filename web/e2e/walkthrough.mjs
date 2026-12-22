@@ -3856,15 +3856,16 @@ await throttle(0)
   ).json()
   const fileId = detail.files[0].id
   let info = null
-  for (let i = 0; i < 120 && !(info && info.count === info.total); i++) {
+  const allMade = (p) => p && p.count === p.total && !p.finer
+  for (let i = 0; i < 240 && !allMade(info); i++) {
     const response = await page.request.get(
       BASE + `/api/files/${fileId}/trickplay`
     )
     info = response.status() === 200 ? await response.json() : null
-    if (!(info && info.count === info.total)) await page.waitForTimeout(500)
+    if (!allMade(info)) await page.waitForTimeout(500)
   }
-  // 2, or 3 when its sound runs a few ms past 120 s.
-  if (!info || info.count !== info.total || ![2, 3].includes(info.total))
+  // One each 10 s once the second round is done: 12, or 13 when its sound runs a few ms past 120 s.
+  if (!allMade(info) || info.interval !== 10 || ![12, 13].includes(info.total))
     throw new Error(`Second Movie's seek previews: ${JSON.stringify(info)}`)
 
   const openPlayer = async (p) => {
@@ -4082,20 +4083,21 @@ await throttle(0)
   }
   if (!film) throw new Error("the DVD wasn't scanned")
   step("a DVD copied into Films is a film")
-  // Its film gets seek previews in the background (one thumbnail a minute: one), shown when it plays below.
+  // Its film gets seek previews in the background (both rounds), shown when it plays below.
   const discFile = (
     await (await page.request.get(BASE + `/api/items/${film.id}`)).json()
   ).files[0].id
   let discPreviews = null
-  for (let i = 0; i < 120; i++) {
+  const discMade = (p) => p && p.count === p.total && !p.finer
+  for (let i = 0; i < 240; i++) {
     const response = await page.request.get(
       BASE + `/api/files/${discFile}/trickplay?title=1:2`
     )
     discPreviews = response.status() === 200 ? await response.json() : null
-    if (discPreviews && discPreviews.count === discPreviews.total) break
+    if (discMade(discPreviews)) break
     await page.waitForTimeout(500)
   }
-  if (!discPreviews || discPreviews.count !== 1)
+  if (!discMade(discPreviews) || discPreviews.interval !== 10)
     throw new Error(`the DVD's seek previews: ${JSON.stringify(discPreviews)}`)
 
   const menu = page.getByTestId("disc-menu")
