@@ -6,6 +6,31 @@
     - **Decoding is chosen per codec** from the decode set (`VaapiDecodes`, 4:2:0 only): asking VAAPI for a codec the chip doesn't have doesn't fall back (AV1 on a UHD 630 crashed one ffmpeg build and failed in the other); otherwise software decode feeds the same graph through `hwupload`.
     - **The graph:** `-init_hw_device vaapi=va:<node> -filter_hw_device va`, `format=nv12|p010le|vaapi,hwupload`, `deinterlace_vaapi=rate=frame:auto=1` (live: `rate=field`), `transpose_vaapi`, `scale_vaapi=…:format=nv12`, `pad_vaapi`, burn-in through `overlay_vaapi=eof_action=pass`; `h264_vaapi -profile:v high -bf 0`, QVBR `-global_quality 23` with `-b:v`/`-maxrate` at the cap (QVBR needs `-b:v`) or VBR at two thirds of it, `-bufsize` twice the cap.
     - **HDR is a hybrid:** `tonemap_vaapi` came out far darker than NVIDIA's and the CPU's (crushed shadows), and OpenCL can't run on a UHD 630 (Ubuntu 26.04's runtime dropped Gen9). So the GPU decodes and scales in 10-bit (`scale_vaapi=…:format=p010`), `hwdownload`, the CPU's `tonemapx` (bt2390) tone-maps the already-small frames, `hwupload`, and the GPU encodes: the same colours as NVIDIA on real HDR10 frames.
+    - **HDR on the chip where that copy is too slow** (2026-12-22). On a Celeron J4125 (Gemini Lake, UHD 600, i965 driver, DSM's kernel 4.4), `hwdownload` holds up everything. Measured with made-up 4K HDR10 video at 50 Mbps:
+
+      | Work | To 480p | To 1080p |
+      |---|---|---|
+      | Decode and scale | 3.21× | |
+      | The same and `hwdownload` | 0.86× | |
+      | The full hybrid | 0.77× | 0.18× |
+      | The full conversion on the chip | 2.86× | 2.19× |
+
+      - **Detection** (`TranscodeHardware.HdrOnChipAsync`) times 12 pictures of 1080p 10-bit with and without `hwdownload`. A copy of more than 20 ms (`SlowCopy`) in two measurements is too slow. Then the chip must also convert one HDR10 picture that has no mastering data, because some films have none. Both answers give `VaapiDevice.HdrOnChip`, and the log has a line about it. A faster computer keeps the hybrid, because its colours are better.
+      - **The filters** (`TranscodePlan.VaapiHdrOnChip`): `scale_vaapi=…:format=p010,procamp_vaapi=b=16,tonemap_vaapi=format=nv12:p=bt709:t=bt709:m=bt709`. Without `procamp_vaapi` the picture is far too dark. These are the brightness values (Y, 16 to 235) of a colour chart on that computer:
+
+        | Patch | `tonemapx` | `tonemap_vaapi` | With `b=16` before it |
+        |---|---|---|---|
+        | Black | 16 | 16 | 16 |
+        | Grey, 1 nit | 40 | 22 | 34 |
+        | Grey, 10 nits | 79 | 52 | 73 |
+        | Skin, 100 nits | 147 | 104 | 140 |
+        | Grey, 100 nits | 170 | 129 | 173 |
+        | Grey, 203 nits | 200 | 173 | 211 |
+        | Grey, 1000 nits | 235 | 231 | 239 |
+
+        Brightness after the tone mapping makes black grey (32), and contrast (1.3 or 1.6, before or after) burns out the bright parts. Bright, strong colours still differ: red at 400 nits is lighter and less red.
+      - **Only HDR10**, also as the base of Dolby Vision. HLG and Dolby Vision profile 5 keep the hybrid, because `tonemap_vaapi` does not know them. They stay slow on such a computer.
+      - **Not tested:** the iHD driver and AMD with these filters, 1440p, and a real film next to the hybrid.
     - VAAPI keeps the box up to 4K like NVENC (live up to 1080p).
   - **The choice** (`TranscodingSettingsStore`, server setting `transcoding`): Administration → Status picks Automatic, NVIDIA, one VAAPI device (`vaapi:<pci>`) or the processor ([Administration](administration.md)); without a saved choice `StroopwafelCast:Transcoding:Hardware` (Auto/Nvenc/Vaapi/Cpu; tests force Cpu). Automatic is NVENC, else the first VAAPI device (Intel before AMD), else the CPU. A saved device that's gone falls back to Automatic with a warning. A change applies to the next conversion; running ones carry on. The log says "Transcodes use VAAPI on Intel graphics (/dev/dri/renderD129)" on every change.
   - **Exact starts:** a transcode starts at the requested time (decoded from the previous keyframe), no `/keyframe` lookup; **its audio is always converted to AAC** (a copied track starts at the source keyframe and the output follows it, a second off); **no B-frames**, so the first picture is exactly the start (with them it came 3 frames later, and Chrome, asked to show the start of a replaced stream, waited there forever). Every transcode is `avc1.640033` for the player, so quality changes reuse the media source.

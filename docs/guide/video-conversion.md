@@ -41,6 +41,10 @@ time, also in 4K HDR. You do not need to install drivers, because StroopwafelCas
 Immediately after the start, the log shows if the graphics work: "Transcodes use VAAPI on Intel graphics (…)".
 Administration → System → **Status** also shows it.
 
+On some small processors, for example in a NAS, the graphics also convert the colours of HDR movies. This is much faster
+there, but very bright colours can look a little different. StroopwafelCast chooses this itself, and the log then shows
+"Intel graphics converts HDR colours itself". HLG and some Dolby Vision movies can still be too slow on such a processor.
+
 > [!NOTE]
 > This works only on Linux at this time. On Windows, StroopwafelCast converts on NVIDIA or the processor.
 

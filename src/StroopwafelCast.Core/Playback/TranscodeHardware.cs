@@ -25,9 +25,12 @@ public enum TranscodeEncoder
 /// <summary>
 /// An Intel or AMD render node that encodes H.264: its path now (<c>/dev/dri/renderD129</c>; numbers change when another
 /// GPU's driver loads), its PCI address (stable, the id a choice is saved by), what its decoder takes (<see cref="VaapiDecodes"/>
-/// keys from vainfo) and how its encoder took the test: low-power entrypoint, QVBR or plain VBR.
+/// keys from vainfo) and how its encoder took the test: low-power entrypoint, QVBR or plain VBR. <paramref name="HdrOnChip"/>:
+/// it turns HDR10 into SDR itself, because copying pictures to the processor for that is too slow here
+/// (<see cref="TranscodePlan.VaapiHdrChain"/>).
 /// </summary>
-public sealed record VaapiDevice(string Path, string Pci, string Vendor, string Name, IReadOnlySet<string> Decodes, bool LowPower, bool Qvbr);
+public sealed record VaapiDevice(
+    string Path, string Pci, string Vendor, string Name, IReadOnlySet<string> Decodes, bool LowPower, bool Qvbr, bool HdrOnChip = false);
 
 /// <summary>What transcodes run on: the encoder, the GPU's name, how many at once, and for VAAPI the device.</summary>
 public sealed record TranscodeCapability(TranscodeEncoder Encoder, string? Device, int MaxTranscodes, VaapiDevice? Vaapi = null)
@@ -277,11 +280,62 @@ public sealed partial class TranscodeHardware(
                 : ["-rc_mode", "VBR", "-b:v", "1M", "-maxrate", "1M"]);
             args.AddRange(["-frames:v", "1", "-f", "null", "-"]);
             var (ok, error) = await RunAsync(ffmpeg, args, ct);
-            if (ok) return new VaapiDevice(node.Path, node.Pci, node.Vendor, name, decodes, lowPower, qvbr);
+            if (ok)
+                return new VaapiDevice(node.Path, node.Pci, node.Vendor, name, decodes, lowPower, qvbr, await HdrOnChipAsync(ffmpeg, node, name, ct));
             lastError = error;
         }
         logger.LogInformation("{Vendor} graphics at {Path} doesn't encode H.264 through VAAPI ({Error})", node.Vendor, node.Path, lastError);
         return null;
+    }
+
+    /// <summary>Pictures in the test of <see cref="HdrOnChipAsync"/>.</summary>
+    private const int CopyFrames = 12;
+
+    /// <summary>
+    /// The longest a copy of one 1080p 10-bit picture from the graphics to the processor may take. A film has 42 ms for
+    /// each picture, and the copy is one step of several.
+    /// </summary>
+    public static readonly TimeSpan SlowCopy = TimeSpan.FromMilliseconds(20);
+
+    /// <summary>
+    /// Whether HDR is converted on the chip: only where copying pictures to the processor, whose colours are better, is
+    /// too slow (Gemini Lake with DSM's kernel: 1080p at 0.18× real time), and the chip can do it. The copy's time is that
+    /// of the same work with and without it. A slow answer is measured twice: at startup, other work can be in the way.
+    /// </summary>
+    private async Task<bool> HdrOnChipAsync(string ffmpeg, RenderNode node, string name, CancellationToken ct)
+    {
+        var copy = TimeSpan.MaxValue;
+        for (var attempt = 0; attempt < 2 && copy > SlowCopy; attempt++)
+        {
+            if (await TimeAsync("") is not { } without || await TimeAsync(",hwdownload,format=p010le") is not { } with) return false;
+            var one = (with - without) / CopyFrames;
+            if (one < copy) copy = one;
+        }
+        if (copy <= SlowCopy) return false;
+
+        // A picture without the film's own brightness data: a chip that insists on it would fail films that have none.
+        var (ok, error) = await RunAsync(ffmpeg, Arguments(1,
+            $"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,format=p010le,hwupload,{TranscodePlan.VaapiHdrOnChip(1280, 720)}"), ct);
+        logger.LogInformation(ok
+            ? "{Device} converts HDR colours itself: a copy to the processor takes {Copy:0} ms a picture"
+            : "HDR is slow on {Device}: a copy to the processor takes {Copy:0} ms a picture, and it can't convert HDR colours itself ({Error})",
+            ok ? [name, copy.TotalMilliseconds] : [name, copy.TotalMilliseconds, error]);
+        return ok;
+
+        async Task<TimeSpan?> TimeAsync(string more)
+        {
+            var clock = Stopwatch.StartNew();
+            var (done, _) = await RunAsync(ffmpeg, Arguments(CopyFrames, "format=p010le,hwupload,scale_vaapi=format=p010" + more), ct);
+            return done ? clock.Elapsed : null;
+        }
+
+        List<string> Arguments(int frames, string filters) =>
+        [
+            "-nostdin", "-hide_banner", "-v", "error",
+            "-init_hw_device", $"vaapi=va:{node.Path}", "-filter_hw_device", "va",
+            "-f", "lavfi", "-i", "color=gray:s=1920x1080:r=24", "-vf", filters,
+            "-frames:v", frames.ToString(System.Globalization.CultureInfo.InvariantCulture), "-f", "null", "-",
+        ];
     }
 
     /// <summary>
