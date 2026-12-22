@@ -27,7 +27,8 @@ processor.
    ```
 
    You do not need a web portal.
-4. Open `http://<address of the NAS>:8097` and create your account.
+4. If the firewall of the NAS is on, add the [firewall rules](#firewall).
+5. Open `http://<address of the NAS>:8097` and create your account.
 
 ## User and group
 
@@ -42,6 +43,21 @@ the user or the group cannot write to the `config` folder:
 1. Go to Control Panel → Shared Folder → `docker` → Edit → **Permissions**.
 2. Look at **Local users** and **Local groups**. Find who has Read/Write access.
 3. Use the numbers of that user or group in the project, and build it again (Action → **Build**).
+
+## Firewall
+
+Do this only if the firewall of the NAS is on (Control Panel → Security → **Firewall**). Go to **Edit Rules** and add
+two rules that allow access. Put them above a rule that denies everything, because the first rule that matches counts.
+
+| Ports | Source IP | Why |
+|---|---|---|
+| 8097, TCP and UDP | Your home network, e.g. `192.168.1.0` with mask `255.255.255.0` | Your devices can open StroopwafelCast |
+| All | `172.16.0.0` with mask `255.240.0.0` | StroopwafelCast can get movie information from the internet |
+
+The second rule is for the network of Container Manager inside the NAS. It lets all your containers use the services of
+the NAS. Without it, Administration → System → Status can show "TMDB unavailable".
+
+Then restart the project.
 
 ## Intel graphics
 
