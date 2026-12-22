@@ -45,7 +45,9 @@ public static partial class SystemEndpoints
                 return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["hardware"] = ["Choose auto, nvenc, vaapi:<device> or cpu."] });
             if (hdr is not null && !TranscodeHardware.IsValidHdrChoice(hdr))
                 return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["hdr"] = ["Choose auto, cpu or graphics."] });
-            await hardware.ChooseAsync(choice, hdr, ct);
+            if (request.Max is < 0 or > TranscodeHardware.MostTranscodes)
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["max"] = [$"Choose 1 to {TranscodeHardware.MostTranscodes}, or 0 for automatic."] });
+            await hardware.ChooseAsync(choice, hdr, request.Max, ct);
             return TypedResults.Ok(HardwareChoice(hardware, options.Value, ffmpeg));
         });
         system.MapGet("/platform", (IOptions<StroopwafelCastOptions> options) => new PlatformResponse(
@@ -114,7 +116,8 @@ public static partial class SystemEndpoints
         if (choice == "vaapi") choice = found?.FirstOrDefault(o => o.Encoder == TranscodeEncoder.Vaapi)?.Id ?? TranscodeHardware.Auto;
         if (!TranscodeHardware.IsValidChoice(choice)) choice = TranscodeHardware.Auto;
         var hdr = hardware.Known?.Vaapi is { CanHdr: true } vaapi ? new HdrChoice(hardware.KnownHdrChoice, vaapi.AutoHdrOnChip) : null;
-        return new TranscodingChoice(choice, found, hdr);
+        return new TranscodingChoice(choice, found, hdr, hardware.KnownMaxChoice,
+            hardware.Known is { } known ? hardware.AutoMax(known.Encoder) : null);
     }
 
     private static SystemStatus Status(StroopwafelCastPaths paths, FfmpegLocator ffmpeg, TranscodeHardware hardware, Remuxer remuxer, MetadataService metadata,

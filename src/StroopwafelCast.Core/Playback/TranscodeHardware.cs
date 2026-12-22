@@ -122,14 +122,30 @@ public sealed partial class TranscodeHardware(
     /// <summary>The saved choice for HDR on Intel and AMD graphics, as last read.</summary>
     public string KnownHdrChoice { get; private set; } = Auto;
 
+    /// <summary>The saved number of conversions at once (null: automatic), as last read.</summary>
+    public int? KnownMaxChoice { get; private set; }
+
+    /// <summary>The most an admin can choose: more only makes each one too slow.</summary>
+    public const int MostTranscodes = 12;
+
+    /// <summary>Conversions at once when no one chose: the configuration's, else what this kind of hardware did in tests.</summary>
+    public int AutoMax(TranscodeEncoder encoder) => Math.Max(1, options.Value.Transcoding.MaxTranscodes ?? encoder switch
+    {
+        TranscodeEncoder.Nvenc => 6,
+        TranscodeEncoder.Vaapi => 4,
+        _ => 2,
+    });
+
+    private int Max(TranscodeEncoder encoder) => KnownMaxChoice ?? AutoMax(encoder);
+
     /// <summary>
     /// Saves the admin's choices, null for one that stays: what converts video (<c>auto</c>, <c>nvenc</c>,
-    /// <c>vaapi:&lt;pci&gt;</c>, <c>cpu</c>) and HDR (<c>auto</c>, <c>cpu</c>, <c>graphics</c>). The next transcode uses them.
+    /// <c>vaapi:&lt;pci&gt;</c>, <c>cpu</c>), HDR (<c>auto</c>, <c>cpu</c>, <c>graphics</c>) and how many at once (0:
+    /// automatic). The next transcode uses them.
     /// </summary>
-    public async Task<TranscodeCapability> ChooseAsync(string? choice, string? hdr, CancellationToken ct)
+    public async Task<TranscodeCapability> ChooseAsync(string? choice, string? hdr, int? max, CancellationToken ct)
     {
-        var saved = await settings.GetAsync(ct);
-        await settings.SaveAsync(new TranscodingSettings(choice ?? saved.Hardware, hdr ?? saved.Hdr), ct);
+        await settings.SaveAsync((await settings.GetAsync(ct)).With(choice, hdr, max), ct);
         await _gate.WaitAsync(ct);
         try
         {
@@ -161,6 +177,7 @@ public sealed partial class TranscodeHardware(
         var saved = await settings.GetAsync(ct);
         KnownChoice = saved.Hardware;
         KnownHdrChoice = saved.Hdr is { } hdr && IsValidHdrChoice(hdr) ? hdr : Auto;
+        KnownMaxChoice = saved.Max is { } most ? Math.Clamp(most, 1, MostTranscodes) : null;
         var wanted = (KnownChoice ?? transcoding.Hardware).Trim().ToLowerInvariant();
         var capability = wanted == Cpu || locator.FfmpegPath is null
             ? CpuCapability()
@@ -178,11 +195,10 @@ public sealed partial class TranscodeHardware(
 
     private TranscodeCapability Pick(string wanted, Detection found)
     {
-        var max = options.Value.Transcoding.MaxTranscodes;
         TranscodeCapability? NvencCapability() =>
-            found.Nvenc is null ? null : new(TranscodeEncoder.Nvenc, found.NvencDevice, Math.Max(1, max ?? 6));
+            found.Nvenc is null ? null : new(TranscodeEncoder.Nvenc, found.NvencDevice, Max(TranscodeEncoder.Nvenc));
         TranscodeCapability? VaapiCapability(VaapiDevice? device) =>
-            device is null ? null : new(TranscodeEncoder.Vaapi, device.Name, Math.Max(1, max ?? 4), WithHdrChoice(device, KnownHdrChoice));
+            device is null ? null : new(TranscodeEncoder.Vaapi, device.Name, Max(TranscodeEncoder.Vaapi), WithHdrChoice(device, KnownHdrChoice));
 
         TranscodeCapability? chosen = wanted switch
         {
@@ -197,7 +213,7 @@ public sealed partial class TranscodeHardware(
         return NvencCapability() ?? VaapiCapability(found.Vaapi.FirstOrDefault()) ?? CpuCapability();
     }
 
-    private TranscodeCapability CpuCapability() => new(TranscodeEncoder.Cpu, null, Math.Max(1, options.Value.Transcoding.MaxTranscodes ?? 2));
+    private TranscodeCapability CpuCapability() => new(TranscodeEncoder.Cpu, null, Max(TranscodeEncoder.Cpu));
 
     private static IReadOnlyList<TranscodeOption> OptionsOf(Detection d)
     {

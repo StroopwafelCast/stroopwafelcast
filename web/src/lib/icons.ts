@@ -97,6 +97,7 @@ export {
   Sun03Icon as SunIcon,
   TableIcon,
   TaskDone01Icon as TasksIcon,
+  GpuIcon as TranscodingIcon,
   Tick02Icon as CheckIcon,
   Tv01Icon as ShowsIcon,
   BrowserIcon as DeviceBrowserIcon,

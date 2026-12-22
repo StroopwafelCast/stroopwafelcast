@@ -17314,6 +17314,20 @@
                 "$ref": "#/components/schemas/HdrChoice"
               }
             ]
+          },
+          "max": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "autoMax": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -17331,6 +17345,13 @@
               "null",
               "string"
             ]
+          },
+          "max": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },

@@ -6,12 +6,17 @@ using StroopwafelCast.Core.Entities;
 namespace StroopwafelCast.Core.Playback;
 
 /// <summary>
-/// Administration → System → Status, Transcoding: what converts video. <see cref="Hardware"/> is
+/// Administration → System → Transcoding: what converts video. <see cref="Hardware"/> is
 /// <c>auto</c> (NVIDIA, else Intel/AMD, else the processor), <c>nvenc</c>, <c>vaapi:&lt;PCI address&gt;</c> or <c>cpu</c>;
 /// null when no one chose (then <c>StroopwafelCast:Transcoding:Hardware</c> decides, as before). <see cref="Hdr"/>: where Intel and AMD graphics convert HDR, <c>auto</c> (null too: by
-/// measuring), <c>cpu</c> (better colours) or <c>graphics</c> (faster).
+/// measuring), <c>cpu</c> (better colours) or <c>graphics</c> (faster). <see cref="Max"/>: conversions at once, null for the hardware's own number.
 /// </summary>
-public sealed record TranscodingSettings(string? Hardware = null, string? Hdr = null);
+public sealed record TranscodingSettings(string? Hardware = null, string? Hdr = null, int? Max = null)
+{
+    /// <summary>With the choices that aren't null; a <paramref name="max"/> of 0 is automatic again.</summary>
+    public TranscodingSettings With(string? hardware, string? hdr, int? max) =>
+        new(hardware ?? Hardware, hdr ?? Hdr, max is null ? Max : max > 0 ? max : null);
+}
 
 /// <summary>Reads and writes <see cref="TranscodingSettings"/> as JSON in the <c>transcoding</c> server setting, cached.</summary>
 public sealed class TranscodingSettingsStore(IDbContextFactory<StroopwafelCastDbContext> dbFactory)

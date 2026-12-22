@@ -11146,10 +11146,16 @@ export interface components {
             choice: string;
             options: null | components["schemas"]["TranscodeOption"][];
             hdr?: null | components["schemas"]["HdrChoice"];
+            /** Format: int32 */
+            max?: null | number;
+            /** Format: int32 */
+            autoMax?: null | number;
         };
         TranscodingChoiceRequest: {
             hardware?: null | string;
             hdr?: null | string;
+            /** Format: int32 */
+            max?: null | number;
         };
         TranscodingStatus: {
             available: boolean;
