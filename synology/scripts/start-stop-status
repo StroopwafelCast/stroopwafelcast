@@ -19,6 +19,8 @@ case "$1" in
     export TMPDIR="$SYNOPKG_PKGTMP"
     export STROOPWAFELCAST_DATA_DIR="$SYNOPKG_PKGVAR/data"
     export StroopwafelCast__FfmpegDir="$SYNOPKG_PKGDEST/ffmpeg"
+    # The folder picker then shows the shared folders.
+    export STROOPWAFELCAST_PACKAGE=synology
     # A package cannot use TV and radio sticks.
     export StroopwafelCast__LiveTv__Tuners__Enabled=false
     export StroopwafelCast__Radio__Tuners__Enabled=false

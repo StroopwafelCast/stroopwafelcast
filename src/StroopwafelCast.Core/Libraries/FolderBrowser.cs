@@ -142,7 +142,8 @@ public static class FolderBrowser
 
     /// <summary>A dot name, and on Windows also what Explorer hides (the Hidden or System attribute: $RECYCLE.BIN, …).</summary>
     private static bool IsHidden(FileSystemInfo info) =>
-        info.Name.StartsWith('.') || (OperatingSystem.IsWindows() && (info.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0);
+        info.Name.StartsWith('.') || info.Name is "@eaDir" or "#recycle" // DSM's own, in each shared folder
+        || (OperatingSystem.IsWindows() && (info.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0);
 
     /// <summary>A folder, or a symlink that leads to one.</summary>
     private static bool IsFolder(FileSystemInfo info)
@@ -187,7 +188,8 @@ public static class FolderBrowser
     /// shares. Only folders that exist, each once. On Windows the drives are the disks.
     /// </summary>
     public static IReadOnlyList<BrowsePlace> Places(
-        string dataDir, string recordingsDir, IEnumerable<(string Library, string Path)> libraryFolders, IEnumerable<Mount> mounts, bool inContainer)
+        string dataDir, string recordingsDir, IEnumerable<(string Library, string Path)> libraryFolders, IEnumerable<Mount> mounts, bool inContainer,
+        string? synologyRoot = null)
     {
         var places = new List<BrowsePlace>();
         var seen = new HashSet<string>(LibraryPaths.Comparer);
@@ -199,13 +201,20 @@ public static class FolderBrowser
         }
 
         var windows = OperatingSystem.IsWindows();
+        // The Synology package (docs/synology.md): the shared folders, those it can read first. Its home folder is empty,
+        // and the mounts are DSM's own, with each encrypted or Docker folder twice.
+        if (synologyRoot is not null)
+        {
+            foreach (var share in SharedFolders(synologyRoot).OrderByDescending(CanList)) Add(Path.GetFileName(share), share, "places");
+            mounts = [];
+        }
         if (inContainer && !windows)
         {
             Add("media", "/media", "places");
             foreach (var folder in SafeFolders("/media")) Add(Path.GetFileName(folder), folder, "places");
         }
         // Not a service's own profile (LocalSystem's is in C:\Windows): only a person's.
-        if (!inContainer && Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) is { Length: > 0 } home && home != "/"
+        if (!inContainer && synologyRoot is null && Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) is { Length: > 0 } home && home != "/"
             && !(windows && LibraryPaths.IsWithin(home, Environment.GetFolderPath(Environment.SpecialFolder.Windows))))
             Add("Home", home, "places");
         Add("Recordings", recordingsDir, "places");
@@ -241,6 +250,25 @@ public static class FolderBrowser
         return parts.TryGetValue("share", out var share) && parts.TryGetValue("server", out var server) ? $"{share} on {server}"
             : parts.TryGetValue("host", out var host) ? host
             : name;
+    }
+
+    /// <summary>DSM's shared folders: what is in <c>/volume1</c>, <c>/volumeUSB1</c> and so on, but not its own <c>@</c> and <c>#</c> folders.</summary>
+    private static IEnumerable<string> SharedFolders(string root) =>
+        SafeFolders(root).Where(f => Path.GetFileName(f).StartsWith("volume", StringComparison.Ordinal))
+            .SelectMany(SafeFolders).Where(f => Path.GetFileName(f)[0] is not ('@' or '#'));
+
+    private static bool CanList(string path)
+    {
+        try
+        {
+            using var entries = Directory.EnumerateFileSystemEntries(path).GetEnumerator();
+            entries.MoveNext();
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private static bool SafeExists(string path)

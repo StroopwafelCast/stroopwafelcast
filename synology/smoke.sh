@@ -35,6 +35,11 @@ healthy() {
   fail "no answer"
 }
 
+# The wizard and the permission it gives use the same answer.
+key="$(docker exec "$NAME" cat /spk/WIZARD_UIFILES/install_uifile | jq -r '.[0].items[0].subitems[0].key')" || fail "the wizard"
+docker exec "$NAME" cat /spk/conf/resource |
+  jq -e --arg name "{{$key}}" '."data-share".shares[0] | .name == $name and .once and .permission == {"ro": ["stroopwafelcast"]}' > /dev/null || fail "conf/resource"
+
 status 3
 package start || fail "start"
 status 0

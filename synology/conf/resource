@@ -2,5 +2,16 @@
   "video-driver": {},
   "port-config": {
     "protocol-file": "ui/stroopwafelcast.sc"
+  },
+  "data-share": {
+    "shares": [
+      {
+        "name": "{{wizard_share}}",
+        "permission": {
+          "ro": ["stroopwafelcast"]
+        },
+        "once": true
+      }
+    ]
   }
 }

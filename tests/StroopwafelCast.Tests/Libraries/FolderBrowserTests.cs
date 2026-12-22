@@ -30,7 +30,7 @@ public sealed class FolderBrowserTests : IDisposable
     [Fact]
     public async Task Lists_folders_in_number_order_without_hidden_ones()
     {
-        foreach (var name in new[] { "Season 10", "season 2", "Alpha", ".hidden", "Season 1" }) Make(name);
+        foreach (var name in new[] { "Season 10", "season 2", "Alpha", ".hidden", "@eaDir", "#recycle", "Season 1" }) Make(name);
         Make("film.mkv", file: true);
         var listing = await FolderBrowser.BrowseAsync(_root, BrowseFiles.None, default);
         Assert.Equal(_root, listing.Path);
@@ -162,6 +162,31 @@ public sealed class FolderBrowserTests : IDisposable
 
         Assert.DoesNotContain(places, p => p.Path.StartsWith("/media", StringComparison.Ordinal));
         Assert.Equal("Home", places[0].Label);
+    }
+
+    [Fact]
+    public void Places_on_a_synology_are_its_shared_folders()
+    {
+        if (OperatingSystem.IsWindows()) return; // no DSM there, and no Unix permissions
+        var root = Make("nas");
+        foreach (var folder in new[] { "volume1/@appdata", "volume1/#recycle", "volume1/films", "volume1/closed", "volumeUSB1/usbshare", "var/log" })
+            Make($"nas/{folder}");
+        var closed = Path.Combine(root, "volume1/closed");
+        File.SetUnixFileMode(closed, UnixFileMode.None);
+        try
+        {
+            var places = FolderBrowser.Places(Make("data"), Make("data/recordings"), [],
+                [new Mount(Path.Combine(root, "volume1/films"), "0:40", "btrfs", "/dev/vg1")], inContainer: false, synologyRoot: root);
+
+            // Root (a container) can read every folder, so only their order depends on it.
+            Assert.Equal(["closed", "films", "usbshare"], places.Take(3).Select(p => p.Label).Order(StringComparer.Ordinal));
+            if (!Environment.IsPrivilegedProcess) Assert.Equal("closed", places[2].Label);
+            Assert.DoesNotContain(places, p => p.Label == "Home" || p.Group == "disks");
+        }
+        finally
+        {
+            File.SetUnixFileMode(closed, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
     }
 
     [Theory]
