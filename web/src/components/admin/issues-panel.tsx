@@ -67,12 +67,7 @@ export function IssuesPanel() {
 
   return (
     <section className="flex flex-col gap-2 p-4">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-xs text-muted-foreground">
-          Files and folders the scanner couldn&apos;t place cleanly, and items
-          TMDB couldn&apos;t match. Renaming on disk and rescanning, or
-          Identify, fixes most of these.
-        </p>
+      <div className="flex justify-end">
         <Select
           items={libraryItems}
           value={libraryId}
@@ -101,11 +96,11 @@ export function IssuesPanel() {
         </Empty>
       ) : (
         <div className="rounded-md border">
-          <Table>
+          <Table className="min-w-2xl table-fixed">
             <TableHeader>
               <TableRow>
                 <TableHead className="w-36">Problem</TableHead>
-                <TableHead>Path</TableHead>
+                <TableHead className="w-2/5">Path</TableHead>
                 <TableHead>Details</TableHead>
                 <TableHead className="w-28">Library</TableHead>
                 <TableHead className="w-20" />
@@ -126,7 +121,7 @@ export function IssuesPanel() {
                     </Badge>
                   </TableCell>
                   <TableCell
-                    className="max-w-96 truncate font-mono text-[0.6875rem]"
+                    className="truncate font-mono text-[0.6875rem]"
                     title={`${issue.folderPath}/${issue.path}`}
                   >
                     {issue.itemId ? (
@@ -142,12 +137,12 @@ export function IssuesPanel() {
                     )}
                   </TableCell>
                   <TableCell
-                    className="max-w-[28rem] truncate text-muted-foreground"
+                    className="truncate text-muted-foreground"
                     title={issue.message}
                   >
                     {issue.message}
                   </TableCell>
-                  <TableCell className="text-muted-foreground">
+                  <TableCell className="truncate text-muted-foreground">
                     {issue.libraryName}
                   </TableCell>
                   <TableCell className="py-0.5 text-right">
