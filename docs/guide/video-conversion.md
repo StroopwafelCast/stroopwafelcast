@@ -41,6 +41,17 @@ time, also in 4K HDR. You do not need to install drivers, because StroopwafelCas
 Immediately after the start, the log shows if the graphics work: "Transcodes use VAAPI on Intel graphics (…)".
 Administration → System → **Status** also shows it.
 
+On some small processors, for example in a NAS, the graphics also convert the colours of HDR movies. This is much faster
+there, but very bright colours can look a little different. StroopwafelCast measures at the start which of the two to use.
+If the computer was busy at that moment, the result can be wrong. To choose yourself, go to Administration → System →
+**Transcoding** → **HDR conversion**:
+
+- **Automatic** shows what StroopwafelCast uses now: the processor or the graphics.
+- **Processor (better colours):** choose this if HDR movies play well.
+- **Graphics (faster):** choose this if HDR movies stop to buffer.
+
+HLG and some Dolby Vision movies always use the processor for the colours, so they can still be too slow.
+
 > [!NOTE]
 > This works only on Linux at this time. On Windows, StroopwafelCast converts on NVIDIA or the processor.
 
@@ -57,13 +68,15 @@ In `compose.yaml`, remove the `#` in front of `devices:` and in front of the `/d
 ## More than one
 
 If the computer has an NVIDIA card and Intel or AMD graphics, StroopwafelCast uses the NVIDIA card. To change this, go
-to Administration → System → **Status** and use the menu next to **Transcoding**. Choose Automatic, the card, the
+to Administration → System → **Transcoding** and use the menu **Hardware**. Choose Automatic, the card, the
 graphics, or Processor. The change applies to the next video.
 
 ## Without any
 
 Without a graphics card, the processor converts the video. It converts a maximum of two movies at the same time, at a
 maximum of 1080p. A recent desktop processor is fast enough. A small NAS processor can be too slow for a 4K or HEVC movie.
+
+To change the maximum number, go to Administration → System → **Transcoding**.
 
 When all conversions are in use, the next person gets "Too many videos are being converted". This person must wait until
 one conversion stops.

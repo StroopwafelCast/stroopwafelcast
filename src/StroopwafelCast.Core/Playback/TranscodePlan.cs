@@ -79,11 +79,21 @@ public static partial class TranscodePlan
     }
 
     /// <summary>
-    /// The HDR filters on VAAPI: scale in 10-bit on the GPU, then down to the CPU for tonemapx (bt2390, as on NVIDIA:
-    /// tonemap_vaapi came out far too dark), then up again for the encoder. 4K HDR → 1080p ran 3.1× real time on a UHD 630.
+    /// The HDR filters on VAAPI: scale in 10-bit on the GPU, then down to the CPU for tonemapx (bt2390, as on NVIDIA: the
+    /// colours are better than tonemap_vaapi's), then up again for the encoder. 4K HDR → 1080p ran 3.1× real time on a UHD
+    /// 630. Where that copy is too slow (<see cref="VaapiDevice.HdrOnChip"/>), HDR10 stays on the chip. HLG and Dolby Vision
+    /// without HDR10 don't: tonemap_vaapi only knows HDR10.
     /// </summary>
-    public static string VaapiHdrChain(int width, int height) =>
+    public static string VaapiHdrChain(VaapiDevice device, ProbeStream video, int width, int height) =>
+        device.HdrOnChip && video.ColorTransfer == "smpte2084" && video.DvProfile != 5 ? VaapiHdrOnChip(width, height) :
         $"scale_vaapi=w={width}:h={height}:format=p010,hwdownload,format=p010le,tonemapx=tonemap=bt2390:p=bt709:t=bt709:m=bt709:format=nv12,hwupload";
+
+    /// <summary>
+    /// HDR10 to SDR on the chip. Alone, tonemap_vaapi is far too dark: 100 nits came out at 129, not 170. Brightness 16
+    /// before it gives 173, and black stays black (a chart on Gemini Lake, docs/transcoding.md).
+    /// </summary>
+    public static string VaapiHdrOnChip(int width, int height) =>
+        $"scale_vaapi=w={width}:h={height}:format=p010,procamp_vaapi=b=16,tonemap_vaapi=format=nv12:p=bt709:t=bt709:m=bt709";
 
     /// <summary>
     /// h264_vaapi with what the device took in detection: QVBR (quality 23 under the cap, like NVENC's CQ 23) or plain VBR
@@ -246,7 +256,7 @@ public static partial class TranscodePlan
             chain.Add("hwupload");
             if (MayBeInterlaced(video)) chain.Add("deinterlace_vaapi=rate=frame:auto=1"); // only frames flagged interlaced
             chain.AddRange(VaapiRotation(video.Rotation));
-            chain.Add(hdr ? VaapiHdrChain(width, height) : $"scale_vaapi=w={width}:h={height}:format=nv12");
+            chain.Add(hdr ? VaapiHdrChain(vaapi, video, width, height) : $"scale_vaapi=w={width}:h={height}:format=nv12");
             chain.Add("setsar=1");
             if (frameHeight != height) chain.Add($"pad_vaapi=w={width}:h={frameHeight}:x=0:y={padTop},setsar=1");
         }

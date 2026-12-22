@@ -5,13 +5,6 @@ import { toast } from "sonner"
 import { $api, ApiError, fetchClient, unwrap, type Schemas } from "@/api/client"
 import { Icon } from "@/components/icon"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
@@ -23,7 +16,7 @@ import {
 } from "@/components/ui/table"
 import { formatBytes, formatDate, formatRelative } from "@/lib/format"
 import { AlertIcon, DownloadIcon } from "@/lib/icons"
-import { gpuLabel, hardwareOptionLabel } from "@/lib/transcoding"
+import { gpuLabel } from "@/lib/transcoding"
 
 type Storage = Schemas["SystemStorage"]
 
@@ -62,60 +55,6 @@ function Problem({ children }: { children: ReactNode }) {
 }
 
 const mono = "font-mono text-[0.6875rem]"
-
-/** What converts video: Automatic, or one of what the server found (a GPU, the processor). */
-function HardwareChoice({
-  hardware,
-}: {
-  hardware: Schemas["TranscodingChoice"]
-}) {
-  const queryClient = useQueryClient()
-  const save = useMutation({
-    mutationFn: (choice: string) =>
-      unwrap(
-        fetchClient.PUT("/api/system/transcoding", {
-          body: { hardware: choice },
-        })
-      ),
-    onSettled: () =>
-      void queryClient.invalidateQueries({
-        queryKey: ["get", "/api/system/status"],
-      }),
-    onError: (error) =>
-      toast.error(
-        error instanceof ApiError ? error.message : "Couldn't change it"
-      ),
-  })
-  const options = hardware.options
-  if (!options || options.length < 2) return null
-  const items = [
-    { value: "auto", label: "Automatic" },
-    ...options.map((o) => ({ value: o.id, label: hardwareOptionLabel(o) })),
-  ]
-  return (
-    <Select
-      items={items}
-      value={save.isPending ? save.variables : hardware.choice}
-      onValueChange={(v) => v && save.mutate(v as string)}
-      disabled={save.isPending}
-    >
-      <SelectTrigger
-        className="w-44"
-        aria-label="Transcoding hardware"
-        data-testid="transcoding-choice"
-      >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {items.map((i) => (
-          <SelectItem key={i.value} value={i.value}>
-            {i.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  )
-}
 
 /** Is this install healthy: the app, its tools and devices, the disks it uses and what's in its data folder. */
 export function StatusPanel() {
@@ -212,9 +151,6 @@ export function StatusPanel() {
                 className="flex flex-wrap items-center gap-x-2 gap-y-1"
                 data-testid="status-transcoding"
               >
-                {s.tools.transcoding.available && (
-                  <HardwareChoice hardware={s.tools.hardware} />
-                )}
                 <span>
                   {!s.tools.transcoding.available
                     ? "Not available"
