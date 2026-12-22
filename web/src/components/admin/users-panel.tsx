@@ -68,6 +68,7 @@ import {
   AddUserIcon,
   DeleteIcon,
   EditIcon,
+  LogoutIcon,
   MoreIcon,
   PasswordIcon,
   TwoFactorIcon,
@@ -91,6 +92,7 @@ export function UsersPanel() {
   const [removing, setRemoving] = useState<Target>(null)
 
   const [unprotecting, setUnprotecting] = useState<Target>(null)
+  const [signingOut, setSigningOut] = useState<Target>(null)
   const turnOff = useMutation({
     mutationFn: (user: UserAccount) =>
       unwrap(
@@ -104,6 +106,23 @@ export function UsersPanel() {
     },
     onError: (error) => toast.error(error.message),
     onSettled: () => setUnprotecting(close),
+  })
+
+  const signOut = useMutation({
+    mutationFn: (user: UserAccount) =>
+      unwrap(
+        fetchClient.DELETE("/api/users/{id}/devices", {
+          params: { path: { id: user.id } },
+        })
+      ),
+    onSuccess: (_, user) =>
+      toast.success(
+        user.id === me.id
+          ? "Your other devices are signed out"
+          : `${user.displayName} is signed out everywhere`
+      ),
+    onError: (error) => toast.error(error.message),
+    onSettled: () => setSigningOut(close),
   })
 
   const remove = useMutation({
@@ -211,6 +230,14 @@ export function UsersPanel() {
                       >
                         <Icon icon={PasswordIcon} />
                         Reset password…
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => setSigningOut({ user: u, open: true })}
+                      >
+                        <Icon icon={LogoutIcon} />
+                        {u.id === me.id
+                          ? "Sign out other devices…"
+                          : "Sign out everywhere…"}
                       </DropdownMenuItem>
                       {u.twoFactor && u.id !== me.id && (
                         <DropdownMenuItem
@@ -333,6 +360,35 @@ export function UsersPanel() {
             >
               {turnOff.isPending && <Spinner data-icon="inline-start" />}
               Turn off
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog
+        open={!!signingOut?.open}
+        onOpenChange={(open) =>
+          !open && !signOut.isPending && setSigningOut(close)
+        }
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {signingOut?.user.id === me.id
+                ? "Sign out your other devices?"
+                : `Sign ${signingOut?.user.displayName} out everywhere?`}
+            </AlertDialogTitle>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={signOut.isPending}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={signOut.isPending}
+              onClick={() => signingOut && signOut.mutate(signingOut.user)}
+            >
+              {signOut.isPending && <Spinner data-icon="inline-start" />}
+              Sign out
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

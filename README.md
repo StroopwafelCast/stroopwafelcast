@@ -24,7 +24,8 @@ service on Windows, and plays in the browser: on a computer, a phone or a TV.
   what you marked played is synced when the server's back.
 - **On the TV:** an [Xbox app](https://apps.microsoft.com/detail/9PP75K0WPTL7) in the Microsoft Store, and a TV layout for a controller or remote on any TV's browser.
 - **Several people,** each with their own watch history, favourites and playlists, an age limit, and access to the
-  libraries, live TV and radio you choose. Two-factor authentication for whoever wants it, or for everyone.
+  libraries, live TV and radio you choose. Two-factor authentication for whoever wants it, or for everyone, and a list
+  of the devices each person is signed in on.
 - **Import from Jellyfin, Emby or Plex:** bring along what everyone watched, where they were, and their favourites.
 
 ## Start

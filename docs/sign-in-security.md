@@ -39,6 +39,7 @@
 ## Known devices (`Api/Auth/KnownDevices.cs`)
 
 - Cookie `stroopwafelcast.device` (HttpOnly, Lax, Secure on HTTPS, 400 days), DataProtection purpose `StroopwafelCast.KnownDevice.v1` over the ids of the last 10 people who signed in on that browser. Set on every sign-in: password, an approved code's poll, setup. It outlives signing out.
+- It also decides if a sign-in is on a new device, for the notice to administrators ([Devices](devices.md)).
 - It grants nothing by itself: it only keeps the device out of that account's pause. So bots guessing a name can't lock its owner out, even on a VPS with no home. It doesn't lift the administrator rule.
 
 ## The setup code (`Api/Auth/SetupCode.cs`)

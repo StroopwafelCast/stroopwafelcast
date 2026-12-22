@@ -101,6 +101,7 @@ export {
   Tick02Icon as CheckIcon,
   Tv01Icon as ShowsIcon,
   BrowserIcon as DeviceBrowserIcon,
+  ComputerPhoneSyncIcon as DevicesIcon,
   GameController03Icon as DeviceXboxIcon,
   SmartPhone01Icon as DevicePhoneIcon,
   Tablet01Icon as DeviceTabletIcon,
