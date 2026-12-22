@@ -10512,6 +10512,21 @@
           }
         }
       },
+      "HdrChoice": {
+        "required": [
+          "choice",
+          "autoOnGraphics"
+        ],
+        "type": "object",
+        "properties": {
+          "choice": {
+            "type": "string"
+          },
+          "autoOnGraphics": {
+            "type": "boolean"
+          }
+        }
+      },
       "HealthResponse": {
         "required": [
           "status",
@@ -17289,17 +17304,54 @@
             "items": {
               "$ref": "#/components/schemas/TranscodeOption"
             }
+          },
+          "hdr": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HdrChoice"
+              }
+            ]
+          },
+          "max": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "autoMax": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
       "TranscodingChoiceRequest": {
-        "required": [
-          "hardware"
-        ],
         "type": "object",
         "properties": {
           "hardware": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hdr": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "max": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -17352,7 +17404,8 @@
           "count",
           "total",
           "version",
-          "picture"
+          "picture",
+          "finer"
         ],
         "type": "object",
         "properties": {
@@ -17396,6 +17449,9 @@
                 "$ref": "#/components/schemas/PictureArea"
               }
             ]
+          },
+          "finer": {
+            "type": "boolean"
           }
         }
       },

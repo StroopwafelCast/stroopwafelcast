@@ -21,7 +21,8 @@ public sealed record TrickplayManifest(double Interval, int Width, int Height, i
 /// The seek previews' files: per video <c>data/cache/trickplay/{file}-{stamp}/</c> (the stamp is its size and time, so a
 /// changed file gets a new folder) with <c>manifest.json</c>, the sheets <c>0.webp</c>, <c>1.webp</c>… (written once,
 /// whole, then the manifest), and <c>failed</c> when a video couldn't be done. A disc's titles have those in a folder each
-/// inside its own (<c>{vts}-{pgcn}/</c>). Media folders are never written to.
+/// inside its own (<c>{vts}-{pgcn}/</c>). The second round's are the same files in <c>fine/</c> inside the video's (or the
+/// title's) folder, beside the first round's. Media folders are never written to.
 /// </summary>
 public sealed class TrickplayStore(StroopwafelCastPaths paths)
 {
@@ -39,6 +40,13 @@ public sealed class TrickplayStore(StroopwafelCastPaths paths)
     /// <summary>A video's folder, or a disc title's inside its disc's.</summary>
     public string DirOf(Guid fileId, long size, DateTime modified, DvdTitleRef? title) =>
         title is { } t ? Path.Combine(DirOf(fileId, size, modified), $"{t.Vts}-{t.Pgcn}") : DirOf(fileId, size, modified);
+
+    /// <summary>The second round's folder inside a video's.</summary>
+    public static string FineDirOf(string dir) => Path.Combine(dir, "fine");
+
+    /// <summary>What the second round's sheet URLs carry: never the first round's stamp, since sheets are cached for good.</summary>
+    public static string FineStamp(string stamp, TrickplayManifest fine) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{stamp}-{fine.Interval:0.###}");
 
     public static string SheetPath(string dir, int sheet) => Path.Combine(dir, $"{sheet}.webp");
 

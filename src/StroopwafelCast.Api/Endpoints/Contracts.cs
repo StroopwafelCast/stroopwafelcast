@@ -454,8 +454,9 @@ public sealed record PlaybackChapter(double Start, string? Title);
 /// sheets of <c>Columns</c> × <c>Rows</c> at <c>/api/files/{id}/trickplay/{n}.webp?v={version}</c>.
 /// <c>Picture</c> (feature <c>picture-area</c>): the part of the frame inside black bars, for players to fit to the
 /// window; null without bars, and until every thumbnail is made.
+/// <c>Finer</c>: all of these are made, and a set with more thumbnails is still to come, under another <c>Version</c>.
 /// </summary>
-public sealed record TrickplayInfo(double Interval, int Width, int Height, int Columns, int Rows, int Count, int Total, string Version, PictureArea? Picture);
+public sealed record TrickplayInfo(double Interval, int Width, int Height, int Columns, int Rows, int Count, int Total, string Version, PictureArea? Picture, bool Finer);
 
 /// <summary>A stretch of a file in file-relative seconds.</summary>
 public sealed record SegmentSpan(double Start, double End);

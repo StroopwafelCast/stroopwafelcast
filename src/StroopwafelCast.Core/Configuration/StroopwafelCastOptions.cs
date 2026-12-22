@@ -94,10 +94,13 @@ public sealed class TrickplayOptions
     public bool Enabled { get; set; } = true;
 
     /// <summary>
-    /// A thumbnail per this many seconds of video (the user's call, 2026-11-21: every 10 s took ~17 hours for the dev
-    /// library over SMB; a minute is ~3).
+    /// The first round: a thumbnail per this many seconds of video, for every video before any gets more (the user's
+    /// call, 2026-11-21: every 10 s took ~17 hours for the dev library over SMB; a minute is ~3).
     /// </summary>
     public double IntervalSeconds { get; set; } = 60;
+
+    /// <summary>The second round: a thumbnail per this many seconds. 0, or not less than the first round's: no second round.</summary>
+    public double FineIntervalSeconds { get; set; } = 10;
 
     /// <summary>A thumbnail's width in pixels (its height follows the picture's shape).</summary>
     public int Width { get; set; } = 320;
@@ -174,13 +177,14 @@ public sealed class TranscodingOptions
 {
     /// <summary>
     /// "Auto" (NVENC when a test encode works, else Intel/AMD through VAAPI, else the CPU), "Nvenc", "Vaapi" or "Cpu".
-    /// The choice in Administration → System → Status overrides it once made.
+    /// The choice in Administration → System → Transcoding overrides it once made.
     /// </summary>
     public string Hardware { get; set; } = "Auto";
 
     /// <summary>
     /// Video transcodes at once; null: 6 on NVENC (this driver allows 12 sessions), 4 on VAAPI (a UHD 630 ran three 4K HDR
     /// at 1.4× each, six 1080p at 3.5×), 2 on the CPU (each takes ~9 cores).
+    /// The choice in Administration → System → Transcoding overrides it once made.
     /// </summary>
     public int? MaxTranscodes { get; set; }
 

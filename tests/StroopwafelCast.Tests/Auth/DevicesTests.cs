@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -11,6 +12,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -19,6 +21,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace StroopwafelCast.Tests.Auth;
@@ -31,6 +34,7 @@ public sealed class DevicesTests : IAsyncLifetime
 
     private readonly string _data = Path.Combine(Path.GetTempPath(), $"stroopwafelcast-devices-{Guid.NewGuid():N}");
     private readonly TestClock _clock = new(DateTime.UtcNow);
+    private readonly Errors _errors = new();
     private WebApplicationFactory<Program> _app = null!;
     private User _user = null!;
 
@@ -50,6 +54,9 @@ public sealed class DevicesTests : IAsyncLifetime
                 s.RemoveAll<TimeProvider>();
                 s.AddSingleton<TimeProvider>(_clock);
                 s.AddSingleton<IStartupFilter, Addresses>();
+                // Serilog's factory passes nothing on to other providers.
+                s.RemoveAll<ILoggerFactory>();
+                s.AddSingleton<ILoggerFactory>(_ => LoggerFactory.Create(l => l.AddProvider(_errors)));
             });
         });
         await using var scope = _app.Services.CreateAsyncScope();
@@ -84,6 +91,20 @@ public sealed class DevicesTests : IAsyncLifetime
             });
             next(app);
         };
+    }
+
+    /// <summary>Keeps the errors that are logged.</summary>
+    private sealed class Errors : ILoggerProvider, ILogger
+    {
+        public ConcurrentQueue<string> Messages { get; } = new();
+        public ILogger CreateLogger(string categoryName) => this;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Error;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (IsEnabled(logLevel)) Messages.Enqueue(formatter(state, exception));
+        }
+        public void Dispose() { }
     }
 
     private int _clients;
@@ -187,9 +208,32 @@ public sealed class DevicesTests : IAsyncLifetime
         Assert.Contains(answers, a => a.Headers.Contains("Set-Cookie"));
         var device = Assert.Single(await ListAsync(old));
         Assert.Equal("Unknown", device.GetProperty("method").GetString());
+        Assert.Empty(_errors.Messages);
 
         await old.DeleteAsync($"/api/auth/devices/{device.GetProperty("id").GetGuid()}");
         Assert.Equal(HttpStatusCode.Unauthorized, await MeAsync(old)); // the same old cookie again
+    }
+
+    [Fact]
+    public async Task Adding_the_same_device_again_changes_nothing_and_logs_no_error()
+    {
+        var devices = _app.Services.GetRequiredService<Devices>();
+        var id = Guid.NewGuid();
+        var http = new DefaultHttpContext();
+        http.Request.Headers.UserAgent = Firefox;
+        http.Connection.RemoteIpAddress = IPAddress.Parse("192.168.7.9");
+        Task<Guid> Add(SignInMethod method) => devices.AddAsync(http, _user.Id, method, isNew: false, TestContext.Current.CancellationToken, id);
+
+        Assert.Equal(id, await Add(SignInMethod.Unknown));
+        Assert.Equal(id, await Add(SignInMethod.Password));
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Add(SignInMethod.Password)));
+
+        await using var scope = _app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<StroopwafelCastDbContext>();
+        var device = Assert.Single(await db.Devices.AsNoTracking().ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Equal((id, _user.Id, SignInMethod.Unknown, Firefox, "192.168.7.9"), (device.Id, device.UserId, device.Method, device.UserAgent, device.Address));
+        Assert.Equal((_clock.GetUtcNow().UtcDateTime, DateTimeKind.Utc), (device.CreatedAt, device.CreatedAt.Kind));
+        Assert.Empty(_errors.Messages);
     }
 
     [Fact]

@@ -14,6 +14,7 @@ import { MetadataPanel } from "@/components/admin/metadata-panel"
 import { MusicPanel } from "@/components/admin/music-panel"
 import { StatusPanel } from "@/components/admin/status-panel"
 import { TasksPanel } from "@/components/admin/tasks-panel"
+import { TranscodingPanel } from "@/components/admin/transcoding-panel"
 import { UsersPanel } from "@/components/admin/users-panel"
 import { Icon } from "@/components/icon"
 import { useSystemTasks } from "@/components/layout/task-indicator"
@@ -36,6 +37,7 @@ import {
   SignInIcon,
   SystemIcon,
   TasksIcon,
+  TranscodingIcon,
   UsersIcon,
 } from "@/lib/icons"
 import { gpuLabel } from "@/lib/transcoding"
@@ -52,6 +54,7 @@ const TABS = [
   "sign-in",
   "import",
   "status",
+  "transcoding",
   "activity",
   "tasks",
   "logs",
@@ -97,6 +100,7 @@ const SECTIONS: {
     label: "System",
     tabs: [
       { value: "status", label: "Status", icon: SystemIcon },
+      { value: "transcoding", label: "Transcoding", icon: TranscodingIcon },
       { value: "activity", label: "Activity", icon: ActivityIcon },
       { value: "tasks", label: "Tasks", icon: TasksIcon },
       { value: "logs", label: "Logs", icon: LogsIcon },
@@ -328,6 +332,9 @@ function AdminPage() {
           </TabsContent>
           <TabsContent value="status">
             <StatusPanel />
+          </TabsContent>
+          <TabsContent value="transcoding">
+            <TranscodingPanel />
           </TabsContent>
           <TabsContent value="activity">
             <ActivityPanel />

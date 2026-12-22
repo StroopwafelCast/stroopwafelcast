@@ -9497,6 +9497,10 @@ export interface components {
             /** Format: uuid */
             playlistId: null | string;
         };
+        HdrChoice: {
+            choice: string;
+            autoOnGraphics: boolean;
+        };
         HealthResponse: {
             status: string;
             version: string;
@@ -11141,9 +11145,17 @@ export interface components {
         TranscodingChoice: {
             choice: string;
             options: null | components["schemas"]["TranscodeOption"][];
+            hdr?: null | components["schemas"]["HdrChoice"];
+            /** Format: int32 */
+            max?: null | number;
+            /** Format: int32 */
+            autoMax?: null | number;
         };
         TranscodingChoiceRequest: {
-            hardware: string;
+            hardware?: null | string;
+            hdr?: null | string;
+            /** Format: int32 */
+            max?: null | number;
         };
         TranscodingStatus: {
             available: boolean;
@@ -11171,6 +11183,7 @@ export interface components {
             total: number;
             version: string;
             picture: null | components["schemas"]["PictureArea"];
+            finer: boolean;
         };
         TunerDeviceResponse: {
             key: string;

@@ -26,6 +26,19 @@ public static class TrickplayPlan
     public static double PointAt(int index, double interval, double duration) =>
         Math.Max(0, Math.Min(index * interval + interval / 2, duration - 1));
 
+    /// <summary>
+    /// The first round's thumbnail that shows a moment inside the second round's interval <paramref name="index"/>, so it
+    /// needn't be made again; null when none does.
+    /// </summary>
+    public static int? FromFirstRound(int index, double interval, double firstInterval, double duration)
+    {
+        if (interval <= 0 || firstInterval <= 0) return null;
+        var start = index * interval;
+        var first = (int)Math.Floor(start / firstInterval + 1e-9);
+        var at = PointAt(first, firstInterval, duration);
+        return at >= start && at < start + interval ? first : null;
+    }
+
     /// <summary>A thumbnail's size: the picture as shown (square pixels, turned), its long side <paramref name="size"/>.</summary>
     public static (int Width, int Height) Size(ProbeStream video, int size)
     {

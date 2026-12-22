@@ -18,6 +18,7 @@ const info: Trickplay = {
   total: 150,
   version: "5f5e100-8dd1",
   picture: null,
+  finer: false,
 }
 
 describe("trickplay", () => {
