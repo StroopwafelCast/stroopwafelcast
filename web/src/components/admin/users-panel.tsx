@@ -218,7 +218,7 @@ export function UsersPanel() {
                     >
                       <Icon icon={MoreIcon} />
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-44">
+                    <DropdownMenuContent align="end" className="w-52">
                       <DropdownMenuItem
                         onClick={() => setEditing({ user: u, open: true })}
                       >
