@@ -69,6 +69,9 @@ docker exec -u 4242:4242 -e LD_LIBRARY_PATH=/pkg/target/ffmpeg/lib:/pkg/target/l
   ./ffprobe -version | head -1
   ./ffmpeg -v error -f lavfi -i testsrc2=d=1:s=320x180 -c:v libx264 -f null -
   ./vainfo --help > /dev/null
+  # Where libva looks for the graphics drivers (pack.sh).
+  dri="$(grep -aoE "/var/packages/[a-z/-]+/dri" lib/libva.so.2)"
+  for driver in iHD i965 radeonsi; do test -s "$dri/${driver}_drv_video.so"; done
   # Every library but glibc comes from the package: this Debian has a few that DSM may not have.
   for f in ffmpeg ffprobe vainfo lib/dri/*_drv_video.so ../lib/*.so* ../app/*.so ../app/StroopwafelCast.Api; do
     if ldd "$f" 2> /dev/null | grep "=>" | grep -vE "=> /pkg/|/(libc|libm|libdl|librt|libpthread|libresolv|ld-linux-x86-64)\.so"; then

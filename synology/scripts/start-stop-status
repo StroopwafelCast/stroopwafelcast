@@ -25,7 +25,6 @@ case "$1" in
     export StroopwafelCast__LiveTv__Tuners__Enabled=false
     export StroopwafelCast__Radio__Tuners__Enabled=false
     export LD_LIBRARY_PATH="$SYNOPKG_PKGDEST/ffmpeg/lib:$SYNOPKG_PKGDEST/lib"
-    export LIBVA_DRIVERS_PATH="$SYNOPKG_PKGDEST/ffmpeg/lib/dri"
     cd "$APP" || exit 1
     ./StroopwafelCast.Api > "$OUTPUT" 2>&1 < /dev/null &
     echo $! > "$PID_FILE"

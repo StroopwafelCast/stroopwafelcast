@@ -11,6 +11,15 @@ PACKAGE_VERSION="${VERSION%%-*}-$BUILD"
 
 cp -a /usr/lib/jellyfin-ffmpeg "$TARGET/ffmpeg"
 
+# Jellyfin's libva finds the graphics drivers only in fixed folders in /usr/lib, and reads no LIBVA_DRIVERS_PATH. A
+# package cannot write there, so its copy gets the package's folder (shorter, filled up with zeros).
+perl -0777 -pi -e '
+  $old = "/usr/lib/jellyfin-ffmpeg/lib/dri:/usr/lib/x86_64-linux-gnu/dri:/usr/lib/dri:/usr/local/lib/dri\0";
+  $new = "/var/packages/stroopwafelcast/target/ffmpeg/lib/dri";
+  $new .= "\0" x (length($old) - length($new));
+  s/\Q$old\E/$new/g == 1 or die "libva has other driver folders than expected\n";
+' "$(realpath "$TARGET/ffmpeg/lib/libva.so.2")"
+
 # Every library that .NET and ffmpeg need and DSM may not have, with its copyright file. Not glibc's own: those must be
 # DSM's. .NET loads ICU and OpenSSL by name, so ldd does not see them.
 mkdir -p "$TARGET/lib"
