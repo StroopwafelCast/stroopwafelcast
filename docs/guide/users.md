@@ -20,6 +20,8 @@ playlists and subtitle choices.
   because they have no rating.
 - Each person can change their own name and picture in the menu under their name → **Profile…**. They can change their
   password in **Change password…**. A new password signs out their other devices.
+- Each person can turn on **Two-factor authentication** in the same menu. See
+  [Two-factor authentication](#two-factor-authentication).
 - A password must have a minimum of 12 characters, and must not be the username. It must not be a very common password
   ("That password is too common. Choose another.").
 - If StroopwafelCast is on the internet, administrators sign in at home. Administration → **Sign-in** shows failed
@@ -28,6 +30,40 @@ playlists and subtitle choices.
 - Only administrators have Administration (libraries, people, live TV, radio, the recorder). Only they can correct the
   match of a movie or edit collections. Everyone can watch, listen and record what they have
   access to.
+
+## Two-factor authentication
+
+With two-factor authentication, a person needs their password and a code from their phone to sign in. Any authenticator
+app works, such as the Passwords app on an iPhone, Google Authenticator or Aegis.
+
+1. Open the menu under your name → **Two-factor authentication…** → **Set up**.
+2. Enter your password.
+3. Scan the QR code with the authenticator app. On the phone itself, select **Open in an authenticator app**.
+4. Enter the code that the app shows, and select **Turn on**.
+5. Save the recovery codes in a safe place. Each code signs you in once if you do not have your phone.
+
+To require it, go to Administration → **Sign-in** → **Two-factor authentication** and choose **Administrators only** or
+**All users**. People without it must then set it up in the browser before they can continue.
+
+- A TV that signs in with a code from your phone does not ask for a second code.
+- Music apps use their own app password and do not ask for a code.
+- If codes never work, make sure that the clock of the server is correct.
+
+**If a person loses their phone:** they can sign in with a recovery code. An administrator can also turn it off in
+Administration → **Users** → **⋯** → **Turn off 2FA…**.
+
+**If you are the only administrator** and also lost the recovery codes, run this command on the server. Replace `NAME`
+with your username:
+
+```bash
+docker compose exec stroopwafelcast dotnet /app/StroopwafelCast.Api.dll turn-off-two-factor NAME
+```
+
+On Windows, run this in a terminal as administrator:
+
+```
+"C:\Program Files\StroopwafelCast\StroopwafelCast.Api.exe" turn-off-two-factor NAME
+```
 
 ## Bringing your history from Jellyfin, Emby or Plex
 

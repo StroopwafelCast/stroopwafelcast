@@ -37,7 +37,7 @@ public static class SetupEndpoints
     /// </summary>
     private static async Task<Results<Ok<MeResponse>, ValidationProblem, ProblemHttpResult>> CreateAdmin(
         SetupRequest request, StroopwafelCastDbContext db, IPasswordHasher<User> hasher, ServerTimeZone timeZone, HttpContext http,
-        HomeNetwork homeNetwork, SetupCode setupCode, KnownDevices knownDevices, ILoggerFactory loggers, CancellationToken ct)
+        HomeNetwork homeNetwork, SetupCode setupCode, KnownDevices knownDevices, SignInSettingsStore settings, ILoggerFactory loggers, CancellationToken ct)
     {
         if (!homeNetwork.IsHome(http))
         {
@@ -78,7 +78,7 @@ public static class SetupEndpoints
                 new AuthenticationProperties { IsPersistent = true });
             knownDevices.Remember(http, user.Id);
             SignInLog.Of(loggers).LogInformation("Set up by {Username} from {Address}", user.Username, HomeNetwork.AddressOf(http));
-            return TypedResults.Ok(MeResponse.From(user));
+            return TypedResults.Ok(MeResponse.From(user, await settings.GetAsync(ct)));
         }
         finally
         {

@@ -6,6 +6,8 @@ public enum SignInVia
 {
     Password,
     MusicApp,
+    /// <summary>The right password with a wrong two-factor code.</summary>
+    Code,
 }
 
 /// <summary>A sign-in that failed, for Administration → Sign-in.</summary>
@@ -20,7 +22,8 @@ public sealed record PausedAccount(string Key, string Username, DateTime Until, 
 /// devices that never signed in as that account. <see cref="FailureLimit"/> in <see cref="FailureWindow"/> pause that
 /// account's password sign-in from such devices for <see cref="FirstPause"/>, each later pause twice as long (at most
 /// <see cref="LongestPause"/>), until a day goes by without one. Home and known devices are never paused, so guessing
-/// can't lock the owner out. Also keeps the last <see cref="RecentLimit"/> failed sign-ins. In memory.
+/// can't lock the owner out. Wrong two-factor codes (<see cref="CodesOf"/>) count everywhere, also at home: whoever types
+/// them has the password. Also keeps the last <see cref="RecentLimit"/> failed sign-ins. In memory.
 /// </summary>
 public sealed class SignInGuard(TimeProvider time)
 {
@@ -47,6 +50,12 @@ public sealed class SignInGuard(TimeProvider time)
     private readonly Queue<FailedSignIn> _recent = new();
     private int _sinceSweep;
 
+    /// <summary>
+    /// The name an account's two-factor codes are counted under, apart from its passwords. Lower case, so no username
+    /// anyone types (normalized to capitals) is ever the same.
+    /// </summary>
+    public static string CodesOf(string normalized) => "code:" + normalized;
+
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
     /// <summary>Until when this name's password sign-in from outside is paused, or null.</summary>
@@ -64,7 +73,7 @@ public sealed class SignInGuard(TimeProvider time)
     {
         var now = Now;
         Record(new FailedSignIn(now, username, address, atHome, via, paused));
-        if (!counted || via != SignInVia.Password) return null;
+        if (!counted || via == SignInVia.MusicApp) return null;
 
         if (Interlocked.Increment(ref _sinceSweep) >= 1000 || _accounts.Count >= MaxNames) Sweep();
         var account = _accounts.GetOrAdd(normalized, _ => new Account(username));

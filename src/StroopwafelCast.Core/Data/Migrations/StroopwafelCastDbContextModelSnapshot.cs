@@ -1901,6 +1901,20 @@ namespace StroopwafelCast.Core.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("StroopwafelCast.Core.Entities.TwoFactorRecoveryCode", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("Hash")
+                        .HasMaxLength(32)
+                        .HasColumnType("BLOB");
+
+                    b.HasKey("UserId", "Hash");
+
+                    b.ToTable("TwoFactorRecoveryCodes");
+                });
+
             modelBuilder.Entity("StroopwafelCast.Core.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1951,6 +1965,9 @@ namespace StroopwafelCast.Core.Data.Migrations
                         .HasMaxLength(1024)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ProtectedTwoFactorSecret")
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("Radio")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER")
@@ -1962,6 +1979,9 @@ namespace StroopwafelCast.Core.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<bool>("ShowUnrated")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("TwoFactorStep")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Username")
@@ -2417,6 +2437,15 @@ namespace StroopwafelCast.Core.Data.Migrations
                         .WithMany()
                         .HasForeignKey("TunerSourceId")
                         .OnDelete(DeleteBehavior.Cascade);
+                });
+
+            modelBuilder.Entity("StroopwafelCast.Core.Entities.TwoFactorRecoveryCode", b =>
+                {
+                    b.HasOne("StroopwafelCast.Core.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("StroopwafelCast.Core.Entities.UserChannelFavorite", b =>

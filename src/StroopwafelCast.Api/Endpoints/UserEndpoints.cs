@@ -15,13 +15,14 @@ using StroopwafelCast.Api.Infrastructure;
 namespace StroopwafelCast.Api.Endpoints;
 
 /// <param name="ImageHash">Their picture's version (<c>/api/users/{id}/image?v=…</c>), or null without one.</param>
+/// <param name="TwoFactor">They have two-factor authentication.</param>
 public sealed record UserResponse(Guid Id, string Username, string DisplayName, bool IsAdmin, DateTime CreatedAt, DateTime? LastLoginAt,
-    string? ImageHash, UserAccess Access)
+    string? ImageHash, UserAccess Access, bool TwoFactor)
 {
     public static UserResponse From(User user, IEnumerable<Guid> libraries) =>
         new(user.Id, user.Username, user.DisplayName, user.IsAdmin, user.CreatedAt, user.LastLoginAt, user.ImageHash,
             new UserAccess(user.AllLibraries, user.AllLibraries ? [] : libraries.ToList(), user.LiveTv, user.Radio,
-                user.MaxAge, user.ShowUnrated));
+                user.MaxAge, user.ShowUnrated), user.HasTwoFactor);
 }
 
 /// <summary>What a person sees and plays. Administrators have everything, whatever this says.</summary>
@@ -60,6 +61,8 @@ public static class UserEndpoints
         group.MapPost("/", CreateAsync);
         group.MapPut("/{id:guid}", UpdateAsync);
         group.MapPut("/{id:guid}/password", SetPasswordAsync);
+        // For someone without their phone and recovery codes; one's own goes through /api/auth/me/two-factor.
+        group.MapDelete("/{id:guid}/two-factor", TurnOffTwoFactorAsync);
         group.MapDelete("/{id:guid}", DeleteAsync);
         // The picture itself as the body (any picture Skia reads); the client sends the file as is.
         group.MapPut("/{id:guid}/image", SetImageAsync).ExcludeFromDescription();
@@ -157,6 +160,20 @@ public static class UserEndpoints
         await StorePasswordAsync(user, request.Password, db, hasher, sessions, ct);
         if (id == principal.GetUserId())
             await SignInAgainAsync(http, user);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<Results<NoContent, ValidationProblem, NotFound>> TurnOffTwoFactorAsync(
+        Guid id, ClaimsPrincipal principal, StroopwafelCastDbContext db, UserSessions sessions, ILoggerFactory loggers, CancellationToken ct)
+    {
+        if (id == principal.GetUserId())
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["id"] = ["Turn off your own in the menu under your name."] });
+        var user = await db.Users.FindAsync([id], ct);
+        if (user is null)
+            return TypedResults.NotFound();
+        await TwoFactor.TurnOffAsync(db, user, ct);
+        sessions.Forget(id);
+        SignInLog.Of(loggers).LogInformation("Two-factor authentication turned off for {Username} by an administrator", user.Username);
         return TypedResults.NoContent();
     }
 

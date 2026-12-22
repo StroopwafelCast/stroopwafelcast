@@ -69,6 +69,12 @@ var dataDir = Environment.GetEnvironmentVariable("STROOPWAFELCAST_DATA_DIR")
 if (!Path.IsPathFullyQualified(dataDir))
     dataDir = Path.GetFullPath(dataDir, builder.Environment.ContentRootPath);
 var paths = new StroopwafelCastPaths(dataDir);
+// A command instead of the server (docs/two-factor.md).
+if (args is ["turn-off-two-factor", var twoFactorUser])
+{
+    Environment.ExitCode = await TwoFactor.TurnOffFromCommandLineAsync(paths.DatabaseFile, twoFactorUser);
+    return;
+}
 if (!isGeneratingOpenApi)
     paths.EnsureCreated();
 // settings.json in the data folder (Windows installs are set up there; it survives upgrades): over appsettings, under
@@ -337,7 +343,7 @@ if (builder.Environment.IsDevelopment() && ParentProcessWatch.Applies)
 builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(paths.KeysDir))
     .SetApplicationName("StroopwafelCast");
-builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
+builder.Services.AddSingleton<IPasswordHasher<User>>(_ => PasswordHashing.Create());
 builder.Services.AddSingleton<UserSessions>();
 builder.Services.AddSingleton<SignInCodes>();
 // Sign-ins on the internet (docs/sign-in-security.md).
@@ -346,6 +352,7 @@ builder.Services.AddSingleton<SignInGuard>();
 builder.Services.AddSingleton<KnownDevices>();
 builder.Services.AddSingleton<SetupCode>();
 builder.Services.AddSingleton<SignInSettingsStore>();
+builder.Services.AddSingleton<TwoFactor>();
 builder.Services.AddSingleton<AppTokens>();
 // The cookie for browsers; the phone app's Bearer token for requests that carry one (docs/phone-app.md).
 const string cookieOrToken = "CookieOrToken";
@@ -446,6 +453,7 @@ app.UseStaticFiles(spaFiles);
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<TwoFactorSetupMiddleware>();
 app.UseRateLimiter();
 app.UseMiddleware<CsrfHeaderMiddleware>();
 

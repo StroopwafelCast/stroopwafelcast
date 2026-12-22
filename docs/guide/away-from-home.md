@@ -45,7 +45,9 @@ When StroopwafelCast is open to the internet, some functions work only on your o
 - **Sign in with a code:** this works only at home. A TV away from home signs in with a password.
 - **HTTPS:** away from home, you must use HTTPS to sign in ("Away from home, sign in over HTTPS.").
 
-In Administration → **Sign-in**, you can allow administrators and codes from anywhere. The page also shows **This
+In Administration → **Sign-in**, you can allow administrators and codes from anywhere. For administrators, the safest
+choice is **From anywhere with two-factor authentication**
+([Two-factor authentication](users.md#two-factor-authentication)). The page also shows **This
 device** with the address that StroopwafelCast sees. To do a test of your proxy, open the page on a phone that uses
 mobile data. If the page says **Your network**, the proxy does not pass on `X-Forwarded-For`. StroopwafelCast then
 treats everyone as if they are at home.
@@ -85,7 +87,9 @@ A rented server (a VPS) has no home network. Use [Caddy](https://caddyserver.com
 3. Run `docker compose up -d`.
 4. Find the setup code: `docker compose logs stroopwafelcast | grep "setup code"`.
 5. Open `https://media.example.com` and create the administrator with that code.
-6. In Administration → **Sign-in**, set **Administrators** to **From anywhere**, because this server has no home network.
+6. Turn on [two-factor authentication](users.md#two-factor-authentication) for your account. Then go to Administration →
+   **Sign-in** and set **Administrators** to **From anywhere with two-factor authentication**. This is necessary because
+   this server has no home network.
    Make sure that **This device** shows your own address.
 7. Give the administrators a long password.
 8. In the firewall of the server, open only ports 22, 80 and 443.

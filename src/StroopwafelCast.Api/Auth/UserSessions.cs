@@ -17,7 +17,8 @@ namespace StroopwafelCast.Api.Auth;
 public sealed class UserSessions(IDbContextFactory<StroopwafelCastDbContext> dbFactory)
 {
     /// <param name="Access">What they see and play; everything for administrators.</param>
-    public sealed record Session(string Username, bool IsAdmin, string Stamp, LibraryAccess Access);
+    /// <param name="TwoFactor">They have two-factor authentication.</param>
+    public sealed record Session(string Username, bool IsAdmin, string Stamp, LibraryAccess Access, bool TwoFactor);
 
     private readonly ConcurrentDictionary<Guid, Session?> _cache = new();
     private long _generation;
@@ -35,7 +36,7 @@ public sealed class UserSessions(IDbContextFactory<StroopwafelCastDbContext> dbF
             ? await db.UserLibraries.Where(l => l.UserId == userId).Select(l => l.LibraryId).ToListAsync(ct)
             : null;
         var session = user is null ? null : new Session(user.Username, user.IsAdmin, user.SecurityStamp,
-            user.IsAdmin ? LibraryAccess.Everything : new LibraryAccess(libraries, user.LiveTv, user.Radio, user.MaxAge, user.ShowUnrated));
+            user.IsAdmin ? LibraryAccess.Everything : new LibraryAccess(libraries, user.LiveTv, user.Radio, user.MaxAge, user.ShowUnrated), user.HasTwoFactor);
         if (Interlocked.Read(ref _generation) == generation)
             _cache[userId] = session;
         return session;

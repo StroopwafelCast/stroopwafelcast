@@ -76,10 +76,35 @@ const unauthorized: Middleware = {
   },
 }
 
+let onTwoFactorSetup: (() => void) | null = null
+
+/** Registered by the router: the server requires two-factor authentication now, and this person has none yet. */
+export function setTwoFactorSetupHandler(handler: () => void) {
+  onTwoFactorSetup = handler
+}
+
+const twoFactorSetup: Middleware = {
+  async onResponse({ response }) {
+    if (response.status !== 403 || !onTwoFactorSetup) return response
+    const problem: unknown = await response
+      .clone()
+      .json()
+      .catch(() => null)
+    if (
+      problem &&
+      typeof problem === "object" &&
+      "type" in problem &&
+      problem.type === "urn:stroopwafelcast:two-factor-setup"
+    )
+      onTwoFactorSetup()
+    return response
+  },
+}
+
 export const fetchClient = createFetchClient<paths>({
   baseUrl: window.location.origin,
 })
-fetchClient.use(csrfHeader, unauthorized)
+fetchClient.use(csrfHeader, unauthorized, twoFactorSetup)
 
 /** Typed TanStack Query hooks: $api.useQuery("get", "/api/libraries") etc. */
 export const $api = createClient(fetchClient)

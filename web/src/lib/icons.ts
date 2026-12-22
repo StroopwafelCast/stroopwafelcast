@@ -66,6 +66,7 @@ export {
   MusicNote01Icon as MusicIcon,
   PlayStoreIcon,
   Shield01Icon as SignInIcon,
+  SecurityCheckIcon as TwoFactorIcon,
   SmartPhone01Icon as MusicAppsIcon,
   MusicNoteSquare01Icon as SongsIcon,
   MinimizeScreenIcon as ExitFullScreenIcon,

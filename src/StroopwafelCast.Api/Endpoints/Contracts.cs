@@ -1,3 +1,4 @@
+using StroopwafelCast.Api.Auth;
 using StroopwafelCast.Core.Trickplay;
 using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.Playback;
@@ -16,10 +17,13 @@ public sealed record SetupStatusResponse(bool IsSetupComplete, bool AtHome, bool
 /// <param name="SetupCode">Away from home: the setup code in the server's log.</param>
 public sealed record SetupRequest(string Username, string Password, string? TimeZone = null, string? SetupCode = null);
 
-public sealed record LoginRequest(string Username, string Password, bool RememberMe);
+/// <param name="Code">The authenticator app's code or a recovery code, for an account with two-factor authentication.
+/// Without it (or with a wrong one) the answer is 401 with the type <c>urn:stroopwafelcast:two-factor-code</c>.</param>
+public sealed record LoginRequest(string Username, string Password, bool RememberMe, string? Code = null);
 
 /// <param name="DeviceName">What the app calls the device ("Pixel 8"), for the log; at most 64 characters are kept.</param>
-public sealed record TokenRequest(string Username, string Password, string? DeviceName = null);
+/// <param name="Code">As in <see cref="LoginRequest"/>.</param>
+public sealed record TokenRequest(string Username, string Password, string? DeviceName = null, string? Code = null);
 
 /// <param name="Token">Sent as <c>Authorization: Bearer</c> with every request; it ends after 30 days unused.</param>
 public sealed record TokenResponse(string Token, MeResponse Me);
@@ -33,9 +37,11 @@ public sealed record AppPasswordResponse(string? Password);
 public sealed record UpdateProfileRequest(string? DisplayName);
 
 /// <param name="ImageHash">Their picture's version (<c>/api/users/{id}/image?v=…</c>), or null without one.</param>
-public sealed record MeResponse(Guid Id, string Username, string DisplayName, bool IsAdmin, string? ImageHash)
+/// <param name="TwoFactorSetup">They must set two-factor authentication up; until then every other request is 403.</param>
+public sealed record MeResponse(Guid Id, string Username, string DisplayName, bool IsAdmin, string? ImageHash, bool TwoFactorSetup)
 {
-    public static MeResponse From(User user) => new(user.Id, user.Username, user.DisplayName, user.IsAdmin, user.ImageHash);
+    public static MeResponse From(User user, SignInSettings settings) => new(user.Id, user.Username, user.DisplayName, user.IsAdmin,
+        user.ImageHash, TwoFactor.MustSetUp(settings, user.IsAdmin, user.HasTwoFactor));
 }
 
 // ---- Libraries -----------------------------------------------------------------------------------
