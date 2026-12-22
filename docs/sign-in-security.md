@@ -45,6 +45,12 @@
 
 - 12 characters from the sign-in code alphabet (~59 bits), made at startup, in memory. While no account exists, the start logs `No account yet: set StroopwafelCast up from your own network, or from anywhere with the setup code XXXX-XXXX-XXXX` (category `StroopwafelCast.SignIn`, Warning). Typed any way (case, dashes, spaces); `FixedTimeEquals`. `POST /api/setup` has the `login` rate limit now.
 
+## Password hashes (`Api/Auth/PasswordHashing.cs`)
+
+- PBKDF2 with HMAC-SHA512 and a random salt (`PasswordHasher` of ASP.NET Core Identity), with **250,000 iterations** (the user's call, 2026-12-22). The default is 100,000, and OWASP advises 210,000.
+- An older hash still works. The next password sign-in replaces it (`SuccessRehashNeeded`). Sessions stay.
+- The check for an unknown username uses the same number, so the response time does not show which usernames exist.
+
 ## Common passwords (`Api/Auth/CommonPasswords.cs`)
 
 - SecLists' `Passwords/Common-Credentials/100k-most-used-passwords-NCSC.txt` (MIT; commit `913b327`), the entries of 12+ characters (shorter ones are refused anyway), lower-cased with Python's `str.lower`, deduplicated and sorted: 1,197 lines (`password1234`, `qwertyuiop12`), gzipped into the assembly as `CommonPasswords.txt.gz` (9 KB, `Auth/common-passwords.txt.gz`). The plan named the top-10k list; only 10 of its entries are 12+ characters, so the 100k list. Read through on each check (passwords are set rarely): no memory held.

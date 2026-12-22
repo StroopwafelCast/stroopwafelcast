@@ -343,7 +343,7 @@ if (builder.Environment.IsDevelopment() && ParentProcessWatch.Applies)
 builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(paths.KeysDir))
     .SetApplicationName("StroopwafelCast");
-builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
+builder.Services.AddSingleton<IPasswordHasher<User>>(_ => PasswordHashing.Create());
 builder.Services.AddSingleton<UserSessions>();
 builder.Services.AddSingleton<SignInCodes>();
 // Sign-ins on the internet (docs/sign-in-security.md).

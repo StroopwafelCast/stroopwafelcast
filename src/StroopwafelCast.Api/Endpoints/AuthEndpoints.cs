@@ -17,9 +17,10 @@ public static class AuthEndpoints
 {
     public const string LoginRateLimitPolicy = "login";
 
-    // Verified against when the username doesn't exist, so response time doesn't reveal valid usernames.
+    // Verified against when the username doesn't exist, so response time doesn't reveal valid usernames
+    // (hashed as real passwords are, or it would take another time).
     private static readonly User DummyUser = new() { Username = "-", NormalizedUsername = "-" };
-    private static readonly Lazy<string> DummyHash = new(() => new PasswordHasher<User>().HashPassword(DummyUser, Guid.NewGuid().ToString()));
+    private static readonly Lazy<string> DummyHash = new(() => PasswordHashing.Create().HashPassword(DummyUser, Guid.NewGuid().ToString()));
 
     public static void MapAuthEndpoints(this IEndpointRouteBuilder api)
     {

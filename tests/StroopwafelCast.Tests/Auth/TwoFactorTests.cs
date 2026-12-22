@@ -163,6 +163,33 @@ public sealed class TwoFactorTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task An_older_password_hash_works_and_is_replaced_at_sign_in()
+    {
+        await SetHashAsync(new PasswordHasher<User>().HashPassword(new User { Username = "", NormalizedUsername = "" }, Password));
+        Assert.Equal(100_000, await IterationsAsync());
+        using var client = await SignedInAsync("bakker");
+        Assert.Equal(PasswordHashing.Iterations, await IterationsAsync());
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/libraries")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await LoginAsync(Client(), "bakker")).StatusCode);
+
+        async Task SetHashAsync(string hash)
+        {
+            await using var scope = _app.Services.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<StroopwafelCastDbContext>().Users.Where(u => u.Id == _userId)
+                .ExecuteUpdateAsync(u => u.SetProperty(x => x.PasswordHash, hash));
+        }
+
+        // The format of Identity's version 3: a marker, the algorithm, then the iterations.
+        async Task<int> IterationsAsync()
+        {
+            await using var scope = _app.Services.CreateAsyncScope();
+            var hash = await scope.ServiceProvider.GetRequiredService<StroopwafelCastDbContext>().Users.Where(u => u.Id == _userId)
+                .Select(u => u.PasswordHash).SingleAsync();
+            return System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(Convert.FromBase64String(hash).AsSpan(5));
+        }
+    }
+
+    [Fact]
     public async Task The_phone_app_needs_the_code_too()
     {
         var (secret, _) = await TurnOnAsync(await SignedInAsync("bakker"));
