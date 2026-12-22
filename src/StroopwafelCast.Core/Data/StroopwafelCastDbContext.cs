@@ -19,6 +19,9 @@ public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbC
     private IReadOnlyList<Guid> OwnLibraries => Access.Libraries ?? [];
     private bool HasLiveTv => Access.LiveTv;
     private bool HasRadio => Access.Radio;
+    private bool AnyAge => Access.MaxAge is null;
+    private int MaxAge => Access.MaxAge ?? 0;
+    private bool HasUnrated => Access.Unrated;
 
     public DbSet<User> Users => Set<User>();
     public DbSet<UserLibrary> UserLibraries => Set<UserLibrary>();
@@ -523,7 +526,7 @@ public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbC
 
     /// <summary>
     /// <see cref="Access"/> as query filters, so a query that forgets about it still only finds what the person has.
-    /// Recordings go with Live TV, not with a library. What joins to an item (films in collections, credits, songs in
+    /// Recordings go with Live TV, not with a library or an age (they have no rating). What joins to an item (films in collections, credits, songs in
     /// playlists) goes with the item: counts are right, and editing a playlist leaves its hidden songs alone.
     /// Raw SQL and <see cref="MediaFiles"/> aren't filtered: check the item first.
     /// </summary>
@@ -532,7 +535,11 @@ public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbC
         b.Entity<Library>().HasQueryFilter(l => Unfiltered
             || (l.Type == LibraryType.Recordings ? HasLiveTv : EveryLibrary || OwnLibraries.Contains(l.Id)));
         b.Entity<MediaItem>().HasQueryFilter(i => Unfiltered
-            || (i.Kind == ItemKind.Recording ? HasLiveTv : EveryLibrary || OwnLibraries.Contains(i.LibraryId)));
+            || (i.Kind == ItemKind.Recording ? HasLiveTv
+                : (EveryLibrary || OwnLibraries.Contains(i.LibraryId))
+                  // Music has no ratings.
+                  && (AnyAge || i.Kind == ItemKind.Artist || i.Kind == ItemKind.Album || i.Kind == ItemKind.Track
+                      || (i.MinAge == null ? HasUnrated : i.MinAge <= MaxAge))));
         b.Entity<CollectionItem>().HasQueryFilter(m => Unfiltered || Items.Any(i => i.Id == m.ItemId));
         b.Entity<Credit>().HasQueryFilter(c => Unfiltered || Items.Any(i => i.Id == c.ItemId));
         b.Entity<PlaylistEntry>().HasQueryFilter(p => Unfiltered || Items.Any(i => i.Id == p.TrackId));

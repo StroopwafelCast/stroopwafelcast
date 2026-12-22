@@ -13,6 +13,7 @@ import { collectionQuery, itemQuery } from "@/api/queries"
 import { Icon } from "@/components/icon"
 import { EpisodeOrderSubmenu } from "@/components/metadata/episode-order-menu"
 import { CollectionsDialog } from "@/components/collections/collections"
+import { AgeRatingDialog } from "@/components/metadata/age-rating-dialog"
 import { IdentifyDialog } from "@/components/metadata/identify-dialog"
 import { useRefreshItem } from "@/components/metadata/use-refresh-item"
 import { EpisodeRow } from "@/components/media/episode-row"
@@ -71,6 +72,7 @@ import {
   SearchIcon,
   StarIcon,
   UnplayedIcon,
+  UserIcon,
 } from "@/lib/icons"
 import { imageSrcSet, imageUrl } from "@/lib/images"
 import { useMe } from "@/lib/use-me"
@@ -158,6 +160,7 @@ function Hero({ item }: { item: ItemDetail }) {
   const me = useMe()
   const [identifying, setIdentifying] = useState(false)
   const [collecting, setCollecting] = useState(false)
+  const [rating, setRating] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const refresh = useRefreshItem(item.id)
   const recording = item.recording
@@ -201,8 +204,19 @@ function Hero({ item }: { item: ItemDetail }) {
         item.kind === "Episode" ? episodeLabel(item) : null,
         item.year,
         formatRuntime(item.runtimeTicks),
-        item.officialRating,
+        // The age badge says the same as a rating that is only a number.
+        item.chosenAge != null || item.officialRating === String(item.minAge)
+          ? null
+          : item.officialRating,
       ].filter(Boolean)
+  const age =
+    item.minAge != null
+      ? item.minAge === 0
+        ? "All ages"
+        : `${item.minAge}+`
+      : admin
+        ? "No age rating"
+        : null
   const wide = item.kind === "Episode" || item.kind === "Recording"
 
   return (
@@ -282,6 +296,15 @@ function Hero({ item }: { item: ItemDetail }) {
             {meta.map((m, i) => (
               <span key={i}>{m}</span>
             ))}
+            {age && (
+              <Badge
+                variant="outline"
+                title="Age rating"
+                data-testid="item-age"
+              >
+                {age}
+              </Badge>
+            )}
             {item.communityRating != null && (
               <span className="inline-flex items-center gap-1 tabular-nums">
                 <Icon icon={StarIcon} className="size-3 text-amber-400" />
@@ -448,6 +471,12 @@ function Hero({ item }: { item: ItemDetail }) {
                             </DropdownMenuItem>
                           </>
                         )}
+                        {(item.kind === "Movie" || item.kind === "Series") && (
+                          <DropdownMenuItem onClick={() => setRating(true)}>
+                            <Icon icon={UserIcon} />
+                            Age rating…
+                          </DropdownMenuItem>
+                        )}
                         {item.kind === "Movie" && (
                           <DropdownMenuItem onClick={() => setCollecting(true)}>
                             <Icon icon={CollectionIcon} />
@@ -473,6 +502,13 @@ function Hero({ item }: { item: ItemDetail }) {
                 item={item}
                 open={collecting}
                 onOpenChange={setCollecting}
+              />
+            )}
+            {admin && (
+              <AgeRatingDialog
+                item={item}
+                open={rating}
+                onOpenChange={setRating}
               />
             )}
             {admin && (

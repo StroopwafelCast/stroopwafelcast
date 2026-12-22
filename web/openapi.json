@@ -2363,6 +2363,52 @@
         }
       }
     },
+    "/api/items/{id}/age-rating": {
+      "put": {
+        "tags": [
+          "Items"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgeRatingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/music/{libraryId}/albums": {
       "get": {
         "tags": [
@@ -6958,6 +7004,21 @@
           }
         }
       },
+      "AgeRatingRequest": {
+        "required": [
+          "age"
+        ],
+        "type": "object",
+        "properties": {
+          "age": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "AlbumDetail": {
         "required": [
           "album",
@@ -10700,7 +10761,9 @@
           "progress",
           "playNext",
           "collections",
-          "recording"
+          "recording",
+          "minAge",
+          "chosenAge"
         ],
         "type": "object",
         "properties": {
@@ -11014,6 +11077,20 @@
                 "$ref": "#/components/schemas/RecordingInfo"
               }
             ]
+          },
+          "minAge": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "chosenAge": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -17251,6 +17328,17 @@
           },
           "radio": {
             "type": "boolean"
+          },
+          "maxAge": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "showUnrated": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

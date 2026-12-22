@@ -13,6 +13,11 @@ playlists and subtitle choices.
 - To choose what a person can see, select **Edit** and use the checkboxes under **Access**: the libraries, Live TV and
   Radio. The person does not see what you clear. **All libraries** also includes libraries that you add later. Live TV
   includes the recordings. Administrators always have access to everything.
+- To hide movies and shows for older people, choose an **Age limit** in the same dialog. For titles without a rating,
+  choose **Hide** or **Show**. The age limit does not apply to music, live TV, recordings and radio. If live TV is not
+  suitable for a child, clear **Live TV**.
+- The page of a movie or show has its age rating beside the year. To give it another age, open its page and select **⋯** → **Age rating…**. This also helps with home videos,
+  because they have no rating.
 - Each person can change their own name and picture in the menu under their name → **Profile…**. They can change their
   password in **Change password…**. A new password signs out their other devices.
 - A password must have a minimum of 12 characters, and must not be the username. It must not be a very common password

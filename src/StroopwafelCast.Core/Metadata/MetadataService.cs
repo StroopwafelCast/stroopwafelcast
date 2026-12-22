@@ -414,6 +414,7 @@ public sealed partial class MetadataService(
                 await WriteSeasonsAsync(db, item, tv, english, library, now, ct);
 
             await db.SaveChangesAsync(ct);
+            await AgeRatings.SyncAsync(db, itemId, ct);
             await tx.CommitAsync(ct);
         }
         finally

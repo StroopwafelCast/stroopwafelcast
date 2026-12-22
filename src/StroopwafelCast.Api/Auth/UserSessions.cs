@@ -35,7 +35,7 @@ public sealed class UserSessions(IDbContextFactory<StroopwafelCastDbContext> dbF
             ? await db.UserLibraries.Where(l => l.UserId == userId).Select(l => l.LibraryId).ToListAsync(ct)
             : null;
         var session = user is null ? null : new Session(user.Username, user.IsAdmin, user.SecurityStamp,
-            user.IsAdmin ? LibraryAccess.Everything : new LibraryAccess(libraries, user.LiveTv, user.Radio));
+            user.IsAdmin ? LibraryAccess.Everything : new LibraryAccess(libraries, user.LiveTv, user.Radio, user.MaxAge, user.ShowUnrated));
         if (Interlocked.Read(ref _generation) == generation)
             _cache[userId] = session;
         return session;

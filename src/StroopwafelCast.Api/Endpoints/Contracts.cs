@@ -232,7 +232,12 @@ public sealed record ItemDetail(
     double? Progress,
     ItemSummary? PlayNext,
     IReadOnlyList<CollectionRef> Collections,
-    RecordingInfo? Recording);
+    RecordingInfo? Recording,
+    int? MinAge,
+    int? ChosenAge);
+
+/// <param name="Age">The minimum age (0 to 18), over the rating's; null goes back to the rating.</param>
+public sealed record AgeRatingRequest(int? Age);
 
 /// <summary>A TV recording's programme: its episode title, channel and air time, whether it's whole and what went wrong.</summary>
 public sealed record RecordingInfo(
