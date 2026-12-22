@@ -32,6 +32,8 @@ Administration → System → **Status** also shows it. On TrueNAS, see [TrueNAS
 
 ## Intel
 
+On a Synology NAS, see [Synology](synology.md#intel-graphics).
+
 Most Intel processors have built-in graphics. These graphics, and Intel Arc cards, convert several movies at the same
 time, also in 4K HDR. You do not need to install drivers, because StroopwafelCast includes them.
 

@@ -11,7 +11,7 @@ container, or as a service on [Windows](windows.md).
 - Your media in folders. StroopwafelCast only reads them. It never writes next to your files.
 - An x86-64 (Intel/AMD) processor. StroopwafelCast does not support ARM (Raspberry Pi, Apple Silicon) yet.
 
-On a TrueNAS SCALE system, follow [TrueNAS SCALE](truenas.md) instead. On Windows, follow [Windows](windows.md).
+On a TrueNAS SCALE system, follow [TrueNAS SCALE](truenas.md) instead. On a Synology NAS, follow [Synology](synology.md). On Windows, follow [Windows](windows.md).
 
 ## Start
 

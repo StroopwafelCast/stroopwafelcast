@@ -9,6 +9,7 @@ This guide tells you how to install and use StroopwafelCast. The pages for the l
 - [Windows](windows.md)
 - [Updating](updating.md)
 - [TrueNAS SCALE](truenas.md)
+- [Synology](synology.md)
 - [Video conversion](video-conversion.md)
 - [Away from home](away-from-home.md)
 
