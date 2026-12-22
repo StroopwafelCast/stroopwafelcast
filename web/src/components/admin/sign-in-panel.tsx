@@ -1,8 +1,10 @@
 import { useId } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useRouter } from "@tanstack/react-router"
 import { toast } from "sonner"
 import { $api, fetchClient, unwrap } from "@/api/client"
 import type { components } from "@/api/schema"
+import { meQuery } from "@/api/session"
 import { Button } from "@/components/ui/button"
 import {
   Field,
@@ -27,17 +29,23 @@ import { formatRelative, formatTimeOfDay } from "@/lib/format"
 type Settings = components["schemas"]["SignInSettings"]
 
 /**
- * Administration → Sign-in (docs/sign-in-security.md): where codes and administrators' passwords are allowed (saved
+ * Administration → Sign-in (docs/sign-in-security.md): who must have two-factor authentication, where codes and administrators' passwords are allowed (saved
  * as they're picked), this device as the server sees it, paused accounts and the last failed sign-ins.
  */
 export function SignInPanel() {
   const queryClient = useQueryClient()
+  const router = useRouter()
   const options = $api.queryOptions("get", "/api/admin/sign-in")
   const data = useQuery({ ...options, refetchInterval: 10_000 })
   const save = useMutation({
     mutationFn: (settings: Settings) =>
       unwrap(fetchClient.PUT("/api/admin/sign-in", { body: settings })),
-    onSuccess: () => void queryClient.invalidateQueries(options),
+    onSuccess: async () => {
+      void queryClient.invalidateQueries(options)
+      // Whoever requires it without having it goes to set it up now.
+      await queryClient.invalidateQueries({ queryKey: meQuery.queryKey })
+      void router.invalidate()
+    },
     onError: (error) => toast.error(error.message),
   })
   const unpause = useMutation({
@@ -72,24 +80,89 @@ export function SignInPanel() {
 
       <div className="grid max-w-3xl gap-6 md:grid-cols-2">
         <Choice
-          legend="Sign in with a code"
-          value={settings.codesFromAnywhere}
+          legend="Two-factor authentication"
+          value={settings.twoFactor ?? "NotRequired"}
           disabled={save.isPending}
-          onChange={(codesFromAnywhere) =>
-            save.mutate({ ...settings, codesFromAnywhere })
-          }
-          home="Devices on your network get a code. Elsewhere they sign in with a password."
-          anywhere="Any device can ask for a code. A phone approving one from another network sees it marked."
+          onChange={(twoFactor) => save.mutate({ ...settings, twoFactor })}
+          options={[
+            {
+              value: "NotRequired",
+              label: "Not required",
+              about: "Everyone chooses for themselves.",
+            },
+            {
+              value: "Administrators",
+              label: "Administrators only",
+              about: "Administrators without it set it up before they go on.",
+            },
+            {
+              value: "Everyone",
+              label: "All users",
+              about: "Everyone without it sets it up before they go on.",
+            },
+          ]}
         />
         <Choice
           legend="Administrators"
-          value={settings.adminsFromAnywhere}
-          disabled={save.isPending}
-          onChange={(adminsFromAnywhere) =>
-            save.mutate({ ...settings, adminsFromAnywhere })
+          value={
+            !settings.adminsFromAnywhere
+              ? "home"
+              : settings.adminsNeedTwoFactor
+                ? "two-factor"
+                : "anywhere"
           }
-          home="Administrators sign in with a password only on your network. A session started there keeps working away."
-          anywhere="Administrators sign in with a password from anywhere."
+          disabled={save.isPending}
+          onChange={(where) =>
+            save.mutate({
+              ...settings,
+              adminsFromAnywhere: where !== "home",
+              adminsNeedTwoFactor: where === "two-factor",
+            })
+          }
+          options={[
+            {
+              value: "home",
+              label: "At home only",
+              about:
+                "Administrators sign in with a password only on your network. A session started there keeps working away.",
+            },
+            {
+              value: "two-factor",
+              label: "From anywhere with two-factor authentication",
+              about:
+                "Away from your network, administrators without it can't sign in.",
+            },
+            {
+              value: "anywhere",
+              label: "From anywhere",
+              about: "Administrators sign in with a password from anywhere.",
+            },
+          ]}
+        />
+        <Choice
+          legend="Sign in with a code"
+          value={settings.codesFromAnywhere ? "anywhere" : "home"}
+          disabled={save.isPending}
+          onChange={(where) =>
+            save.mutate({
+              ...settings,
+              codesFromAnywhere: where === "anywhere",
+            })
+          }
+          options={[
+            {
+              value: "home",
+              label: "At home only",
+              about:
+                "Devices on your network get a code. Elsewhere they sign in with a password.",
+            },
+            {
+              value: "anywhere",
+              label: "From anywhere",
+              about:
+                "Any device can ask for a code. A phone approving one from another network sees it marked.",
+            },
+          ]}
         />
       </div>
 
@@ -164,7 +237,11 @@ export function SignInPanel() {
                       {f.paused && " · paused"}
                     </TableCell>
                     <TableCell className="text-muted-foreground">
-                      {f.via === "MusicApp" ? "Music app" : "Password"}
+                      {f.via === "MusicApp"
+                        ? "Music app"
+                        : f.via === "Code"
+                          ? "Two-factor code"
+                          : "Password"}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -177,49 +254,40 @@ export function SignInPanel() {
   )
 }
 
-/** Two choices, at home only or from anywhere, each with a line under it (the user's ask). */
-function Choice({
+/** One setting: each choice with a line under it (the user's ask). */
+function Choice<T extends string>({
   legend,
   value,
   disabled,
   onChange,
-  home,
-  anywhere,
+  options,
 }: {
   legend: string
-  value: boolean
+  value: T
   disabled: boolean
-  onChange: (fromAnywhere: boolean) => void
-  home: string
-  anywhere: string
+  onChange: (value: T) => void
+  options: { value: T; label: string; about: string }[]
 }) {
   const id = useId()
   return (
     <FieldSet>
       <FieldLegend variant="label">{legend}</FieldLegend>
       <RadioGroup
-        value={value ? "anywhere" : "home"}
+        value={value}
         disabled={disabled}
-        onValueChange={(picked) => onChange(picked === "anywhere")}
+        onValueChange={(picked) => onChange(picked as T)}
       >
-        <Field orientation="horizontal">
-          <RadioGroupItem value="home" id={`${id}-home`} />
-          <FieldContent>
-            <FieldLabel htmlFor={`${id}-home`} className="font-normal">
-              At home only
-            </FieldLabel>
-            <FieldDescription>{home}</FieldDescription>
-          </FieldContent>
-        </Field>
-        <Field orientation="horizontal">
-          <RadioGroupItem value="anywhere" id={`${id}-anywhere`} />
-          <FieldContent>
-            <FieldLabel htmlFor={`${id}-anywhere`} className="font-normal">
-              From anywhere
-            </FieldLabel>
-            <FieldDescription>{anywhere}</FieldDescription>
-          </FieldContent>
-        </Field>
+        {options.map((o) => (
+          <Field key={o.value} orientation="horizontal">
+            <RadioGroupItem value={o.value} id={`${id}-${o.value}`} />
+            <FieldContent>
+              <FieldLabel htmlFor={`${id}-${o.value}`} className="font-normal">
+                {o.label}
+              </FieldLabel>
+              <FieldDescription>{o.about}</FieldDescription>
+            </FieldContent>
+          </Field>
+        ))}
       </RadioGroup>
     </FieldSet>
   )

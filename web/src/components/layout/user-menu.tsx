@@ -10,6 +10,7 @@ import { Icon } from "@/components/icon"
 import { ChangePasswordDialog } from "@/components/layout/change-password-dialog"
 import { MusicAppsDialog } from "@/components/layout/music-apps"
 import { ProfileDialog } from "@/components/layout/profile-dialog"
+import { TwoFactorDialog } from "@/components/layout/two-factor-dialog"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -31,13 +32,14 @@ import {
   SettingsIcon,
   SignInCodeIcon,
   TvLayoutIcon,
+  TwoFactorIcon,
   UserIcon,
 } from "@/lib/icons"
 import { changeServer, inXboxApp, setTvOn, useTv } from "@/lib/tv/tv-mode"
 import { useMe } from "@/lib/use-me"
 
 /**
- * The signed-in person's menu (the top bar, and the TV layout's tabs): profile, password, music apps (while an admin
+ * The signed-in person's menu (the top bar, and the TV layout's tabs): profile, password, two-factor, music apps (while an admin
  * allows them), signing another device in with its code, TV layout, the server (in the Xbox app), sign out.
  */
 export function UserMenu() {
@@ -46,6 +48,7 @@ export function UserMenu() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [changingPassword, setChangingPassword] = useState(false)
+  const [twoFactor, setTwoFactor] = useState(false)
   const [editingProfile, setEditingProfile] = useState(false)
   const [musicApps, setMusicApps] = useState(false)
   const [signingIn, setSigningIn] = useState(false)
@@ -99,6 +102,10 @@ export function UserMenu() {
             <Icon icon={PasswordIcon} />
             Change password…
           </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setTwoFactor(true)}>
+            <Icon icon={TwoFactorIcon} />
+            Two-factor authentication…
+          </DropdownMenuItem>
           {offersMusicApps && (
             <DropdownMenuItem onClick={() => setMusicApps(true)}>
               <Icon icon={MusicAppsIcon} />
@@ -133,6 +140,7 @@ export function UserMenu() {
         open={changingPassword}
         onOpenChange={setChangingPassword}
       />
+      <TwoFactorDialog open={twoFactor} onOpenChange={setTwoFactor} />
       <MusicAppsDialog open={musicApps} onOpenChange={setMusicApps} />
       <SignInDeviceDialog
         open={signingIn}

@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useId, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router"
 import { ApiError, fetchClient, unwrap, type Me } from "@/api/client"
@@ -27,6 +27,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { codeOfRedirect } from "@/lib/sign-in-code"
+import { cleanCode, needsCode } from "@/lib/two-factor"
 import { changeServer, inXboxApp, useTv } from "@/lib/tv/tv-mode"
 import { useTvAutoFocus } from "@/lib/tv/use-tv-autofocus"
 
@@ -66,6 +67,8 @@ function LoginPage() {
   const [rememberMe, setRememberMe] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
+  // The password was right, and the account has two-factor authentication: its code comes next.
+  const [codeStep, setCodeStep] = useState(false)
 
   // `href`, not `to`: the page asked for may carry a query (`/link?code=…` from a phone's QR scan).
   const signedIn = async (me: Me) => {
@@ -78,18 +81,23 @@ function LoginPage() {
     (me) => void signedIn(me)
   )
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const signIn = async (twoFactorCode?: string) => {
     setPending(true)
     setError(null)
     try {
       const me = await unwrap(
         fetchClient.POST("/api/auth/login", {
-          body: { username, password, rememberMe },
+          body: { username, password, rememberMe, code: twoFactorCode },
         })
       )
       await signedIn(me)
     } catch (err) {
+      setPending(false)
+      if (needsCode(err) && !twoFactorCode) {
+        setCodeStep(true)
+        // Asking for the code is no error; paused codes are.
+        if ((err as ApiError).status === 401) return
+      }
       setError(
         // The per-address limit says nothing; a paused account says so itself.
         err instanceof ApiError && err.status === 429 && !err.problem?.title
@@ -98,7 +106,6 @@ function LoginPage() {
             ? err.message
             : "Sign-in failed."
       )
-      setPending(false)
     }
   }
 
@@ -129,6 +136,28 @@ function LoginPage() {
       </AuthLayout>
     )
 
+  if (codeStep)
+    return (
+      <AuthLayout>
+        <Card>
+          <CardHeader>
+            <CardTitle>Two-factor authentication</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <TwoFactorCode
+              pending={pending}
+              error={error}
+              onSubmit={(typed) => void signIn(typed)}
+              onBack={() => {
+                setCodeStep(false)
+                setError(null)
+              }}
+            />
+          </CardContent>
+        </Card>
+      </AuthLayout>
+    )
+
   return (
     <AuthLayout>
       <Card>
@@ -138,7 +167,10 @@ function LoginPage() {
         </CardHeader>
         <CardContent>
           <form
-            onSubmit={submit}
+            onSubmit={(e) => {
+              e.preventDefault()
+              void signIn()
+            }}
             onKeyDown={(e) => {
               // B on a controller (Escape): back to the code, not to the page before.
               if (e.key === "Escape" && wantsCode) {
@@ -215,6 +247,90 @@ function LoginPage() {
         </CardContent>
       </Card>
     </AuthLayout>
+  )
+}
+
+/** The second step: the authenticator app's six digits (sent as the last one is typed), or a recovery code. */
+function TwoFactorCode({
+  pending,
+  error,
+  onSubmit,
+  onBack,
+}: {
+  pending: boolean
+  error: string | null
+  onSubmit: (code: string) => void
+  onBack: () => void
+}) {
+  const id = useId()
+  const [recovery, setRecovery] = useState(false)
+  const [code, setCode] = useState("")
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!pending) onSubmit(code)
+      }}
+      onKeyDown={(e) => {
+        // B on a controller (Escape): back to the password.
+        if (e.key === "Escape") {
+          e.preventDefault()
+          onBack()
+        }
+      }}
+    >
+      <FieldGroup className="gap-3">
+        <Field data-invalid={!!error || undefined}>
+          <FieldLabel htmlFor={id}>
+            {recovery ? "Recovery code" : "Code from your authenticator app"}
+          </FieldLabel>
+          <Input
+            key={recovery ? "recovery" : "app"}
+            id={id}
+            inputMode={recovery ? "text" : "numeric"}
+            autoComplete={recovery ? "off" : "one-time-code"}
+            autoCapitalize="characters"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="go"
+            autoFocus
+            className="font-mono"
+            value={code}
+            onChange={(e) => {
+              const next = cleanCode(e.target.value, recovery)
+              setCode(next)
+              if (!recovery && next.length === 6 && next !== code && !pending)
+                onSubmit(next)
+            }}
+            required
+          />
+          {error && <FieldError>{error}</FieldError>}
+        </Field>
+        <Button type="submit" size="lg" disabled={pending} className="w-full">
+          {pending && <Spinner data-icon="inline-start" />}
+          Sign in
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          className="w-full"
+          onClick={() => {
+            setRecovery((r) => !r)
+            setCode("")
+          }}
+        >
+          {recovery ? "Use the authenticator app" : "Use a recovery code"}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          className="w-full"
+          onClick={onBack}
+        >
+          Back
+        </Button>
+      </FieldGroup>
+    </form>
   )
 }
 
