@@ -52,7 +52,7 @@ function PersonPage() {
   return (
     <div className="flex flex-col gap-6 p-4 pb-8">
       <div className="flex gap-4">
-        <div className="aspect-2/3 w-36 shrink-0 overflow-hidden rounded-md bg-muted shadow-lg ring-1 ring-foreground/10 sm:w-48">
+        <div className="aspect-2/3 w-36 shrink-0 self-start overflow-hidden rounded-md bg-muted shadow-lg ring-1 ring-foreground/10 sm:w-48">
           {p.image ? (
             <img
               src={imageUrl(p.image, 192)}
