@@ -65,6 +65,16 @@ On Windows, run this in a terminal as administrator:
 "C:\Program Files\StroopwafelCast\StroopwafelCast.Api.exe" turn-off-two-factor NAME
 ```
 
+## Devices
+
+To see where you are signed in, open the menu under your name → **Devices…**. The list shows the last address of each
+device and when it was last used. Select **Sign out** to sign a device out immediately. It stays in the list under
+**Signed out** for one year. If you do not know a device, sign it out and change your password.
+
+- Administrators get a notice when someone signs in on a new device.
+- To sign a person out on all their devices, go to Administration → **Users** → **⋯** → **Sign out everywhere…**.
+- Music apps are not in the list, because they use their own app password.
+
 ## Bringing your history from Jellyfin, Emby or Plex
 
 Administration → **Import** copies the watch history of each person from another media server. It copies the played state,

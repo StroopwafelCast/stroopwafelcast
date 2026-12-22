@@ -26,6 +26,8 @@ public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbC
     public DbSet<User> Users => Set<User>();
     public DbSet<UserLibrary> UserLibraries => Set<UserLibrary>();
     public DbSet<AppSession> AppSessions => Set<AppSession>();
+    public DbSet<Device> Devices => Set<Device>();
+    public DbSet<SeenSignIn> SeenSignIns => Set<SeenSignIn>();
     public DbSet<TwoFactorRecoveryCode> TwoFactorRecoveryCodes => Set<TwoFactorRecoveryCode>();
     public DbSet<ServerSetting> ServerSettings => Set<ServerSetting>();
     public DbSet<Library> Libraries => Set<Library>();
@@ -132,6 +134,23 @@ public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbC
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Library>().WithMany().HasForeignKey(x => x.LibraryId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => x.LibraryId);
+        });
+
+        b.Entity<Device>(e =>
+        {
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.UserId);
+            e.HasIndex(x => x.CreatedAt);
+            e.Property(x => x.Name).HasMaxLength(64);
+            e.Property(x => x.UserAgent).HasMaxLength(512);
+            e.Property(x => x.Address).HasMaxLength(64);
+        });
+
+        b.Entity<SeenSignIn>(e =>
+        {
+            e.HasKey(x => new { x.UserId, x.DeviceId });
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Device>().WithMany().HasForeignKey(x => x.DeviceId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<TwoFactorRecoveryCode>(e =>
