@@ -4,7 +4,7 @@ Phone music apps that support Subsonic can play your Music library and your radi
 offline use, CarPlay and the lock screen. On iPhone, use [Amperfy](https://github.com/BLeeEZ/amperfy) (free), play:Sub or
 Substreamer. On Android, use [Symfonium](https://symfonium.app/).
 
-1. In StroopwafelCast, go to your name in the top bar → **Subsonic API…** → **Make an app password**.
+1. In StroopwafelCast, go to your name in the top bar → **Account…** → **Subsonic API** → **Make an app password**.
 2. In the app, add a Subsonic server. Use the **Server** and **Username** from that page, and the app password.
 
 Each person makes their own app password. It is different from your account password for a reason. Subsonic apps sign in

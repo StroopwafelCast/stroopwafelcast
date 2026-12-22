@@ -3078,18 +3078,22 @@ step(
     )
   // His own password, from the top bar's menu.
   await john.getByRole("button", { name: "John" }).click()
-  await john.getByRole("menuitem", { name: "Change password…" }).click()
+  await john.getByRole("menuitem", { name: "Account…" }).click()
+  const account = john.getByRole("dialog", { name: "Account" })
+  await account.getByRole("tab", { name: "Password" }).click()
   await john.getByLabel("Current password").fill("john password")
-  await john.getByLabel("New password").fill("john new password")
+  await john
+    .getByLabel("New password", { exact: true })
+    .fill("john new password")
+  await john.getByLabel("Confirm new password").fill("john new password")
   await john
     .getByRole("dialog")
     .getByRole("button", { name: "Change password" })
     .click()
   await john.getByText("Password changed").waitFor()
-  // Subsonic API…, in the same menu: an app password of his own, which signs in to the Subsonic API (no cookie needed there).
-  await john.getByRole("button", { name: "John" }).click()
-  await john.getByRole("menuitem", { name: "Subsonic API…" }).click()
-  const musicApps = john.getByRole("dialog", { name: "Subsonic API" })
+  // The Subsonic API tab next to it: an app password of his own, which signs in to the Subsonic API (no cookie needed there).
+  await account.getByRole("tab", { name: "Subsonic API" }).click()
+  const musicApps = john.getByTestId("music-apps")
   await musicApps.getByRole("button", { name: "Make an app password" }).click()
   const appPassword = await musicApps
     .getByRole("textbox", { name: "App password", exact: true })
@@ -3132,12 +3136,12 @@ step(
   await musicApps.getByRole("button", { name: "Show" }).click()
   await john.screenshot({ path: `${OUT}/74-music-apps.png` })
   await john.keyboard.press("Escape")
-  await musicApps.waitFor({ state: "hidden" })
+  await account.waitFor({ state: "hidden" })
   step(
-    "music apps: an app password from Subsonic API… signs in to the Subsonic API, radio included"
+    "music apps: an app password from Account → Subsonic API signs in to the Subsonic API, radio included"
   )
 
-  // Administration → Music turns music apps off: apps are refused, the radio link goes and the menu leaves them out.
+  // Administration → Music turns music apps off: apps are refused, the radio link goes and Account leaves them out.
   // On again, the same app password works.
   const musicAppsSwitch = (checked) =>
     page.getByRole("switch", {
@@ -3159,11 +3163,10 @@ step(
     )
   await john.reload()
   await john.getByRole("button", { name: "John" }).click()
-  await john.getByRole("menuitem", { name: "Profile…" }).waitFor()
-  if (await john.getByRole("menuitem", { name: "Subsonic API…" }).count())
-    throw new Error(
-      "the user menu offers Subsonic API… while music apps are off"
-    )
+  await john.getByRole("menuitem", { name: "Account…" }).click()
+  await account.getByRole("tab", { name: "Devices" }).waitFor()
+  if (await account.getByRole("tab", { name: "Subsonic API" }).count())
+    throw new Error("Account offers Subsonic API while music apps are off")
   await john.keyboard.press("Escape")
   await musicAppsSwitch(false).click()
   await musicAppsSwitch(true).waitFor()
@@ -3172,16 +3175,17 @@ step(
       "the app password didn't sign in once music apps were on again"
     )
   step(
-    "music apps: off in Administration → Music, apps are refused and the user menu leaves them out; on again, they sign in"
+    "music apps: off in Administration → Music, apps are refused and Account leaves them out; on again, they sign in"
   )
 
-  // His own display name, from Profile… in the same menu (he still signs in as John).
+  // His own display name, from Account → Profile (he still signs in as John).
   await john.getByRole("button", { name: "John" }).click()
-  await john.getByRole("menuitem", { name: "Profile…" }).click()
-  const profile = john.getByRole("dialog", { name: "Profile" })
-  await profile.getByLabel("Display name").fill("John Jansen")
-  await profile.getByRole("button", { name: "Save" }).click()
-  await profile.waitFor({ state: "hidden" })
+  await john.getByRole("menuitem", { name: "Account…" }).click()
+  await account.getByLabel("Display name").fill("John Jansen")
+  await account.getByRole("button", { name: "Save" }).click()
+  await john.getByText("Profile saved").waitFor()
+  await john.keyboard.press("Escape")
+  await account.waitFor({ state: "hidden" })
   await john.getByRole("button", { name: "John Jansen" }).waitFor()
   await johnCtx.close()
 }

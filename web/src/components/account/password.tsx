@@ -4,14 +4,6 @@ import { toast } from "sonner"
 import { ApiError, fetchClient, unwrap } from "@/api/client"
 import { Button } from "@/components/ui/button"
 import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import {
   Field,
   FieldDescription,
   FieldError,
@@ -21,33 +13,13 @@ import {
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 
-/** Anyone's own password (the top bar's user menu). Other devices are signed out; this one stays signed in. */
-export function ChangePasswordDialog({
-  open,
-  onOpenChange,
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Change password</DialogTitle>
-          <DialogDescription>
-            Other devices are signed out and sign in with the new one.
-          </DialogDescription>
-        </DialogHeader>
-        {open && <ChangePasswordForm onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function ChangePasswordForm({ onDone }: { onDone: () => void }) {
+/** Anyone's own password. Other devices are signed out; this one stays signed in. */
+export function ChangePassword({ onDone }: { onDone: () => void }) {
   const id = useId()
   const [currentPassword, setCurrentPassword] = useState("")
   const [newPassword, setNewPassword] = useState("")
+  const [again, setAgain] = useState("")
+  const [mismatch, setMismatch] = useState(false)
   const save = useMutation({
     mutationFn: () =>
       unwrap(
@@ -66,7 +38,8 @@ function ChangePasswordForm({ onDone }: { onDone: () => void }) {
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        save.mutate()
+        setMismatch(again !== newPassword)
+        if (again === newPassword) save.mutate()
       }}
     >
       <FieldGroup className="gap-4">
@@ -90,20 +63,39 @@ function ChangePasswordForm({ onDone }: { onDone: () => void }) {
             id={`${id}-new`}
             type="password"
             value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
+            onChange={(e) => {
+              setNewPassword(e.target.value)
+              setMismatch(false)
+            }}
             autoComplete="new-password"
             required
           />
-          <FieldDescription>At least 12 characters.</FieldDescription>
+          <FieldDescription>
+            At least 12 characters. Your other devices are signed out.
+          </FieldDescription>
           <FieldError>{error?.fieldError("newPassword")}</FieldError>
+        </Field>
+        <Field data-invalid={mismatch || undefined}>
+          <FieldLabel htmlFor={`${id}-again`}>Confirm new password</FieldLabel>
+          <Input
+            id={`${id}-again`}
+            type="password"
+            value={again}
+            onChange={(e) => {
+              setAgain(e.target.value)
+              setMismatch(false)
+            }}
+            autoComplete="new-password"
+            required
+          />
+          <FieldError>
+            {mismatch && "The passwords aren't the same."}
+          </FieldError>
         </Field>
         {error && !error.problem?.errors && (
           <FieldError>{error.message}</FieldError>
         )}
-        <div className="flex items-center justify-end gap-2">
-          <DialogClose render={<Button type="button" variant="ghost" />}>
-            Cancel
-          </DialogClose>
+        <div className="flex justify-end">
           <Button type="submit" disabled={save.isPending}>
             {save.isPending && <Spinner data-icon="inline-start" />}
             Change password

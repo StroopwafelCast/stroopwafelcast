@@ -18,7 +18,7 @@ export function MusicPanel() {
       unwrap(fetchClient.PUT("/api/admin/music", { body: { musicApps } })),
     onSuccess: (saved) => {
       queryClient.setQueryData(options.queryKey, saved)
-      // The user menu offers Subsonic API… only while music apps are allowed.
+      // Account… offers Subsonic API only while music apps are allowed.
       void queryClient.invalidateQueries({
         queryKey: navigationQuery().queryKey,
       })

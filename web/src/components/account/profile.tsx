@@ -8,43 +8,18 @@ import { userImageUrl } from "@/components/user-avatar"
 import { PictureField, savePicture } from "@/components/user-picture-field"
 import { Button } from "@/components/ui/button"
 import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import {
   Field,
   FieldError,
   FieldGroup,
   FieldLabel,
+  FieldTitle,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { useMe } from "@/lib/use-me"
 
-/** Anyone's own display name and picture (the top bar's user menu; admins change anyone's in Users). */
-export function ProfileDialog({
-  open,
-  onOpenChange,
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Profile</DialogTitle>
-        </DialogHeader>
-        {open && <ProfileForm onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function ProfileForm({ onDone }: { onDone: () => void }) {
+/** Anyone's own display name and picture (admins change anyone's in Users). */
+export function Profile() {
   const id = useId()
   const me = useMe()
   const router = useRouter()
@@ -64,15 +39,18 @@ function ProfileForm({ onDone }: { onDone: () => void }) {
         unwrap(fetchClient.DELETE("/api/auth/me/image"))
       )
     },
-    onSuccess: (saved) => {
+    onSuccess: async (saved) => {
       setSession(queryClient, saved)
       // Admins see everyone in Users, themselves too.
       void queryClient.invalidateQueries($api.queryOptions("get", "/api/users"))
       toast.success("Profile saved")
-      onDone()
+      setDisplayName(saved.displayName)
+      // The new picture stays in view until the session has it.
+      await router.invalidate()
+      setPicture(undefined)
     },
     // The top bar reads the session from the route context, made once per load.
-    onSettled: () => void router.invalidate(),
+    onError: () => void router.invalidate(),
   })
   const error = save.error instanceof ApiError ? save.error : null
   const pictureError =
@@ -86,13 +64,6 @@ function ProfileForm({ onDone }: { onDone: () => void }) {
       }}
     >
       <FieldGroup className="gap-4">
-        <PictureField
-          name={displayName || me.username}
-          current={userImageUrl(me)}
-          picture={picture}
-          onPicture={setPicture}
-          error={pictureError}
-        />
         <Field data-invalid={!!error?.fieldError("displayName") || undefined}>
           <FieldLabel htmlFor={`${id}-display`}>Display name</FieldLabel>
           <Input
@@ -104,13 +75,20 @@ function ProfileForm({ onDone }: { onDone: () => void }) {
           />
           <FieldError>{error?.fieldError("displayName")}</FieldError>
         </Field>
+        <Field>
+          <FieldTitle>Picture</FieldTitle>
+          <PictureField
+            name={displayName || me.username}
+            current={userImageUrl(me)}
+            picture={picture}
+            onPicture={setPicture}
+            error={pictureError}
+          />
+        </Field>
         {error && !error.problem?.errors && (
           <FieldError>{error.message}</FieldError>
         )}
-        <div className="flex items-center justify-end gap-2">
-          <DialogClose render={<Button type="button" variant="ghost" />}>
-            Cancel
-          </DialogClose>
+        <div className="flex justify-end">
           <Button type="submit" disabled={save.isPending}>
             {save.isPending && <Spinner data-icon="inline-start" />}
             Save

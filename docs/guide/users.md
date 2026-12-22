@@ -18,9 +18,9 @@ playlists and subtitle choices.
   suitable for a child, clear **Live TV**.
 - The page of a movie or show has its age rating beside the year. To give it another age, open its page and select **⋯** → **Age rating…**. This also helps with home videos,
   because they have no rating.
-- Each person can change their own name and picture in the menu under their name → **Profile…**. They can change their
-  password in **Change password…**. A new password signs out their other devices.
-- Each person can turn on **Two-factor authentication** in the same menu. See
+- Each person can change their own name and picture in the menu under their name → **Account…** → **Profile**.
+  They can change their password in **Password**. A new password signs out their other devices.
+- Each person can turn on two-factor authentication in the same window. See
   [Two-factor authentication](#two-factor-authentication).
 - A password must have a minimum of 12 characters, and must not be the username. It must not be a very common password
   ("That password is too common. Choose another.").
@@ -36,7 +36,7 @@ playlists and subtitle choices.
 With two-factor authentication, a person needs their password and a code from their phone to sign in. Any authenticator
 app works, such as the Passwords app on an iPhone, Google Authenticator or Aegis.
 
-1. Open the menu under your name → **Two-factor authentication…** → **Set up**.
+1. Open the menu under your name → **Account…** → **Two-factor** → **Set up**.
 2. Enter your password.
 3. Scan the QR code with the authenticator app. On the phone itself, select **Open in an authenticator app**.
 4. Enter the code that the app shows, and select **Turn on**.
@@ -67,7 +67,7 @@ On Windows, run this in a terminal as administrator:
 
 ## Devices
 
-To see where you are signed in, open the menu under your name → **Devices…**. The list shows the last address of each
+To see where you are signed in, open the menu under your name → **Account…** → **Devices**. The list shows the last address of each
 device and when it was last used. Select **Sign out** to sign a device out immediately. It stays in the list under
 **Signed out** for one year. If you do not know a device, sign it out and change your password.
 
