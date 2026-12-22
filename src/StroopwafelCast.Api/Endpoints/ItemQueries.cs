@@ -134,7 +134,7 @@ internal static class ItemQueries
 
         return new ItemDetail(
             item.Id, item.Kind, item.LibraryId, item.Title, item.OriginalTitle, item.Year, item.Overview, item.Tagline,
-            item.PremiereDate, item.EndDate, item.Status, item.RuntimeTicks, item.CommunityRating, item.OfficialRating,
+            item.PremiereDate, item.EndDate, item.Status, item.RuntimeTicks, item.CommunityRating, AgeRatings.Display(item.OfficialRating),
             item.Genres, item.Studios, item.ImdbId, item.TmdbId, item.TvdbId, item.MetadataSource, item.MatchState, item.ResolvedBy,
             Ref(item.PrimaryImageId, item.PrimaryImageHash), Ref(item.BackdropImageId, item.BackdropImageHash), Ref(item.LogoImageId, item.LogoImageHash),
             item.SeasonNumber, item.EpisodeNumber, item.EpisodeNumberEnd, item.ExtraType, item.ParentId, item.SeriesId, seriesTitle,

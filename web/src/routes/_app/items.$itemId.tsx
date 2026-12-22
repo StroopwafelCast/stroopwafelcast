@@ -204,8 +204,19 @@ function Hero({ item }: { item: ItemDetail }) {
         item.kind === "Episode" ? episodeLabel(item) : null,
         item.year,
         formatRuntime(item.runtimeTicks),
-        item.chosenAge != null ? `${item.chosenAge}+` : item.officialRating,
+        // The age badge says the same as a rating that is only a number.
+        item.chosenAge != null || item.officialRating === String(item.minAge)
+          ? null
+          : item.officialRating,
       ].filter(Boolean)
+  const age =
+    item.minAge != null
+      ? item.minAge === 0
+        ? "All ages"
+        : `${item.minAge}+`
+      : admin
+        ? "No age rating"
+        : null
   const wide = item.kind === "Episode" || item.kind === "Recording"
 
   return (
@@ -285,6 +296,15 @@ function Hero({ item }: { item: ItemDetail }) {
             {meta.map((m, i) => (
               <span key={i}>{m}</span>
             ))}
+            {age && (
+              <Badge
+                variant="outline"
+                title="Age rating"
+                data-testid="item-age"
+              >
+                {age}
+              </Badge>
+            )}
             {item.communityRating != null && (
               <span className="inline-flex items-center gap-1 tabular-nums">
                 <Icon icon={StarIcon} className="size-3 text-amber-400" />

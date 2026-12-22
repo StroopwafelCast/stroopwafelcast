@@ -16,7 +16,7 @@ playlists and subtitle choices.
 - To hide movies and shows for older people, choose an **Age limit** in the same dialog. For titles without a rating,
   choose **Hide** or **Show**. The age limit does not apply to music, live TV, recordings and radio. If live TV is not
   suitable for a child, clear **Live TV**.
-- To give a movie or show another age, open its page and select **⋯** → **Age rating…**. This also helps with home videos,
+- The page of a movie or show has its age rating beside the year. To give it another age, open its page and select **⋯** → **Age rating…**. This also helps with home videos,
   because they have no rating.
 - Each person can change their own name and picture in the menu under their name → **Profile…**. They can change their
   password in **Change password…**. A new password signs out their other devices.

@@ -55,6 +55,10 @@ public static partial class AgeRatings
         return parts.Select(p => One(p.Text, p.Country)).FirstOrDefault(age => age is not null);
     }
 
+    /// <summary>A rating as people see it: without the country in front ("NL:12" → "12").</summary>
+    public static string? Display(string? rating) =>
+        rating is not null && !rating.Contains(" / ") && CountryPrefix().Match(rating) is { Success: true } m ? m.Groups[2].Value.Trim() : rating;
+
     private static int? One(string text, string? country)
     {
         // "Rated PG-13 for some made-up reason".
