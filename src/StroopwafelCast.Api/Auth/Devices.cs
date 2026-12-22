@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using StroopwafelCast.Api.Infrastructure;
 using StroopwafelCast.Core.Data;
@@ -57,15 +56,14 @@ public sealed class Devices(IDbContextFactory<StroopwafelCastDbContext> dbFactor
             Method = method, ApprovedBy = approvedBy, IsNew = isNew, CreatedAt = now, LastUsedAt = now,
         };
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        db.Devices.Add(device);
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException ex) when (id is not null && ex.InnerException is SqliteException { SqliteErrorCode: 19 })
-        {
-            // Several requests at once with the same old cookie: one of them added it.
-        }
+        // Several requests at once with the same old cookie each add its device. SQLite skips the ones after the first:
+        // EF Core would log an error for each before it could be caught.
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO Devices (Id, UserId, Name, UserAgent, Address, Method, ApprovedBy, IsNew, CreatedAt, LastUsedAt)
+            VALUES ({device.Id}, {device.UserId}, {device.Name}, {device.UserAgent}, {device.Address}, {device.Method.ToString()},
+                    {device.ApprovedBy}, {device.IsNew}, {device.CreatedAt}, {device.LastUsedAt})
+            ON CONFLICT (Id) DO NOTHING
+            """, ct);
         return device.Id;
     }
 

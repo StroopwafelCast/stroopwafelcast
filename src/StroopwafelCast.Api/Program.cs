@@ -420,7 +420,17 @@ if (!isGeneratingOpenApi)
 {
     app.Logger.LogInformation("StroopwafelCast {Version}{Commit}, data in {DataDir}", AppVersion.Version,
         AppVersion.Commit is { } commit ? $" ({commit})" : "", paths.DataDir);
-    await DatabaseInitializer.InitializeAsync(app.Services);
+    try
+    {
+        await DatabaseInitializer.InitializeAsync(app.Services);
+    }
+    catch (NewerDatabaseException ex)
+    {
+        app.Logger.LogCritical("{Message}", ex.Message);
+        await app.DisposeAsync(); // writes the log
+        Environment.ExitCode = 1;
+        return;
+    }
     app.Services.GetRequiredService<StroopwafelCast.Core.Playback.Hls.FilmStreams>().ClearCache();
     _ = app.Services.GetRequiredService<HomeNetwork>(); // a wrong StroopwafelCast:HomeNetworks stops the start, not a sign-in
     await LogSetupCodeAsync(app.Services);

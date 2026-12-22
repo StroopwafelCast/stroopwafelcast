@@ -93,6 +93,10 @@ jobs:
           echo "app runs as $owner"; [ "$owner" = "1000:1000" ]
           [ "$(docker exec smoke stat -c %u:%g /config/stroopwafelcast.db)" = "1000:1000" ]
           [ "$(docker inspect -f '{{.State.Health.Status}}' smoke)" != "unhealthy" ]
+          # A /config it can't write to: a clear message, and no start.
+          mkdir readonly-config
+          if out="$(docker run --rm -v "$PWD/readonly-config:/config:ro" stroopwafelcast:smoke 2>&1)"; then exit 1; fi
+          grep -q "cannot write to /config" <<< "$out"
 
       - name: Logs
         if: always()

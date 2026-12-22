@@ -11,7 +11,7 @@ container, or as a service on [Windows](windows.md).
 - Your media in folders. StroopwafelCast only reads them. It never writes next to your files.
 - An x86-64 (Intel/AMD) processor. StroopwafelCast does not support ARM (Raspberry Pi, Apple Silicon) yet.
 
-On a TrueNAS SCALE system, follow [TrueNAS SCALE](truenas.md) instead. On Windows, follow [Windows](windows.md).
+On a TrueNAS SCALE system, follow [TrueNAS SCALE](truenas.md) instead. On a Synology NAS, follow [Synology](synology.md). On Windows, follow [Windows](windows.md).
 
 ## Start
 
@@ -64,7 +64,7 @@ services:
 
 - `PUID` and `PGID`: the user and group that StroopwafelCast runs as. The default is 1000, the first user on most Linux
   systems. `./config` belongs to that user, and that user must be able to read your media. The command `id` shows your
-  numbers.
+  numbers. If the log says that the user cannot write to `/config`, give this user read and write access to that folder.
 - `TZ`: the time zone, such as `Europe/Amsterdam`, for the logs and the file names of recordings. Without it,
   StroopwafelCast uses the time zone of the browser in which you created your account.
 - `StroopwafelCast__KnownProxies`: see [Away from home](away-from-home.md#a-reverse-proxy-with-https).
