@@ -105,7 +105,8 @@ Administration → Libraries → Edit opens the settings of a library. The setti
 
 **Advanced:**
 
-- **Watch for library changes on supported filesystems:** finds new files on a local disk, as described above.
+- **Watch for library changes in the filesystem:** finds new files on a local disk, as described above. This switch is
+  off and grey when all folders are on a network share.
 - **Make seek bar thumbnails** (movies and TV shows): makes the previews above the seek bar.
 - **Find intros and credits** (shows): for **Skip intro**, and for **Up next** at the end credits.
 - **Measure loudness for auto-gain** (music): for [even loudness](music.md#even-loudness).

@@ -638,6 +638,7 @@ function FoldersStep({
               type={kind.type}
               options={options}
               onChange={onOptionsChange}
+              paths={list}
             />
           </FieldGroup>
         )}

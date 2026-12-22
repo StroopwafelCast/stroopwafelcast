@@ -11192,6 +11192,7 @@ export interface components {
             error: null | string;
             /** Format: int32 */
             entryCount: null | number;
+            networkShare: null | string;
         };
         WaitingDevice: {
             code: string;

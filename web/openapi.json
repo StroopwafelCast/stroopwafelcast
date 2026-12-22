@@ -18008,7 +18008,8 @@
         "required": [
           "isValid",
           "error",
-          "entryCount"
+          "entryCount",
+          "networkShare"
         ],
         "type": "object",
         "properties": {
@@ -18027,6 +18028,12 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "networkShare": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

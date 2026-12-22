@@ -292,6 +292,7 @@ export function LibraryForm({
                 type={type}
                 options={options}
                 onChange={setOptions}
+                paths={submittedPaths}
               />
             </FieldGroup>
           </TabsContent>
