@@ -63,6 +63,8 @@ public sealed class UserSessions(IDbContextFactory<StroopwafelCastDbContext> dbF
         _cache.TryRemove(userId, out _);
     }
 
+    public const string CookieName = "stroopwafelcast.auth";
+
     /// <summary>The cookie handler's <c>OnValidatePrincipal</c>.</summary>
     public static async Task ValidateAsync(CookieValidatePrincipalContext context)
     {
@@ -82,10 +84,23 @@ public sealed class UserSessions(IDbContextFactory<StroopwafelCastDbContext> dbF
             return;
         }
 
-        // A role or name change shows at once.
-        if (principal.IsInRole(Roles.Admin) != session.IsAdmin || principal.Identity?.Name != session.Username)
+        // The device must still be signed in. A cookie from before devices were kept gets one now (docs/devices.md).
+        var devices = context.HttpContext.RequestServices.GetRequiredService<Devices>();
+        var ct = context.HttpContext.RequestAborted;
+        var known = Devices.Of(principal);
+        var device = known ?? Devices.IdOfOldCookie(context.HttpContext.Request.Cookies[CookieName] ?? "");
+        if (known is null)
+            await devices.AddAsync(context.HttpContext, id, Core.Entities.SignInMethod.Unknown, isNew: false, ct, device);
+        if (!await devices.UseAsync(context.HttpContext, device, id, ct))
         {
-            context.ReplacePrincipal(ClaimsPrincipalExtensions.CreatePrincipal(id, session.Username, session.IsAdmin, session.Stamp));
+            await RejectAsync(context);
+            return;
+        }
+
+        // A role or name change shows at once.
+        if (known is null || principal.IsInRole(Roles.Admin) != session.IsAdmin || principal.Identity?.Name != session.Username)
+        {
+            context.ReplacePrincipal(ClaimsPrincipalExtensions.CreatePrincipal(id, session.Username, session.IsAdmin, session.Stamp, device));
             context.ShouldRenew = true;
         }
     }

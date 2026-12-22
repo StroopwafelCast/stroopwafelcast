@@ -354,6 +354,7 @@ builder.Services.AddSingleton<SetupCode>();
 builder.Services.AddSingleton<SignInSettingsStore>();
 builder.Services.AddSingleton<TwoFactor>();
 builder.Services.AddSingleton<AppTokens>();
+builder.Services.AddSingleton<Devices>();
 // The cookie for browsers; the phone app's Bearer token for requests that carry one (docs/phone-app.md).
 const string cookieOrToken = "CookieOrToken";
 builder.Services.AddAuthentication(cookieOrToken)
@@ -362,7 +363,7 @@ builder.Services.AddAuthentication(cookieOrToken)
     .AddScheme<AuthenticationSchemeOptions, AppTokenHandler>(AppTokens.Scheme, null)
     .AddCookie(o =>
     {
-        o.Cookie.Name = "stroopwafelcast.auth";
+        o.Cookie.Name = UserSessions.CookieName;
         o.Cookie.HttpOnly = true;
         o.Cookie.SameSite = SameSiteMode.Lax;
         o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;

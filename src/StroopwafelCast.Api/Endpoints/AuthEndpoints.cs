@@ -32,8 +32,10 @@ public static class AuthEndpoints
         group.MapPost("/token", IssueTokenAsync).AllowAnonymous().RequireRateLimiting(LoginRateLimitPolicy);
 
         // Signs the browser out, and the app when the request carries its token.
-        group.MapPost("/logout", async (HttpContext http, AppTokens tokens, CancellationToken ct) =>
+        group.MapPost("/logout", async (HttpContext http, AppTokens tokens, Devices devices, CancellationToken ct) =>
         {
+            if (Devices.Of(http.User) is { } device)
+                await devices.EndAsync(http.User.GetUserId(), device, ct);
             if (AppTokenHandler.TokenOf(http.Request) is { Length: > 0 } token)
                 await tokens.RevokeAsync(token, ct);
             await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
@@ -56,6 +58,7 @@ public static class AuthEndpoints
         group.MapDelete("/me/app-password", RemoveAppPasswordAsync).RequireAuthorization();
 
         group.MapTwoFactorEndpoints();
+        group.MapDeviceEndpoints();
 
         // Signing a TV in with a code a signed-in phone approves (CodeSignInEndpoints).
         group.MapCodeSignInEndpoints();
@@ -137,7 +140,7 @@ public static class AuthEndpoints
     /// <summary>Anyone signed in changes their own password; their other sessions are signed out, this one stays.</summary>
     private static async Task<Results<NoContent, ValidationProblem, UnauthorizedHttpResult>> ChangePasswordAsync(
         ChangePasswordRequest request, ClaimsPrincipal principal, StroopwafelCastDbContext db, IPasswordHasher<User> hasher,
-        UserSessions sessions, HttpContext http, CancellationToken ct)
+        UserSessions sessions, Devices devices, HttpContext http, CancellationToken ct)
     {
         var user = await db.Users.FindAsync([principal.GetUserId()], ct);
         if (user is null)
@@ -150,7 +153,7 @@ public static class AuthEndpoints
         if (errors.Count > 0)
             return TypedResults.ValidationProblem(errors);
 
-        await UserEndpoints.StorePasswordAsync(user, request.NewPassword, db, hasher, sessions, ct);
+        await UserEndpoints.StorePasswordAsync(user, request.NewPassword, db, hasher, sessions, devices, Devices.Of(principal), ct);
         await UserEndpoints.SignInAgainAsync(http, user);
         return TypedResults.NoContent();
     }
@@ -161,14 +164,17 @@ public static class AuthEndpoints
     private static async Task<Results<Ok<MeResponse>, ProblemHttpResult>> Login(
         LoginRequest request, StroopwafelCastDbContext db, IPasswordHasher<User> hasher, HttpContext http, HomeNetwork homeNetwork,
         SignInGuard guard, KnownDevices knownDevices, SignInSettingsStore settingsStore, TwoFactor twoFactor, UserSessions sessions,
-        ILoggerFactory loggers, CancellationToken ct)
+        Devices devices, ILoggerFactory loggers, CancellationToken ct)
     {
         var log = SignInLog.Of(loggers);
         var check = await CheckPasswordAsync(request.Username, request.Password, request.Code, db, hasher, http, homeNetwork, guard,
             knownDevices, settingsStore, twoFactor, sessions, log, ct);
         if (check.User is not { } user) return check.Problem!;
 
-        await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, ClaimsPrincipalExtensions.CreatePrincipal(user),
+        // Signing in again on a device that is signed in: the old session ends with its cookie.
+        if (Devices.Of(http.User) is { } before) await devices.EndAsync(http.User.GetUserId(), before, ct);
+        var device = await devices.AddAsync(http, user.Id, SignInMethod.Password, isNew: !knownDevices.Knows(http, user.Id), ct);
+        await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, ClaimsPrincipalExtensions.CreatePrincipal(user, device),
             new AuthenticationProperties { IsPersistent = request.RememberMe });
         log.LogInformation("Signed {Username} in from {Address} ({Where})", user.Username, check.Address, SignInLog.Where(check.AtHome));
         return TypedResults.Ok(MeResponse.From(user, await settingsStore.GetAsync(ct)));
@@ -181,7 +187,7 @@ public static class AuthEndpoints
     private static async Task<Results<Ok<TokenResponse>, ProblemHttpResult>> IssueTokenAsync(
         TokenRequest request, StroopwafelCastDbContext db, IPasswordHasher<User> hasher, HttpContext http, HomeNetwork homeNetwork,
         SignInGuard guard, KnownDevices knownDevices, SignInSettingsStore settingsStore, TwoFactor twoFactor, UserSessions sessions,
-        AppTokens tokens, ILoggerFactory loggers, CancellationToken ct)
+        AppTokens tokens, Devices devices, ILoggerFactory loggers, CancellationToken ct)
     {
         var log = SignInLog.Of(loggers);
         var check = await CheckPasswordAsync(request.Username, request.Password, request.Code, db, hasher, http, homeNetwork, guard,
@@ -191,7 +197,9 @@ public static class AuthEndpoints
         var settings = await settingsStore.GetAsync(ct);
         if (TwoFactor.MustSetUp(settings, user.IsAdmin, user.HasTwoFactor)) return TwoFactorSetupMiddleware.Problem();
 
-        var token = await tokens.IssueAsync(user, request.DeviceName, ct);
+        var id = await devices.AddAsync(http, user.Id, SignInMethod.Password, isNew: !knownDevices.Knows(http, user.Id), ct,
+            name: AppTokens.CleanDeviceName(request.DeviceName));
+        var token = await tokens.IssueAsync(user, request.DeviceName, ct, id);
         log.LogInformation("Signed {Username} in on {Device} from {Address} ({Where}) in the app", user.Username,
             AppTokens.CleanDeviceName(request.DeviceName) is { Length: > 0 } device ? device : "a phone", check.Address,
             SignInLog.Where(check.AtHome));

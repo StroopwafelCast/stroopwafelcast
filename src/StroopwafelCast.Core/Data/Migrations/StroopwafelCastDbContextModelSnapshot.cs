@@ -266,6 +266,59 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.ToTable("Credits");
                 });
 
+            modelBuilder.Entity("StroopwafelCast.Core.Entities.Device", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("ApprovedBy")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("EndedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsNew")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("LastUsedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserAgent")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("Devices");
+                });
+
             modelBuilder.Entity("StroopwafelCast.Core.Entities.EpgChannel", b =>
                 {
                     b.Property<Guid>("EpgSourceId")
@@ -1588,6 +1641,21 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.ToTable("ScanIssues");
                 });
 
+            modelBuilder.Entity("StroopwafelCast.Core.Entities.SeenSignIn", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("UserId", "DeviceId");
+
+                    b.HasIndex("DeviceId");
+
+                    b.ToTable("SeenSignIns");
+                });
+
             modelBuilder.Entity("StroopwafelCast.Core.Entities.ServerSetting", b =>
                 {
                     b.Property<string>("Key")
@@ -2166,6 +2234,15 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.Navigation("Person");
                 });
 
+            modelBuilder.Entity("StroopwafelCast.Core.Entities.Device", b =>
+                {
+                    b.HasOne("StroopwafelCast.Core.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("StroopwafelCast.Core.Entities.EpgChannel", b =>
                 {
                     b.HasOne("StroopwafelCast.Core.Entities.EpgSource", null)
@@ -2374,6 +2451,21 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.HasOne("StroopwafelCast.Core.Entities.Library", null)
                         .WithMany()
                         .HasForeignKey("LibraryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("StroopwafelCast.Core.Entities.SeenSignIn", b =>
+                {
+                    b.HasOne("StroopwafelCast.Core.Entities.Device", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("StroopwafelCast.Core.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
