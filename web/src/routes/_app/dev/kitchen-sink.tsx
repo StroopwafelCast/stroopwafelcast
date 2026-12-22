@@ -317,7 +317,7 @@ function TableSection() {
         data-testid="density-table"
       >
         <Table>
-          <TableHeader className="sticky top-0 z-[1] bg-background shadow-[inset_0_-1px_0_var(--border)]">
+          <TableHeader className="sticky top-0 z-[1] bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))] shadow-[inset_0_-1px_0_var(--border)]">
             {table.getHeaderGroups().map((group) => (
               <TableRow key={group.id} className="hover:bg-transparent">
                 {group.headers.map((header) => {

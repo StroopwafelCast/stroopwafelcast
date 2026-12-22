@@ -15,7 +15,10 @@ import {
   SortableRows,
 } from "@/components/admin/sortable-rows"
 import { Icon } from "@/components/icon"
-import { AddLibraryDialog } from "@/components/library/add-library-dialog"
+import {
+  AddLibraryDialog,
+  type NewLibraryType,
+} from "@/components/library/add-library-dialog"
 import { libraryTypeLabel, shortPath } from "@/components/library/library-list"
 import { useRemoveLibrary } from "@/components/library/use-remove-library"
 import { refreshScans } from "@/components/library/use-scans"
@@ -31,6 +34,12 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
@@ -45,15 +54,25 @@ import {
 import { formatRelative, plural } from "@/lib/format"
 import {
   AddIcon,
+  ArrowDownIcon,
   DeleteIcon,
   EditIcon,
   MetadataIcon,
+  MoviesIcon,
+  MusicIcon,
   NotWatchingIcon,
   RefreshIcon,
+  ShowsIcon,
   StopIcon,
   WaitingIcon,
   WatchingIcon,
 } from "@/lib/icons"
+
+const TYPES = [
+  { type: "Movies", icon: MoviesIcon },
+  { type: "Shows", icon: ShowsIcon },
+  { type: "Music", icon: MusicIcon },
+] as const
 
 export function LibrariesPanel({
   scans,
@@ -64,6 +83,7 @@ export function LibrariesPanel({
 }) {
   const queryClient = useQueryClient()
   const [adding, setAdding] = useState(false)
+  const [newType, setNewType] = useState<NewLibraryType>("Movies")
   const [editing, setEditing] = useState<Library | null>(null)
   const [removing, setRemoving] = useState<Library | null>(null)
   const libraries = $api.useQuery("get", "/api/libraries")
@@ -136,28 +156,37 @@ export function LibrariesPanel({
 
   return (
     <section className="flex flex-col gap-2 p-4">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-xs text-muted-foreground">
-          Folders StroopwafelCast scans for movies, TV shows and music. Folders
-          on this server's own disks are watched, so new files show up once
-          they're copied in. All libraries are rescanned every 6 hours. Drag
-          them into the order the sidebar shows.
-        </p>
-        <div className="flex items-center gap-1.5">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!libraries.data?.length || scanAll.isPending}
-            onClick={() => scanAll.mutate()}
-          >
-            <Icon icon={RefreshIcon} data-icon="inline-start" />
-            Scan all
-          </Button>
-          <Button size="sm" onClick={() => setAdding(true)}>
+      <div className="flex items-center justify-end gap-1.5">
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={!libraries.data?.length || scanAll.isPending}
+          onClick={() => scanAll.mutate()}
+        >
+          <Icon icon={RefreshIcon} data-icon="inline-start" />
+          Scan all
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button size="sm" className="gap-1" />}>
             <Icon icon={AddIcon} data-icon="inline-start" />
-            Add library
-          </Button>
-        </div>
+            Add
+            <Icon icon={ArrowDownIcon} data-icon="inline-end" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-44">
+            {TYPES.map((t) => (
+              <DropdownMenuItem
+                key={t.type}
+                onClick={() => {
+                  setNewType(t.type)
+                  setAdding(true)
+                }}
+              >
+                <Icon icon={t.icon} />
+                {libraryTypeLabel(t.type)}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
       {/* Outside the table: dnd-kit renders its screen reader texts as divs. */}
       <SortableRows
@@ -308,6 +337,7 @@ export function LibrariesPanel({
       <AddLibraryDialog
         open={adding}
         onOpenChange={setAdding}
+        newType={newType}
         onSaved={(library) => toast.success(`Added ${library.name}, scanning…`)}
       />
       <AddLibraryDialog

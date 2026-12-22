@@ -1,7 +1,7 @@
 # Libraries and file names
 
 A library contains one type of media (**Movies**, **TV shows** or **Music**) from one or more folders. To add a library,
-go to Administration → Libraries → **Add library**. Use the folders as StroopwafelCast sees them in the container
+go to Administration → Libraries → **Add** and choose the type. Use the folders as StroopwafelCast sees them in the container
 (`/media/movies`, …). **Browse** shows the available folders. StroopwafelCast only reads your folders. It never writes
 next to your files.
 
@@ -51,7 +51,8 @@ Shows/
 
 ## Extras
 
-Trailers, featurettes and other extras appear in Extras rows on the page of their movie, show or season.
+Trailers, featurettes and other extras appear in Extras rows on the page of their movie, show or season, each with a
+picture from the video.
 StroopwafelCast finds them in folders with these names: `Extras`, `Featurettes`, `Trailers`, `Behind the Scenes`,
 `Deleted Scenes`, `Interviews`, `Scenes`, `Shorts` or `Clips`. It also finds them by a suffix, such as
 `Big Buck Bunny (2008)-trailer.mkv`.
@@ -105,7 +106,8 @@ Administration → Libraries → Edit opens the settings of a library. The setti
 
 **Advanced:**
 
-- **Watch for library changes on supported filesystems:** finds new files on a local disk, as described above.
+- **Watch for library changes in the filesystem:** finds new files on a local disk, as described above. This switch is
+  off and grey when all folders are on a network share.
 - **Make seek bar thumbnails** (movies and TV shows): makes the previews above the seek bar.
 - **Find intros and credits** (shows): for **Skip intro**, and for **Up next** at the end credits.
 - **Measure loudness for auto-gain** (music): for [even loudness](music.md#even-loudness).
@@ -118,8 +120,7 @@ Administration → **Metadata fetching** has the settings for all libraries:
 - **TMDB:** turn this off to send no requests to TMDB. StroopwafelCast has a built-in API key. If Administration says
   "TMDB rejected the API key", get your own free key at [themoviedb.org](https://www.themoviedb.org/settings/api). Then
   turn on **Use my own API key** and enter the key. StroopwafelCast does a test of the key before it saves it.
-- **Lyrics:** turn this off to stop the search for lyrics. To use your own
-  [LRCLIB](https://github.com/tranxuanthang/lrclib) instead of lrclib.net, turn on **Use my own LRCLIB server** and enter
-  its address.
+
+The settings for lyrics are in Administration → **Music** (see [Lyrics](music.md#lyrics)).
 
 Administration → System → **Tasks** shows the background tasks. You can also start a task there.

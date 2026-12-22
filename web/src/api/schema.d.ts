@@ -3986,7 +3986,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["MusicSettings"];
+                        "application/json": components["schemas"]["MusicSettingsDto"];
                     };
                 };
             };
@@ -4000,7 +4000,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["MusicSettings"];
+                    "application/json": components["schemas"]["SaveMusicSettingsRequest"];
                 };
             };
             responses: {
@@ -4010,13 +4010,99 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["MusicSettings"];
+                        "application/json": components["schemas"]["MusicSettingsDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                     };
                 };
             };
         };
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/music/apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MusicAppUser"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/music/apps/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    userId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -9854,9 +9940,22 @@ export interface components {
             /** Format: uuid */
             after: null | string;
         };
-        MusicSettings: {
-            /** @default true */
+        MusicAppUser: {
+            /** Format: uuid */
+            id: string;
+            username: string;
+            displayName: string;
+            imageHash: null | string;
+            app: null | string;
+            /** Format: date-time */
+            lastUsedAt: null | string;
+        };
+        MusicSettingsDto: {
             musicApps: boolean;
+            /** Format: int32 */
+            conversionGigabytes: number;
+            /** Format: int64 */
+            conversionBytes: number;
         };
         NavigationResponse: {
             liveTv: boolean;
@@ -10544,6 +10643,11 @@ export interface components {
         RecoveryCodesResponse: {
             codes: string[];
         };
+        SaveMusicSettingsRequest: {
+            musicApps?: null | boolean;
+            /** Format: int32 */
+            conversionGigabytes?: null | number;
+        };
         /** @enum {unknown} */
         ScanIssueKind: "Unparsed" | "Unnumbered" | "Duplicate" | "OnlyExtras" | "EmptyFolder" | "MultipleVideos" | "YearMismatch" | "Unreadable" | "Offline" | "PlaylistIncomplete" | "ProbeFailed" | "NoMatch" | "EpisodesNotOnTmdb";
         /** @enum {unknown} */
@@ -11192,6 +11296,7 @@ export interface components {
             error: null | string;
             /** Format: int32 */
             entryCount: null | number;
+            networkShare: null | string;
         };
         WaitingDevice: {
             code: string;

@@ -1,8 +1,9 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react"
-import { useWindowVirtualizer } from "@tanstack/react-virtual"
+import { useVirtualizer } from "@tanstack/react-virtual"
 import { $api } from "@/api/client"
 import { Icon } from "@/components/icon"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,7 +20,6 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Toggle } from "@/components/ui/toggle"
 import { formatBytes } from "@/lib/format"
 import { ArrowDownIcon, ChevronRightIcon, DownloadIcon } from "@/lib/icons"
 import {
@@ -72,14 +72,13 @@ const LEVEL_CLASS: Record<LogEntry["level"], string> = {
   Fatal: "text-destructive",
 }
 
-/** Whether the page is scrolled to (near) its end. */
-const atBottom = () =>
-  window.innerHeight + window.scrollY >=
-  document.documentElement.scrollHeight - 8
+/** Whether the log is scrolled to (near) its end. */
+const atBottom = (el: HTMLElement) =>
+  el.scrollTop + el.clientHeight >= el.scrollHeight - 8
 
 /**
- * The server's log, a day at a time: the newest file followed live (new lines appear at the bottom while the page is
- * scrolled to it), filtered by level and text, downloadable as the file or every day zipped.
+ * The server's log, a day at a time: the newest file followed live (new lines appear at the bottom while it is scrolled
+ * there), filtered by level and text, downloadable as the file or every day zipped.
  */
 export function LogsPanel({
   level,
@@ -92,7 +91,7 @@ export function LogsPanel({
     refetchInterval: 30_000,
   })
   const [chosen, setChosen] = useState(LATEST)
-  const [follow, setFollow] = useState(true)
+  const [autoscroll, setAutoscroll] = useState(true)
   const [search, setSearch] = useState("")
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set())
 
@@ -101,7 +100,8 @@ export function LogsPanel({
     chosen === LATEST
       ? newest
       : (files.data?.find((f) => f.name === chosen)?.name ?? newest)
-  const tail = useLogTail(name, follow)
+  const pinned = useRef(true)
+  const tail = useLogTail(name, () => autoscroll && pinned.current)
   const shown = useMemo(
     () => (tail.entries ? filterLog(tail.entries, level, search) : []),
     [tail.entries, level, search]
@@ -117,63 +117,57 @@ export function LogsPanel({
     })),
   ]
 
-  // The list scrolls with the page; it starts where it is on the page.
+  // The entries scroll in a box of their own; they start below its "Load earlier".
+  const boxRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const [margin, setMargin] = useState(0)
   const loaded = tail.entries !== undefined
   useLayoutEffect(() => {
-    const list = listRef.current
-    if (!list) return
-    const measure = () =>
-      setMargin(list.getBoundingClientRect().top + window.scrollY)
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(document.body)
-    return () => observer.disconnect()
-  }, [loaded])
+    if (listRef.current) setMargin(listRef.current.offsetTop)
+  }, [loaded, tail.hasEarlier])
 
-  const virtualizer = useWindowVirtualizer({
+  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Virtual returns fresh functions each render by design
+  const virtualizer = useVirtualizer({
     count: shown.length,
+    getScrollElement: () => boxRef.current,
     estimateSize: () => ROW,
     overscan: 20,
     scrollMargin: margin,
     getItemKey: (i) => shown[i].offset,
   })
 
-  // Pinned to the end while the page is scrolled there: new lines (and rows measured taller than estimated) keep it
-  // there; scrolling up lets go, scrolling back down takes hold again.
-  const pinned = useRef(true)
+  // With Autoscroll, pinned to the end while it's scrolled there: new lines (and rows measured taller than estimated)
+  // keep it there; scrolling up lets go, scrolling back down takes hold again.
+  const pinnedAt = useRef(0)
   useLayoutEffect(() => {
-    const onScroll = () => {
-      pinned.current = atBottom()
-    }
-    window.addEventListener("scroll", onScroll, { passive: true })
-    return () => window.removeEventListener("scroll", onScroll)
-  }, [])
-  useLayoutEffect(() => {
-    if (pinned.current && shown.length > 0)
-      window.scrollTo({ top: document.documentElement.scrollHeight })
+    const box = boxRef.current
+    if (!box || !autoscroll || !pinned.current || shown.length === 0) return
+    // Scrolled up a moment ago: its event is still to come.
+    if (box.scrollTop < pinnedAt.current - 8 && !atBottom(box)) return
+    box.scrollTop = box.scrollHeight
+    pinnedAt.current = box.scrollTop
   })
   // Another file, level or search starts at its end again.
   useLayoutEffect(() => {
     pinned.current = true
+    pinnedAt.current = 0
   }, [name, level, search])
 
-  // Earlier entries go above: the page moves down by what they add, so what's on screen stays put.
-  const heightBefore = useRef<number | null>(null)
+  // Earlier entries go above: the first line on screen before stays the first one.
+  const firstBefore = useRef<number | null>(null)
   const loadEarlier = () => {
     pinned.current = false
-    heightBefore.current = document.documentElement.scrollHeight
+    const top = boxRef.current?.scrollTop ?? 0
+    const first = virtualizer.getVirtualItems().find((row) => row.end > top)
+    firstBefore.current = first ? shown[first.index].offset : null
     void tail.loadEarlier()
   }
   useLayoutEffect(() => {
-    if (heightBefore.current === null || tail.loadingEarlier) return
-    window.scrollBy(
-      0,
-      document.documentElement.scrollHeight - heightBefore.current
-    )
-    heightBefore.current = null
-  }, [tail.loadingEarlier, tail.entries])
+    if (firstBefore.current === null || tail.loadingEarlier) return
+    const index = shown.findIndex((e) => e.offset === firstBefore.current)
+    firstBefore.current = null
+    if (index > 0) virtualizer.scrollToIndex(index, { align: "start" })
+  }, [tail.loadingEarlier, shown, virtualizer])
 
   const toggle = (offset: number) =>
     setOpen((o) => {
@@ -194,8 +188,8 @@ export function LogsPanel({
     )
 
   return (
-    <section className="flex flex-col pb-4">
-      <div className="sticky top-10 z-10 flex flex-wrap items-center gap-1.5 border-b bg-background px-4 py-2">
+    <section className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-4 py-2">
         <Select
           items={dayItems}
           value={chosen === LATEST || !name || name === newest ? LATEST : name}
@@ -240,17 +234,19 @@ export function LogsPanel({
           aria-label="Search the log"
           className="h-6 min-w-32 flex-1 sm:max-w-64"
         />
-        <Toggle
-          size="sm"
-          variant="outline"
-          pressed={follow}
-          onPressedChange={setFollow}
-          aria-label="Follow new lines"
-          data-testid="logs-follow"
-        >
-          <Icon icon={ArrowDownIcon} />
-          Follow
-        </Toggle>
+        <label className="flex h-6 cursor-pointer items-center gap-1.5 px-1 text-xs">
+          <Checkbox
+            checked={autoscroll}
+            onCheckedChange={(on) => {
+              setAutoscroll(on)
+              if (!on) return
+              pinned.current = true
+              pinnedAt.current = 0
+            }}
+            data-testid="logs-autoscroll"
+          />
+          Autoscroll
+        </label>
         <span className="ml-auto hidden text-[0.6875rem] text-muted-foreground tabular-nums sm:inline">
           {tail.entries &&
             (shown.length === tail.entries.length
@@ -291,61 +287,72 @@ export function LogsPanel({
         </DropdownMenu>
       </div>
 
-      {tail.error && !tail.entries ? (
-        <p className="p-4 text-xs text-destructive">{tail.error.message}</p>
-      ) : !tail.entries ? (
-        <div className="flex flex-col gap-1 p-4">
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-5/6" />
-          <Skeleton className="h-4 w-2/3" />
-        </div>
-      ) : (
-        <>
-          {tail.hasEarlier && (
-            <div className="px-4 pt-2">
-              <Button
-                size="xs"
-                variant="ghost"
-                onClick={loadEarlier}
-                disabled={tail.loadingEarlier}
-              >
-                Load earlier
-              </Button>
-            </div>
-          )}
-          {shown.length === 0 && (
-            <p className="px-4 py-3 text-xs text-muted-foreground">
-              {tail.entries.length === 0
-                ? "Nothing logged yet."
-                : "Nothing matches."}
-            </p>
-          )}
-          <div
-            ref={listRef}
-            role="log"
-            aria-label="Log"
-            className="relative font-mono text-[0.6875rem] leading-4"
-            style={{ height: virtualizer.getTotalSize() }}
-            data-testid="log-entries"
-          >
-            {virtualizer.getVirtualItems().map((row) => {
-              const entry = shown[row.index]
-              return (
-                <LogRow
-                  key={row.key}
-                  entry={entry}
-                  open={open.has(entry.offset)}
-                  onToggle={() => toggle(entry.offset)}
-                  index={row.index}
-                  measure={virtualizer.measureElement}
-                  top={row.start - virtualizer.options.scrollMargin}
-                  sources={sources}
-                />
-              )
-            })}
+      <div
+        ref={boxRef}
+        tabIndex={0}
+        data-tv-scroll
+        onScroll={(e) => {
+          pinned.current = atBottom(e.currentTarget)
+        }}
+        className="relative min-h-40 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        data-testid="log-box"
+      >
+        {tail.error && !tail.entries ? (
+          <p className="p-4 text-xs text-destructive">{tail.error.message}</p>
+        ) : !tail.entries ? (
+          <div className="flex flex-col gap-1 p-4">
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-5/6" />
+            <Skeleton className="h-4 w-2/3" />
           </div>
-        </>
-      )}
+        ) : (
+          <>
+            {tail.hasEarlier && (
+              <div className="px-4 pt-2">
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  onClick={loadEarlier}
+                  disabled={tail.loadingEarlier}
+                >
+                  Load earlier
+                </Button>
+              </div>
+            )}
+            {shown.length === 0 && (
+              <p className="px-4 py-3 text-xs text-muted-foreground">
+                {tail.entries.length === 0
+                  ? "Nothing logged yet."
+                  : "Nothing matches."}
+              </p>
+            )}
+            <div
+              ref={listRef}
+              role="log"
+              aria-label="Log"
+              className="relative font-mono text-[0.6875rem] leading-4"
+              style={{ height: virtualizer.getTotalSize() }}
+              data-testid="log-entries"
+            >
+              {virtualizer.getVirtualItems().map((row) => {
+                const entry = shown[row.index]
+                return (
+                  <LogRow
+                    key={row.key}
+                    entry={entry}
+                    open={open.has(entry.offset)}
+                    onToggle={() => toggle(entry.offset)}
+                    index={row.index}
+                    measure={virtualizer.measureElement}
+                    top={row.start - virtualizer.options.scrollMargin}
+                    sources={sources}
+                  />
+                )
+              })}
+            </div>
+          </>
+        )}
+      </div>
     </section>
   )
 }

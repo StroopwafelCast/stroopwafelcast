@@ -122,6 +122,7 @@ public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbC
             e.Property(x => x.SecurityStamp).HasMaxLength(64);
             e.Property(x => x.ImageHash).HasMaxLength(16);
             e.Property(x => x.ProtectedAppPassword).HasMaxLength(1024);
+            e.Property(x => x.MusicApp).HasMaxLength(64);
             // On for everyone there already; the sentinel as for Library's switches.
             e.Property(x => x.AllLibraries).HasDefaultValue(true).HasSentinel(true);
             e.Property(x => x.LiveTv).HasDefaultValue(true).HasSentinel(true);

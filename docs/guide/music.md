@@ -1,7 +1,7 @@
 # Music libraries
 
 A Music library reads the tags of your songs (MP3, FLAC, M4A, Ogg, Opus, WAV, WMA, APE, …). It shows artists, albums and
-songs, with covers, artist pictures and bios. To add one, go to Administration → Libraries → **Add library** → Music, and
+songs, with covers, artist pictures and bios. To add one, go to Administration → Libraries → **Add** → **Music**, and
 choose your music folder (`/media/music`).
 
 ## How songs are sorted
@@ -55,9 +55,15 @@ to play from there.
 - StroopwafelCast first uses a `.lrc` file next to the song (`Song.mp3` and `Song.lrc`), then the lyrics in the tags.
 - If a song has no lyrics, StroopwafelCast searches [LRCLIB](https://lrclib.net) when you play it. To stop this, turn off
   **Fetch lyrics** on the Metadata tab of the library.
-- Administration → **Metadata fetching** turns off the search for all libraries. You can also set your own LRCLIB server
-  there.
+- Administration → **Music** turns off the search for all libraries. To use your own
+  [LRCLIB](https://github.com/tranxuanthang/lrclib), turn on **Use my own LRCLIB server** there and enter its address.
 - If the lyrics are wrong, an administrator can choose other lyrics with the search button in the lyrics view. The
   administrator can also choose **No lyrics**. **Automatic** goes back to the automatic choice.
+
+## Converted songs
+
+StroopwafelCast converts a song if your browser or music app cannot play it, or if the app asks for a lower bitrate. It
+keeps the converted songs, so they start immediately the next time. Administration → **Music** sets the maximum space for
+them. **Clear** removes them.
 
 To listen on your phone with downloads, CarPlay and Android Auto, use a [music app](music-apps.md).

@@ -12,7 +12,7 @@
 - **Using it:** every request carries `Authorization: Bearer swc_…`: the API, images and streams. The default scheme (`CookieOrToken` in `Program.cs`) hands requests with a Bearer header to `AppTokenHandler`, the rest to the cookie, so every `RequireAuthorization()` and the admin policy apply as they are. State-changing requests still send `X-StroopwafelCast-Request: 1` ([API conventions](api-conventions.md)).
 - **It follows the database** like a cookie ([Users](users.md)): through `UserSessions`, a removed user or a new password (another stamp) ends it at once, and a role or name change shows at once. A password changed in the app keeps that app's token (it takes the new stamp) and ends every other session, as the web does for its cookie.
 - **It ends** when the app signs out (`POST /api/auth/logout` with the token revokes it), and after **30 days unused** (the user's call, like the web's cookie). Tokens are cached: last use is written at most once an hour, and the 30 days count from that.
-- **In the list of devices:** the web app's **Devices…** shows each signed-in phone, with **Sign out** ([Devices](devices.md)).
+- **In the list of devices:** the web app's **Account…** → **Devices** shows each signed-in phone, with **Sign out** ([Devices](devices.md)).
 
 ## Older and newer servers
 

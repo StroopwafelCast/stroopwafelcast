@@ -29,11 +29,10 @@ public sealed record AudioTarget(string Format, int Kbps)
 /// and Firefox, Vorbis on older Safari, APE, …: AAC 256k in an MP4 with its index in front), and for music apps asking
 /// for a lower bitrate or another format (<see cref="AudioTarget"/>). Served like any file: range requests, seeking,
 /// and the iPhone playing on with the screen locked. Requests for a conversion being made share it. The cache is
-/// capped (<see cref="MaxCacheBytes"/>), the least recently played going first.
+/// capped (<see cref="MusicSettings.ConversionGigabytes"/>), the least recently played going first.
 /// </summary>
-public sealed class AudioConversions(FfmpegLocator locator, StroopwafelCastPaths paths, ILogger<AudioConversions> logger)
+public sealed class AudioConversions(FfmpegLocator locator, StroopwafelCastPaths paths, MusicSettingsStore settings, ILogger<AudioConversions> logger)
 {
-    public const long MaxCacheBytes = 2L * 1024 * 1024 * 1024;
     private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(5);
 
     private readonly string _dir = Path.Combine(paths.CacheDir, "music");
@@ -110,7 +109,7 @@ public sealed class AudioConversions(FfmpegLocator locator, StroopwafelCastPaths
             }
             SharedFile.Replace(temp, destination);
             logger.LogInformation("Converted {File} for playing in {Seconds:0.0} s", Path.GetFileName(source), stopwatch.Elapsed.TotalSeconds);
-            Trim();
+            Trim((await settings.GetAsync(CancellationToken.None)).ConversionBytes);
             return destination;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
@@ -157,9 +156,13 @@ public sealed class AudioConversions(FfmpegLocator locator, StroopwafelCastPaths
     private static IEnumerable<FileInfo> Converted(DirectoryInfo dir) =>
         dir.EnumerateFiles("*.m4a").Concat(dir.EnumerateFiles("*.mp3"));
 
+    /// <summary>The bytes the conversions take now.</summary>
+    public long Size() => Configuration.CacheFiles.Size(_dir).Bytes;
+
     /// <summary>Keeps the cache under its cap: the files played longest ago go first.</summary>
-    private void Trim()
+    public void Trim(long maxBytes)
     {
+        if (!Directory.Exists(_dir)) return;
         try
         {
             var files = Converted(new DirectoryInfo(_dir)).OrderByDescending(f => f.LastWriteTimeUtc).ToList();
@@ -167,7 +170,7 @@ public sealed class AudioConversions(FfmpegLocator locator, StroopwafelCastPaths
             foreach (var file in files)
             {
                 total += file.Length;
-                if (total > MaxCacheBytes) file.Delete();
+                if (total > maxBytes) file.Delete();
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

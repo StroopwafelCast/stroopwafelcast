@@ -860,9 +860,8 @@ function Extras({
         {extras.map((x) => {
           const row = (
             <>
-              <Icon
-                icon={PlayIcon}
-                className="size-3 shrink-0 text-muted-foreground group-hover/extra:text-foreground"
+              <ExtraPicture
+                src={x.primary ? imageUrl(x.primary, 128) : undefined}
               />
               <Badge variant="outline" className="w-28 justify-center">
                 {x.extraType ? EXTRA_TYPES[x.extraType] : "Extra"}
@@ -905,7 +904,7 @@ function Extras({
               data-testid="disc-extra"
               className="group/extra flex items-center gap-2 px-2.5 py-1.5 text-xs transition-colors outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             >
-              <DiscPicture src={t.picture} />
+              <ExtraPicture src={t.picture} testId="disc-extra-picture" />
               <Badge variant="outline" className="w-28 justify-center">
                 Disc
               </Badge>
@@ -921,18 +920,20 @@ function Extras({
   )
 }
 
-/** A picture from a disc's video; the play icon until it's there, or when the video gives none. */
-function DiscPicture({ src }: { src: string }) {
+/** A picture from an extra's video; the play icon until it's there, or when the video gives none. */
+function ExtraPicture({ src, testId }: { src?: string; testId?: string }) {
   const [loaded, setLoaded] = useState(false)
   return (
     <span className="relative flex aspect-video w-16 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-muted">
-      <img
-        src={src}
-        alt=""
-        data-testid="disc-extra-picture"
-        className={cn("size-full object-cover", !loaded && "invisible")}
-        onLoad={() => setLoaded(true)}
-      />
+      {src && (
+        <img
+          src={src}
+          alt=""
+          data-testid={testId ?? "extra-picture"}
+          className={cn("size-full object-cover", !loaded && "invisible")}
+          onLoad={() => setLoaded(true)}
+        />
+      )}
       {!loaded && (
         <Icon
           icon={PlayIcon}

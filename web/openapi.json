@@ -3081,7 +3081,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MusicSettings"
+                  "$ref": "#/components/schemas/MusicSettingsDto"
                 }
               }
             }
@@ -3096,7 +3096,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MusicSettings"
+                "$ref": "#/components/schemas/SaveMusicSettingsRequest"
               }
             }
           },
@@ -3108,10 +3108,68 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MusicSettings"
+                  "$ref": "#/components/schemas/MusicSettingsDto"
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/music/apps": {
+      "get": {
+        "tags": [
+          "Music"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MusicAppUser"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/music/apps/{userId}": {
+      "delete": {
+        "tags": [
+          "Music"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
           }
         }
       }
@@ -12649,12 +12707,66 @@
           }
         }
       },
-      "MusicSettings": {
+      "MusicAppUser": {
+        "required": [
+          "id",
+          "username",
+          "displayName",
+          "imageHash",
+          "app",
+          "lastUsedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "username": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "imageHash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "app": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lastUsedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "MusicSettingsDto": {
+        "required": [
+          "musicApps",
+          "conversionGigabytes",
+          "conversionBytes"
+        ],
         "type": "object",
         "properties": {
           "musicApps": {
-            "type": "boolean",
-            "default": true
+            "type": "boolean"
+          },
+          "conversionGigabytes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "conversionBytes": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -15503,6 +15615,24 @@
           }
         }
       },
+      "SaveMusicSettingsRequest": {
+        "type": "object",
+        "properties": {
+          "musicApps": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "conversionGigabytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "ScanIssueKind": {
         "enum": [
           "Unparsed",
@@ -18008,7 +18138,8 @@
         "required": [
           "isValid",
           "error",
-          "entryCount"
+          "entryCount",
+          "networkShare"
         ],
         "type": "object",
         "properties": {
@@ -18027,6 +18158,12 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "networkShare": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

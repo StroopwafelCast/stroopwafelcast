@@ -92,7 +92,8 @@ public static class LibraryEndpoints
         group.MapPost("/validate-path", (ValidatePathRequest request) =>
         {
             var result = PathValidator.Validate(request.Path);
-            return new ValidatePathResponse(result.IsValid, result.Error, result.EntryCount);
+            return new ValidatePathResponse(result.IsValid, result.Error, result.EntryCount,
+                result.IsValid ? LibraryWatcher.NetworkShareOf(request.Path) : null);
         }).RequireAuthorization(Policies.Admin);
     }
 

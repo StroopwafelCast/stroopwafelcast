@@ -106,7 +106,7 @@ public sealed class TrickplayOptions
 /// <summary>
 /// Music libraries' artist pictures and info from the internet (<c>Music/Online</c>): MusicBrainz, Wikidata, Wikipedia,
 /// Deezer and the Cover Art Archive, no keys. Per library behind <c>Library.FetchFromInternet</c> (lyrics: <c>Library.FetchLyrics</c>); tests point the URLs at fakes.
-/// LRCLIB's address and the server-wide lyrics switch are <c>Metadata.MetadataSettings</c> (Administration → Metadata fetching).
+/// LRCLIB's address and the server-wide lyrics switch are <c>Metadata.MetadataSettings</c> (Administration → Music).
 /// </summary>
 public sealed class MusicInfoOptions
 {

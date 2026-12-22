@@ -114,7 +114,7 @@ public static class RadioEndpoints
     /// menu offers Music apps.
     /// </summary>
     public static void MapNavigationEndpoints(this IEndpointRouteBuilder api) =>
-        api.MapGet("/navigation", async (StroopwafelCastDbContext db, Subsonic.MusicSettingsStore music, CancellationToken ct) =>
+        api.MapGet("/navigation", async (StroopwafelCastDbContext db, Core.Music.MusicSettingsStore music, CancellationToken ct) =>
                 new NavigationResponse(
                     // Recordings stay reachable when every channel went.
                     await db.TvChannels.AnyAsync(c => !c.Hidden, ct) || await db.Recordings.AnyAsync(r => r.DeletedAt == null && r.Status != RecordingStatus.Cancelled, ct),

@@ -32,7 +32,7 @@ public sealed record SongLyrics(LyricsSource Source, List<LyricLine>? Lines, str
 /// <summary>
 /// A song's lyrics, looked for when someone asks (playing it, or a music app): an admin's choice, else a <c>.lrc</c>
 /// next to the song, else the file's tags (both read each time, never copied), else LRCLIB (the server's, Administration →
-/// Metadata fetching, unless lyrics are off there) for libraries that fetch lyrics (stored; "nothing" asked again after <c>RefreshDays</c>). Never a pass over the library: LRCLIB
+/// Music, unless lyrics are off there) for libraries that fetch lyrics (stored; "nothing" asked again after <c>RefreshDays</c>). Never a pass over the library: LRCLIB
 /// is one volunteer's service.
 /// </summary>
 public sealed class LyricsService(

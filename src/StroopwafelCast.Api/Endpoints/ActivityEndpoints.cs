@@ -133,7 +133,7 @@ public static class ActivityEndpoints
             }
             if (title is null) continue; // gone from the library meanwhile
             items.Add(new ActivityItem(s.Player, user, DeviceName.Of(s.UserAgent), s.Address, s.Kind, title, subtitle, image, s.ItemId, s.ChannelId,
-                s.StationId, albumId, s.PositionTicks, duration, s.Paused, how, s.StartedAt));
+                s.StationId, albumId, s.PositionAt(now) is { } at ? Math.Min(at, duration ?? at) : null, duration, s.Paused, how, s.StartedAt));
         }
 
         var recordings = await db.Recordings.AsNoTracking().Where(r => r.Status == RecordingStatus.Recording)

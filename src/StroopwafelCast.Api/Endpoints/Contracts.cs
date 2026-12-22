@@ -100,7 +100,8 @@ public sealed record ValidatePathRequest(string Path);
 /// <param name="LrclibUrl">A self-hosted LRCLIB; null: lrclib.net.</param>
 public sealed record MetadataSettingsDto(string DefaultLanguage, bool Tmdb, string? TmdbApiKey, bool Lyrics, string? LrclibUrl);
 
-public sealed record ValidatePathResponse(bool IsValid, string? Error, int? EntryCount);
+/// <param name="NetworkShare">Its filesystem ("cifs") when it is on a network share, which cannot be watched for changes.</param>
+public sealed record ValidatePathResponse(bool IsValid, string? Error, int? EntryCount, string? NetworkShare);
 
 // ---- Scans and admin data ------------------------------------------------------------------------
 

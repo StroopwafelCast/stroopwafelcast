@@ -316,7 +316,7 @@ public sealed class MusicInfoClients(IHttpClientFactory http, IOptions<Stroopwaf
 
     /// <summary>
     /// Whether an LRCLIB answers at <paramref name="baseUrl"/> (a search, as the lyrics view's): null when it does, else
-    /// what went wrong. For Administration → Metadata fetching, before the address is saved.
+    /// what went wrong. For Administration → Music, before the address is saved.
     /// </summary>
     public async Task<string?> CheckLrclibAsync(string baseUrl, CancellationToken ct)
     {

@@ -815,7 +815,7 @@ function ItemTable({
   )
   return (
     <Table>
-      <TableHeader className="sticky top-0 z-[1] bg-background shadow-[inset_0_-1px_0_var(--border)]">
+      <TableHeader className="sticky top-0 z-[1] bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))] shadow-[inset_0_-1px_0_var(--border)]">
         <TableRow className="hover:bg-transparent">
           {head("Title", "title", "pl-4")}
           {head("Year", "year")}

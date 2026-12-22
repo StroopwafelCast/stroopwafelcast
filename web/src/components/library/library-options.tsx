@@ -1,5 +1,6 @@
-import { useId } from "react"
-import { $api, type LibraryType } from "@/api/client"
+import { useEffect, useId, useState } from "react"
+import { useQueries } from "@tanstack/react-query"
+import { $api, fetchClient, unwrap, type LibraryType } from "@/api/client"
 import { Icon } from "@/components/icon"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import {
@@ -24,6 +25,9 @@ interface Props {
   options: LibraryOptions
   onChange: (options: LibraryOptions) => void
 }
+
+/** The library's folders as filled in. */
+type Paths = { paths: string[] }
 
 type Toggle = Exclude<keyof LibraryOptions, "metadataLanguage">
 
@@ -144,20 +148,68 @@ export function LibraryMetadataOptions(props: Props) {
   )
 }
 
+const shareReason = (type: string) =>
+  `A network share (${type}) doesn't report files copied onto its server. New files show up at the next scan.`
+
+/** Off and grey, with the reason, when every folder is on a network share; the choice itself is kept. */
+function WatchSwitch({ options, onChange, paths }: Props & Paths) {
+  const id = useId()
+  // Not at every key while a path is typed.
+  const typed = paths.join("\n")
+  const [settled, setSettled] = useState(typed)
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(typed), 350)
+    return () => clearTimeout(timer)
+  }, [typed])
+  const shares = useQueries({
+    queries: (settled ? settled.split("\n") : []).map((path) => ({
+      queryKey: ["validate-path", path],
+      queryFn: () =>
+        unwrap(
+          fetchClient.POST("/api/libraries/validate-path", { body: { path } })
+        ),
+      staleTime: 60_000,
+    })),
+    combine: (all) => all.map((q) => q.data?.networkShare ?? null),
+  })
+  const share = shares.find((s) => s !== null)
+  const unsupported = !!share && shares.every((s) => s !== null)
+  const row = (
+    <>
+      <Switch
+        id={id}
+        checked={options.watchFolders && !unsupported}
+        disabled={unsupported}
+        onCheckedChange={(on) => onChange({ ...options, watchFolders: on })}
+        data-testid="library-watch"
+      />
+      <FieldLabel htmlFor={id} className="font-normal">
+        Watch for library changes in the filesystem
+      </FieldLabel>
+    </>
+  )
+  if (!unsupported) return <Field orientation="horizontal">{row}</Field>
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Field orientation="horizontal" data-disabled className="w-fit" />
+        }
+      >
+        {row}
+      </TooltipTrigger>
+      <TooltipContent className="block">{shareReason(share)}</TooltipContent>
+    </Tooltip>
+  )
+}
+
 /** What the server does in the background for a library. */
-export function LibraryAdvancedOptions(props: Props) {
+export function LibraryAdvancedOptions(props: Props & Paths) {
   const { type } = props
   const switchRow = useSwitchRow(props)
   return (
     <>
-      {switchRow(
-        "watch",
-        "watchFolders",
-        "Watch for library changes on supported filesystems",
-        {
-          tip: "Not supported: network shares (SMB, NFS) and network folders mounted with gvfs, sshfs or rclone. Their server doesn't report files other computers copy onto it, so those libraries pick up new files at the scan every 6 hours, or with Scan now.",
-        }
-      )}
+      <WatchSwitch {...props} />
 
       {type !== "Music" &&
         switchRow("previews", "seekPreviews", "Make seek bar thumbnails", {

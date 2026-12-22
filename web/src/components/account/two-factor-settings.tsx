@@ -7,36 +7,14 @@ import {
   RecoveryCodes,
   TwoFactorSetup,
 } from "@/components/auth/two-factor"
+import { Icon } from "@/components/icon"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
+import { CheckIcon } from "@/lib/icons"
 
-/** The user menu's Two-factor authentication… (docs/two-factor.md): anyone's own. */
-export function TwoFactorDialog({
-  open,
-  onOpenChange,
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Two-factor authentication</DialogTitle>
-        </DialogHeader>
-        {open && <TwoFactorSettings onClose={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function TwoFactorSettings({ onClose }: { onClose: () => void }) {
+/** Anyone's own two-factor authentication (docs/two-factor.md). `onDone` starts over, at its state. */
+export function TwoFactorSettings({ onDone }: { onDone: () => void }) {
   const queryClient = useQueryClient()
   const options = $api.queryOptions("get", "/api/auth/me/two-factor")
   const status = useQuery({ ...options, staleTime: 0 })
@@ -45,13 +23,13 @@ function TwoFactorSettings({ onClose }: { onClose: () => void }) {
   const refresh = () => queryClient.invalidateQueries(options)
   const back = () => setStep(null)
 
-  if (codes) return <RecoveryCodes codes={codes} onDone={onClose} />
+  if (codes) return <RecoveryCodes codes={codes} onDone={onDone} />
   // First, so that turning it on (which refreshes the status) keeps the recovery codes on screen.
   if (step === "setup")
     return (
       <TwoFactorSetup
         onTurnedOn={() => void refresh()}
-        onDone={onClose}
+        onDone={onDone}
         onCancel={back}
       />
     )
@@ -85,7 +63,7 @@ function TwoFactorSettings({ onClose }: { onClose: () => void }) {
           )
           void refresh()
           toast.success("Two-factor authentication is off")
-          onClose()
+          onDone()
         }}
       />
     )
@@ -110,8 +88,15 @@ function TwoFactorSettings({ onClose }: { onClose: () => void }) {
     )
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-xs">
-        On · {status.data.recoveryCodesLeft} recovery{" "}
+      <p className="flex items-center gap-2 text-xs">
+        <Badge
+          variant="outline"
+          className="border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
+        >
+          <Icon icon={CheckIcon} />
+          Enabled
+        </Badge>
+        {status.data.recoveryCodesLeft} recovery{" "}
         {status.data.recoveryCodesLeft === 1 ? "code" : "codes"} left
       </p>
       <div className="flex flex-wrap gap-2">

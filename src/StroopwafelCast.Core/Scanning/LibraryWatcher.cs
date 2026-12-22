@@ -300,10 +300,16 @@ public sealed class LibraryWatcher(
         }
     }
 
+    /// <summary>
+    /// The filesystem of a folder on a network share, which can't be watched; null for any other folder. Always null on
+    /// Windows: there the share's server sends the changes (SMB's change notifications), whoever made them.
+    /// </summary>
+    public static string? NetworkShareOf(string path) =>
+        !OperatingSystem.IsWindows() && MountTable.TypeOf(path) is { } type && MountTable.IsNetwork(type) ? type : null;
+
     private (FileSystemWatcher? Watcher, FolderWatchStatus Status) Start(Folder folder)
     {
-        // Not on Windows: there the share's server sends the changes (SMB's change notifications), whoever made them.
-        if (!OperatingSystem.IsWindows() && MountTable.TypeOf(folder.Path) is { } type && MountTable.IsNetwork(type))
+        if (NetworkShareOf(folder.Path) is { } type)
             return (null, new(FolderWatchState.NetworkShare, type));
 
         FileSystemWatcher? watcher = null;
