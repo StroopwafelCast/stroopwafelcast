@@ -42,8 +42,15 @@ Immediately after the start, the log shows if the graphics work: "Transcodes use
 Administration → System → **Status** also shows it.
 
 On some small processors, for example in a NAS, the graphics also convert the colours of HDR movies. This is much faster
-there, but very bright colours can look a little different. StroopwafelCast chooses this itself, and the log then shows
-"Intel graphics converts HDR colours itself". HLG and some Dolby Vision movies can still be too slow on such a processor.
+there, but very bright colours can look a little different. StroopwafelCast measures at the start which of the two to use.
+If the computer was busy at that moment, the result can be wrong. To choose yourself, go to Administration → System →
+**Status** → **HDR conversion**:
+
+- **Automatic** shows what StroopwafelCast uses now: the processor or the graphics.
+- **Processor (better colours):** choose this if HDR movies play well.
+- **Graphics (faster):** choose this if HDR movies stop to buffer.
+
+HLG and some Dolby Vision movies always use the processor for the colours, so they can still be too slow.
 
 > [!NOTE]
 > This works only on Linux at this time. On Windows, StroopwafelCast converts on NVIDIA or the processor.

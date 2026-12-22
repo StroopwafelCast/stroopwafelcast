@@ -7,7 +7,7 @@ namespace StroopwafelCast.Tests.Playback;
 public sealed class VaapiHdrTests
 {
     private static VaapiDevice Device(bool hdrOnChip) =>
-        new("/dev/dri/renderD128", "0000:00:02.0", "Intel", "Intel graphics", new HashSet<string> { "hevc10" }, false, true, hdrOnChip);
+        new("/dev/dri/renderD128", "0000:00:02.0", "Intel", "Intel graphics", new HashSet<string> { "hevc10" }, false, true, CanHdr: true, HdrOnChip: hdrOnChip);
 
     private static ProbeStream Video(string? transfer, int? dvProfile = null) =>
         new(0, "video", "hevc", "Main 10", null, null, true, false, null, null, 3840, 2160, 10, "yuv420p10le", transfer, DvProfile: dvProfile);
@@ -36,4 +36,14 @@ public sealed class VaapiHdrTests
         Assert.Contains("hwdownload,format=p010le,tonemapx=", chain);
         Assert.DoesNotContain("tonemap_vaapi", chain);
     }
+
+    [Theory]
+    [InlineData("auto", true, true, true)]
+    [InlineData("auto", true, false, false)]
+    [InlineData("auto", false, true, false)] // a chip that can't
+    [InlineData("cpu", true, true, false)]
+    [InlineData("graphics", true, false, true)]
+    [InlineData("graphics", false, false, false)]
+    public void The_admins_choice_wins_from_the_measurement(string choice, bool can, bool slowCopy, bool onChip) =>
+        Assert.Equal(onChip, TranscodeHardware.WithHdrChoice(Device(false) with { CanHdr = can, SlowCopy = slowCopy }, choice).HdrOnChip);
 }

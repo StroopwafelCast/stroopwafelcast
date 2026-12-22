@@ -25,12 +25,18 @@ public enum TranscodeEncoder
 /// <summary>
 /// An Intel or AMD render node that encodes H.264: its path now (<c>/dev/dri/renderD129</c>; numbers change when another
 /// GPU's driver loads), its PCI address (stable, the id a choice is saved by), what its decoder takes (<see cref="VaapiDecodes"/>
-/// keys from vainfo) and how its encoder took the test: low-power entrypoint, QVBR or plain VBR. <paramref name="HdrOnChip"/>:
-/// it turns HDR10 into SDR itself, because copying pictures to the processor for that is too slow here
-/// (<see cref="TranscodePlan.VaapiHdrChain"/>).
+/// keys from vainfo) and how its encoder took the test: low-power entrypoint, QVBR or plain VBR.
+/// <paramref name="CanHdr"/>: it can turn HDR10 into SDR itself. <paramref name="SlowCopy"/>: copying pictures to the
+/// processor for that is too slow here. <paramref name="HdrOnChip"/>: the chip does it, for that reason or because the
+/// admin chose it (<see cref="TranscodePlan.VaapiHdrChain"/>).
 /// </summary>
 public sealed record VaapiDevice(
-    string Path, string Pci, string Vendor, string Name, IReadOnlySet<string> Decodes, bool LowPower, bool Qvbr, bool HdrOnChip = false);
+    string Path, string Pci, string Vendor, string Name, IReadOnlySet<string> Decodes, bool LowPower, bool Qvbr,
+    bool CanHdr = false, bool SlowCopy = false, bool HdrOnChip = false)
+{
+    /// <summary>Where HDR is converted when the admin leaves it to the measurement.</summary>
+    public bool AutoHdrOnChip => CanHdr && SlowCopy;
+}
 
 /// <summary>What transcodes run on: the encoder, the GPU's name, how many at once, and for VAAPI the device.</summary>
 public sealed record TranscodeCapability(TranscodeEncoder Encoder, string? Device, int MaxTranscodes, VaapiDevice? Vaapi = null)
@@ -60,6 +66,9 @@ public sealed partial class TranscodeHardware(
     FfmpegLocator locator, IOptions<StroopwafelCastOptions> options, TranscodingSettingsStore settings, ILogger<TranscodeHardware> logger)
 {
     public const string Auto = "auto", Nvenc = "nvenc", Cpu = "cpu", VaapiPrefix = "vaapi:";
+
+    /// <summary>With <see cref="Auto"/> and <see cref="Cpu"/>, the choices for HDR on Intel and AMD graphics: on the chip itself.</summary>
+    public const string HdrGraphics = "graphics";
 
     private static readonly TimeSpan TestTimeout = TimeSpan.FromSeconds(20);
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -110,10 +119,17 @@ public sealed partial class TranscodeHardware(
         }, ct);
     }
 
-    /// <summary>Saves the admin's choice (<c>auto</c>, <c>nvenc</c>, <c>vaapi:&lt;pci&gt;</c>, <c>cpu</c>); the next transcode uses it.</summary>
-    public async Task<TranscodeCapability> ChooseAsync(string choice, CancellationToken ct)
+    /// <summary>The saved choice for HDR on Intel and AMD graphics, as last read.</summary>
+    public string KnownHdrChoice { get; private set; } = Auto;
+
+    /// <summary>
+    /// Saves the admin's choices, null for one that stays: what converts video (<c>auto</c>, <c>nvenc</c>,
+    /// <c>vaapi:&lt;pci&gt;</c>, <c>cpu</c>) and HDR (<c>auto</c>, <c>cpu</c>, <c>graphics</c>). The next transcode uses them.
+    /// </summary>
+    public async Task<TranscodeCapability> ChooseAsync(string? choice, string? hdr, CancellationToken ct)
     {
-        await settings.SaveAsync(new TranscodingSettings(choice), ct);
+        var saved = await settings.GetAsync(ct);
+        await settings.SaveAsync(new TranscodingSettings(choice ?? saved.Hardware, hdr ?? saved.Hdr), ct);
         await _gate.WaitAsync(ct);
         try
         {
@@ -129,10 +145,22 @@ public sealed partial class TranscodeHardware(
     public static bool IsValidChoice(string choice) =>
         choice is Auto or Nvenc or Cpu || (choice.StartsWith(VaapiPrefix, StringComparison.Ordinal) && choice.Length > VaapiPrefix.Length);
 
+    public static bool IsValidHdrChoice(string choice) => choice is Auto or Cpu or HdrGraphics;
+
+    /// <summary>The device with the admin's choice for HDR; a chip that can't convert HDR never gets it.</summary>
+    public static VaapiDevice WithHdrChoice(VaapiDevice device, string choice) => choice switch
+    {
+        Cpu => device with { HdrOnChip = false },
+        HdrGraphics => device with { HdrOnChip = device.CanHdr },
+        _ => device with { HdrOnChip = device.AutoHdrOnChip },
+    };
+
     private async Task<TranscodeCapability> ResolveAsync(CancellationToken ct)
     {
         var transcoding = options.Value.Transcoding;
-        KnownChoice = (await settings.GetAsync(ct)).Hardware;
+        var saved = await settings.GetAsync(ct);
+        KnownChoice = saved.Hardware;
+        KnownHdrChoice = saved.Hdr is { } hdr && IsValidHdrChoice(hdr) ? hdr : Auto;
         var wanted = (KnownChoice ?? transcoding.Hardware).Trim().ToLowerInvariant();
         var capability = wanted == Cpu || locator.FfmpegPath is null
             ? CpuCapability()
@@ -154,7 +182,7 @@ public sealed partial class TranscodeHardware(
         TranscodeCapability? NvencCapability() =>
             found.Nvenc is null ? null : new(TranscodeEncoder.Nvenc, found.NvencDevice, Math.Max(1, max ?? 6));
         TranscodeCapability? VaapiCapability(VaapiDevice? device) =>
-            device is null ? null : new(TranscodeEncoder.Vaapi, device.Name, Math.Max(1, max ?? 4), device);
+            device is null ? null : new(TranscodeEncoder.Vaapi, device.Name, Math.Max(1, max ?? 4), WithHdrChoice(device, KnownHdrChoice));
 
         TranscodeCapability? chosen = wanted switch
         {
@@ -280,15 +308,19 @@ public sealed partial class TranscodeHardware(
                 : ["-rc_mode", "VBR", "-b:v", "1M", "-maxrate", "1M"]);
             args.AddRange(["-frames:v", "1", "-f", "null", "-"]);
             var (ok, error) = await RunAsync(ffmpeg, args, ct);
-            if (ok)
-                return new VaapiDevice(node.Path, node.Pci, node.Vendor, name, decodes, lowPower, qvbr, await HdrOnChipAsync(ffmpeg, node, name, ct));
-            lastError = error;
+            if (!ok)
+            {
+                lastError = error;
+                continue;
+            }
+            var (canHdr, slowCopy) = await TestHdrAsync(ffmpeg, node, name, ct);
+            return new VaapiDevice(node.Path, node.Pci, node.Vendor, name, decodes, lowPower, qvbr, canHdr, slowCopy);
         }
         logger.LogInformation("{Vendor} graphics at {Path} doesn't encode H.264 through VAAPI ({Error})", node.Vendor, node.Path, lastError);
         return null;
     }
 
-    /// <summary>Pictures in the test of <see cref="HdrOnChipAsync"/>.</summary>
+    /// <summary>Pictures in the test of <see cref="TestHdrAsync"/>.</summary>
     private const int CopyFrames = 12;
 
     /// <summary>
@@ -298,29 +330,28 @@ public sealed partial class TranscodeHardware(
     public static readonly TimeSpan SlowCopy = TimeSpan.FromMilliseconds(20);
 
     /// <summary>
-    /// Whether HDR is converted on the chip: only where copying pictures to the processor, whose colours are better, is
-    /// too slow (Gemini Lake with DSM's kernel: 1080p at 0.18× real time), and the chip can do it. The copy's time is that
-    /// of the same work with and without it. A slow answer is measured twice: at startup, other work can be in the way.
+    /// Whether the chip can convert HDR10, and whether copying pictures to the processor, whose colours are better, is too
+    /// slow (Gemini Lake with DSM's kernel: 1080p at 0.18× real time). The copy's time is that of the same work with and
+    /// without it. A slow answer is measured twice, but a busy computer can still give a wrong one: hence the admin's choice.
     /// </summary>
-    private async Task<bool> HdrOnChipAsync(string ffmpeg, RenderNode node, string name, CancellationToken ct)
+    private async Task<(bool Can, bool SlowCopy)> TestHdrAsync(string ffmpeg, RenderNode node, string name, CancellationToken ct)
     {
-        var copy = TimeSpan.MaxValue;
-        for (var attempt = 0; attempt < 2 && copy > SlowCopy; attempt++)
-        {
-            if (await TimeAsync("") is not { } without || await TimeAsync(",hwdownload,format=p010le") is not { } with) return false;
-            var one = (with - without) / CopyFrames;
-            if (one < copy) copy = one;
-        }
-        if (copy <= SlowCopy) return false;
-
         // A picture without the film's own brightness data: a chip that insists on it would fail films that have none.
-        var (ok, error) = await RunAsync(ffmpeg, Arguments(1,
+        var (can, error) = await RunAsync(ffmpeg, Arguments(1,
             $"setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,format=p010le,hwupload,{TranscodePlan.VaapiHdrOnChip(1280, 720)}"), ct);
-        logger.LogInformation(ok
-            ? "{Device} converts HDR colours itself: a copy to the processor takes {Copy:0} ms a picture"
-            : "HDR is slow on {Device}: a copy to the processor takes {Copy:0} ms a picture, and it can't convert HDR colours itself ({Error})",
-            ok ? [name, copy.TotalMilliseconds] : [name, copy.TotalMilliseconds, error]);
-        return ok;
+        if (!can) logger.LogInformation("{Device} can't convert HDR colours itself ({Error})", name, error);
+
+        TimeSpan? copy = null;
+        for (var attempt = 0; attempt < 2 && (copy is null || copy > SlowCopy); attempt++)
+        {
+            if (await TimeAsync("") is not { } without || await TimeAsync(",hwdownload,format=p010le") is not { } with) break;
+            var one = (with - without) / CopyFrames;
+            if (copy is null || one < copy) copy = one;
+        }
+        if (copy is { } time)
+            logger.LogInformation("{Device} copies a picture to the processor in {Copy:0} ms, {Verdict}", name, Math.Max(0, time.TotalMilliseconds),
+                time > SlowCopy ? "too slow for HDR" : "fast enough for HDR");
+        return (can, copy > SlowCopy);
 
         async Task<TimeSpan?> TimeAsync(string more)
         {

@@ -9497,6 +9497,10 @@ export interface components {
             /** Format: uuid */
             playlistId: null | string;
         };
+        HdrChoice: {
+            choice: string;
+            autoOnGraphics: boolean;
+        };
         HealthResponse: {
             status: string;
             version: string;
@@ -11141,9 +11145,11 @@ export interface components {
         TranscodingChoice: {
             choice: string;
             options: null | components["schemas"]["TranscodeOption"][];
+            hdr?: null | components["schemas"]["HdrChoice"];
         };
         TranscodingChoiceRequest: {
-            hardware: string;
+            hardware?: null | string;
+            hdr?: null | string;
         };
         TranscodingStatus: {
             available: boolean;

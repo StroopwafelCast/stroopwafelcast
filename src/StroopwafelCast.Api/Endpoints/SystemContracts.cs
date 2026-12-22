@@ -42,10 +42,17 @@ public sealed record ToolsStatus(string? FfmpegPath, string? FfprobePath, string
 
 /// <param name="Choice"><c>auto</c>, <c>nvenc</c>, <c>vaapi:&lt;PCI address&gt;</c> or <c>cpu</c>: the saved choice, else the configuration's.</param>
 /// <param name="Options">What was found, the CPU last; null while the hardware is still being tested.</param>
-public sealed record TranscodingChoice(string Choice, IReadOnlyList<TranscodeOption>? Options);
+/// <param name="Hdr">Null when the hardware in use has no choice for it.</param>
+public sealed record TranscodingChoice(string Choice, IReadOnlyList<TranscodeOption>? Options, HdrChoice? Hdr = null);
 
-/// <param name="Hardware"><c>auto</c>, <c>nvenc</c>, <c>vaapi:&lt;PCI address&gt;</c> or <c>cpu</c>.</param>
-public sealed record TranscodingChoiceRequest(string Hardware);
+/// <summary>Where Intel or AMD graphics convert HDR to normal colours.</summary>
+/// <param name="Choice"><c>auto</c>, <c>cpu</c> (better colours) or <c>graphics</c> (faster).</param>
+/// <param name="AutoOnGraphics">What <c>auto</c> means here: the graphics, else the processor.</param>
+public sealed record HdrChoice(string Choice, bool AutoOnGraphics);
+
+/// <param name="Hardware"><c>auto</c>, <c>nvenc</c>, <c>vaapi:&lt;PCI address&gt;</c> or <c>cpu</c>; null keeps what it was.</param>
+/// <param name="Hdr"><c>auto</c>, <c>cpu</c> or <c>graphics</c>; null keeps what it was.</param>
+public sealed record TranscodingChoiceRequest(string? Hardware = null, string? Hdr = null);
 
 /// <param name="Tuners">Each tuner's state: "Free", "Watching", "Guide", "Scanning", "Idle"; with the frequency when tuned.</param>
 public sealed record TunerDeviceStatus(string Name, string? Error, IReadOnlyList<string> Tuners);

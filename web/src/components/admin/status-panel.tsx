@@ -63,18 +63,24 @@ function Problem({ children }: { children: ReactNode }) {
 
 const mono = "font-mono text-[0.6875rem]"
 
-/** What converts video: Automatic, or one of what the server found (a GPU, the processor). */
-function HardwareChoice({
-  hardware,
+/** A choice of how video is converted, saved at once. */
+function TranscodingSelect({
+  setting,
+  label,
+  value,
+  items,
 }: {
-  hardware: Schemas["TranscodingChoice"]
+  setting: "hardware" | "hdr"
+  label: string
+  value: string
+  items: { value: string; label: string }[]
 }) {
   const queryClient = useQueryClient()
   const save = useMutation({
     mutationFn: (choice: string) =>
       unwrap(
         fetchClient.PUT("/api/system/transcoding", {
-          body: { hardware: choice },
+          body: { [setting]: choice },
         })
       ),
     onSettled: () =>
@@ -86,23 +92,19 @@ function HardwareChoice({
         error instanceof ApiError ? error.message : "Couldn't change it"
       ),
   })
-  const options = hardware.options
-  if (!options || options.length < 2) return null
-  const items = [
-    { value: "auto", label: "Automatic" },
-    ...options.map((o) => ({ value: o.id, label: hardwareOptionLabel(o) })),
-  ]
   return (
     <Select
       items={items}
-      value={save.isPending ? save.variables : hardware.choice}
+      value={save.isPending ? save.variables : value}
       onValueChange={(v) => v && save.mutate(v as string)}
       disabled={save.isPending}
     >
       <SelectTrigger
-        className="w-44"
-        aria-label="Transcoding hardware"
-        data-testid="transcoding-choice"
+        className="w-52"
+        aria-label={label}
+        data-testid={
+          setting === "hardware" ? "transcoding-choice" : "hdr-choice"
+        }
       >
         <SelectValue />
       </SelectTrigger>
@@ -114,6 +116,46 @@ function HardwareChoice({
         ))}
       </SelectContent>
     </Select>
+  )
+}
+
+/** What converts video: Automatic, or one of what the server found (a GPU, the processor). */
+function HardwareChoice({
+  hardware,
+}: {
+  hardware: Schemas["TranscodingChoice"]
+}) {
+  const options = hardware.options
+  if (!options || options.length < 2) return null
+  return (
+    <TranscodingSelect
+      setting="hardware"
+      label="Transcoding hardware"
+      value={hardware.choice}
+      items={[
+        { value: "auto", label: "Automatic" },
+        ...options.map((o) => ({ value: o.id, label: hardwareOptionLabel(o) })),
+      ]}
+    />
+  )
+}
+
+/** Where Intel or AMD graphics convert HDR; Automatic says which of the two it is here. */
+function HdrChoice({ hdr }: { hdr: Schemas["HdrChoice"] }) {
+  return (
+    <TranscodingSelect
+      setting="hdr"
+      label="HDR conversion"
+      value={hdr.choice}
+      items={[
+        {
+          value: "auto",
+          label: `Automatic (${hdr.autoOnGraphics ? "graphics" : "processor"})`,
+        },
+        { value: "cpu", label: "Processor (better colours)" },
+        { value: "graphics", label: "Graphics (faster)" },
+      ]}
+    />
   )
 }
 
@@ -236,6 +278,11 @@ export function StatusPanel() {
                 </span>
               </span>
             </Fact>
+            {s.tools.hardware.hdr && (
+              <Fact label="HDR conversion">
+                <HdrChoice hdr={s.tools.hardware.hdr} />
+              </Fact>
+            )}
             <Fact label="TMDB">
               {!s.tools.tmdb.configured ? (
                 <Problem>

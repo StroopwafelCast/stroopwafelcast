@@ -8,9 +8,10 @@ namespace StroopwafelCast.Core.Playback;
 /// <summary>
 /// Administration → System → Status, Transcoding: what converts video. <see cref="Hardware"/> is
 /// <c>auto</c> (NVIDIA, else Intel/AMD, else the processor), <c>nvenc</c>, <c>vaapi:&lt;PCI address&gt;</c> or <c>cpu</c>;
-/// null when no one chose (then <c>StroopwafelCast:Transcoding:Hardware</c> decides, as before).
+/// null when no one chose (then <c>StroopwafelCast:Transcoding:Hardware</c> decides, as before). <see cref="Hdr"/>: where Intel and AMD graphics convert HDR, <c>auto</c> (null too: by
+/// measuring), <c>cpu</c> (better colours) or <c>graphics</c> (faster).
 /// </summary>
-public sealed record TranscodingSettings(string? Hardware = null);
+public sealed record TranscodingSettings(string? Hardware = null, string? Hdr = null);
 
 /// <summary>Reads and writes <see cref="TranscodingSettings"/> as JSON in the <c>transcoding</c> server setting, cached.</summary>
 public sealed class TranscodingSettingsStore(IDbContextFactory<StroopwafelCastDbContext> dbFactory)
