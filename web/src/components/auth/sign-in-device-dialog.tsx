@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { ApiError, fetchClient, unwrap, type Schemas } from "@/api/client"
 import { OpenInApp } from "@/components/auth/code-sign-in"
+import { DeviceIcon } from "@/components/auth/device-icon"
 import { Icon } from "@/components/icon"
 import { Button } from "@/components/ui/button"
 import {
@@ -18,15 +19,7 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
-import {
-  CheckCircleIcon,
-  CloseIcon,
-  DeviceBrowserIcon,
-  DevicePhoneIcon,
-  DeviceTabletIcon,
-  DeviceTvIcon,
-  DeviceXboxIcon,
-} from "@/lib/icons"
+import { CheckCircleIcon, CloseIcon } from "@/lib/icons"
 import {
   CODE_LENGTH,
   formatCode,
@@ -256,14 +249,6 @@ function TypeStep({
   )
 }
 
-const DEVICE_ICONS: Record<Schemas["DeviceKind"], typeof CloseIcon> = {
-  Browser: DeviceBrowserIcon,
-  Phone: DevicePhoneIcon,
-  Tablet: DeviceTabletIcon,
-  Tv: DeviceTvIcon,
-  Xbox: DeviceXboxIcon,
-}
-
 /** How long Sign in as … waits, so a click meant for what was there before can't approve a device. */
 const APPROVE_AFTER_MS = 1000
 
@@ -350,7 +335,7 @@ function CodeStep({
     >
       <div className="flex flex-1 items-center gap-4 px-2">
         <div className="flex size-20 shrink-0 items-center justify-center rounded-xl bg-muted">
-          <Icon icon={DEVICE_ICONS[device.kind]} className="size-10" />
+          <DeviceIcon kind={device.kind} className="size-10" />
         </div>
         <div className="min-w-0 text-sm text-muted-foreground">
           <div

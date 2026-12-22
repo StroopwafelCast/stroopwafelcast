@@ -14,11 +14,12 @@ public static class ClaimsPrincipalExtensions
             ? id
             : throw new InvalidOperationException("Request is not authenticated.");
 
-    public static ClaimsPrincipal CreatePrincipal(User user) =>
-        CreatePrincipal(user.Id, user.Username, user.IsAdmin, user.SecurityStamp);
+    public static ClaimsPrincipal CreatePrincipal(User user, Guid device) =>
+        CreatePrincipal(user.Id, user.Username, user.IsAdmin, user.SecurityStamp, device);
 
+    /// <param name="device">The <see cref="Device"/> that is signed in.</param>
     /// <param name="scheme">The cookie's, or <see cref="AppTokens.Scheme"/> for the phone app's token.</param>
-    public static ClaimsPrincipal CreatePrincipal(Guid id, string username, bool isAdmin, string stamp,
+    public static ClaimsPrincipal CreatePrincipal(Guid id, string username, bool isAdmin, string stamp, Guid device,
         string scheme = CookieAuthenticationDefaults.AuthenticationScheme)
     {
         var claims = new List<Claim>
@@ -26,6 +27,7 @@ public static class ClaimsPrincipalExtensions
             new(ClaimTypes.NameIdentifier, id.ToString()),
             new(ClaimTypes.Name, username),
             new(StampClaim, stamp),
+            new(Devices.Claim, device.ToString()),
         };
         if (isAdmin)
             claims.Add(new Claim(ClaimTypes.Role, Roles.Admin));

@@ -24,6 +24,15 @@ const browser = await chromium.launch({
   headless: true,
   args: ["--disable-features=HardwareMediaKeyHandling"],
 })
+// The notices of new sign-ins would cover what the steps click: every context here is a new device.
+const newContext = browser.newContext.bind(browser)
+browser.newContext = async (options) => {
+  const context = await newContext(options)
+  await context.route("**/api/auth/sign-ins", (route) =>
+    route.fulfill({ json: [] })
+  )
+  return context
+}
 const ctx = await browser.newContext({
   viewport: { width: 1920, height: 1080 },
   colorScheme: "dark",

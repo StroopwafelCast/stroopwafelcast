@@ -13,6 +13,7 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as TvTestRouteImport } from './routes/tv-test'
+import { Route as TwoFactorRouteImport } from './routes/two-factor'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAboutRouteImport } from './routes/_app/about'
 import { Route as AppLinkRouteImport } from './routes/_app/link'
@@ -51,6 +52,11 @@ const SetupRoute = SetupRouteImport.update({
 const TvTestRoute = TvTestRouteImport.update({
   id: '/tv-test',
   path: '/tv-test',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TwoFactorRoute = TwoFactorRouteImport.update({
+  id: '/two-factor',
+  path: '/two-factor',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
@@ -162,6 +168,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
   '/tv-test': typeof TvTestRoute
+  '/two-factor': typeof TwoFactorRoute
   '/about': typeof AppAboutRoute
   '/link': typeof AppLinkRoute
   '/live-tv': typeof AppLiveTvRoute
@@ -186,6 +193,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
   '/tv-test': typeof TvTestRoute
+  '/two-factor': typeof TwoFactorRoute
   '/about': typeof AppAboutRoute
   '/link': typeof AppLinkRoute
   '/live-tv': typeof AppLiveTvRoute
@@ -213,6 +221,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
   '/tv-test': typeof TvTestRoute
+  '/two-factor': typeof TwoFactorRoute
   '/_app/about': typeof AppAboutRoute
   '/_app/link': typeof AppLinkRoute
   '/_app/live-tv': typeof AppLiveTvRoute
@@ -241,6 +250,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/setup'
     | '/tv-test'
+    | '/two-factor'
     | '/about'
     | '/link'
     | '/live-tv'
@@ -265,6 +275,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/setup'
     | '/tv-test'
+    | '/two-factor'
     | '/about'
     | '/link'
     | '/live-tv'
@@ -291,6 +302,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/setup'
     | '/tv-test'
+    | '/two-factor'
     | '/_app/about'
     | '/_app/link'
     | '/_app/live-tv'
@@ -318,6 +330,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   SetupRoute: typeof SetupRoute
   TvTestRoute: typeof TvTestRoute
+  TwoFactorRoute: typeof TwoFactorRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -348,6 +361,13 @@ declare module '@tanstack/react-router' {
       path: '/tv-test'
       fullPath: '/tv-test'
       preLoaderRoute: typeof TvTestRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/two-factor': {
+      id: '/two-factor'
+      path: '/two-factor'
+      fullPath: '/two-factor'
+      preLoaderRoute: typeof TwoFactorRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/': {
@@ -546,6 +566,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   SetupRoute: SetupRoute,
   TvTestRoute: TvTestRoute,
+  TwoFactorRoute: TwoFactorRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

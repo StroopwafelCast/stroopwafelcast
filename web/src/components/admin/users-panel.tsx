@@ -68,8 +68,10 @@ import {
   AddUserIcon,
   DeleteIcon,
   EditIcon,
+  LogoutIcon,
   MoreIcon,
   PasswordIcon,
+  TwoFactorIcon,
 } from "@/lib/icons"
 import { useMe } from "@/lib/use-me"
 
@@ -88,6 +90,40 @@ export function UsersPanel() {
   const [editing, setEditing] = useState<Target>(null)
   const [resetting, setResetting] = useState<Target>(null)
   const [removing, setRemoving] = useState<Target>(null)
+
+  const [unprotecting, setUnprotecting] = useState<Target>(null)
+  const [signingOut, setSigningOut] = useState<Target>(null)
+  const turnOff = useMutation({
+    mutationFn: (user: UserAccount) =>
+      unwrap(
+        fetchClient.DELETE("/api/users/{id}/two-factor", {
+          params: { path: { id: user.id } },
+        })
+      ),
+    onSuccess: (_, user) => {
+      toast.success(`Two-factor authentication is off for ${user.displayName}`)
+      return queryClient.invalidateQueries(usersQuery())
+    },
+    onError: (error) => toast.error(error.message),
+    onSettled: () => setUnprotecting(close),
+  })
+
+  const signOut = useMutation({
+    mutationFn: (user: UserAccount) =>
+      unwrap(
+        fetchClient.DELETE("/api/users/{id}/devices", {
+          params: { path: { id: user.id } },
+        })
+      ),
+    onSuccess: (_, user) =>
+      toast.success(
+        user.id === me.id
+          ? "Your other devices are signed out"
+          : `${user.displayName} is signed out everywhere`
+      ),
+    onError: (error) => toast.error(error.message),
+    onSettled: () => setSigningOut(close),
+  })
 
   const remove = useMutation({
     mutationFn: (id: string) =>
@@ -147,11 +183,21 @@ export function UsersPanel() {
                   </span>
                 </TableCell>
                 <TableCell>
-                  {u.isAdmin ? (
-                    <Badge variant="secondary">Administrator</Badge>
-                  ) : (
-                    <span className="text-muted-foreground">User</span>
-                  )}
+                  <span className="flex items-center gap-1">
+                    {u.isAdmin ? (
+                      <Badge variant="secondary">Administrator</Badge>
+                    ) : (
+                      <span className="text-muted-foreground">User</span>
+                    )}
+                    {u.twoFactor && (
+                      <Badge
+                        variant="outline"
+                        title="Two-factor authentication"
+                      >
+                        2FA
+                      </Badge>
+                    )}
+                  </span>
                 </TableCell>
                 <TableCell className="text-muted-foreground">
                   {formatDate(u.createdAt)}
@@ -172,7 +218,7 @@ export function UsersPanel() {
                     >
                       <Icon icon={MoreIcon} />
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-44">
+                    <DropdownMenuContent align="end" className="w-52">
                       <DropdownMenuItem
                         onClick={() => setEditing({ user: u, open: true })}
                       >
@@ -185,6 +231,24 @@ export function UsersPanel() {
                         <Icon icon={PasswordIcon} />
                         Reset password…
                       </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => setSigningOut({ user: u, open: true })}
+                      >
+                        <Icon icon={LogoutIcon} />
+                        {u.id === me.id
+                          ? "Sign out other devices…"
+                          : "Sign out everywhere…"}
+                      </DropdownMenuItem>
+                      {u.twoFactor && u.id !== me.id && (
+                        <DropdownMenuItem
+                          onClick={() =>
+                            setUnprotecting({ user: u, open: true })
+                          }
+                        >
+                          <Icon icon={TwoFactorIcon} />
+                          Turn off 2FA…
+                        </DropdownMenuItem>
+                      )}
                       {u.id !== me.id && (
                         <>
                           <DropdownMenuSeparator />
@@ -265,6 +329,66 @@ export function UsersPanel() {
             >
               {remove.isPending && <Spinner data-icon="inline-start" />}
               Remove
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={!!unprotecting?.open}
+        onOpenChange={(open) =>
+          !open && !turnOff.isPending && setUnprotecting(close)
+        }
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Turn off 2FA for {unprotecting?.user.displayName}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              They sign in with only their password until they set it up again.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={turnOff.isPending}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={turnOff.isPending}
+              onClick={() => unprotecting && turnOff.mutate(unprotecting.user)}
+            >
+              {turnOff.isPending && <Spinner data-icon="inline-start" />}
+              Turn off
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog
+        open={!!signingOut?.open}
+        onOpenChange={(open) =>
+          !open && !signOut.isPending && setSigningOut(close)
+        }
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {signingOut?.user.id === me.id
+                ? "Sign out your other devices?"
+                : `Sign ${signingOut?.user.displayName} out everywhere?`}
+            </AlertDialogTitle>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={signOut.isPending}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={signOut.isPending}
+              onClick={() => signingOut && signOut.mutate(signingOut.user)}
+            >
+              {signOut.isPending && <Spinner data-icon="inline-start" />}
+              Sign out
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

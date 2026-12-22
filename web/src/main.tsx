@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-router"
 
 import "./index.css"
-import { setUnauthorizedHandler } from "@/api/client"
+import { setTwoFactorSetupHandler, setUnauthorizedHandler } from "@/api/client"
 import { errorStatus } from "@/api/queries"
 import { clearUserData, meQuery } from "@/api/session"
 import { ThemeProvider } from "@/components/theme-provider"
@@ -74,6 +74,16 @@ setUnauthorizedHandler(() => {
   if (!router.state.location.pathname.startsWith("/login")) {
     void router.navigate({ to: "/login", search: { redirect: current } })
   }
+})
+
+setTwoFactorSetupHandler(() => {
+  queryClient.setQueryData(
+    meQuery.queryKey,
+    (me) => me && { ...me, twoFactorSetup: true }
+  )
+  const { href, pathname } = router.state.location
+  if (pathname !== "/two-factor")
+    void router.navigate({ to: "/two-factor", search: { redirect: href } })
 })
 
 declare module "@tanstack/react-router" {

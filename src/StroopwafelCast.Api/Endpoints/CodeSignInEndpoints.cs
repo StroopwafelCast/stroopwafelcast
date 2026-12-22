@@ -3,6 +3,7 @@ using StroopwafelCast.Api.Auth;
 using StroopwafelCast.Api.Infrastructure;
 using StroopwafelCast.Core.Activity;
 using StroopwafelCast.Core.Data;
+using StroopwafelCast.Core.Entities;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -58,7 +59,7 @@ public static class CodeSignInEndpoints
 
     private static async Task<Ok<SignInCodeStatus>> PollAsync(
         SignInCodePollRequest request, SignInCodes codes, StroopwafelCastDbContext db, HttpContext http, KnownDevices knownDevices,
-        ILoggerFactory loggers, CancellationToken ct)
+        SignInSettingsStore settings, Devices devices, ILoggerFactory loggers, CancellationToken ct)
     {
         var outcome = codes.Poll(request.Secret, request.Showing);
         if (outcome.State != SignInCodeState.Approved || outcome.UserId is not { } userId)
@@ -69,12 +70,13 @@ public static class CodeSignInEndpoints
         user.LastLoginAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         // A device signed in this way is someone's own (a TV): it stays signed in, like "Keep me signed in".
-        await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, ClaimsPrincipalExtensions.CreatePrincipal(user),
+        var device = await devices.AddAsync(http, user.Id, SignInMethod.Code, isNew: !knownDevices.Knows(http, user.Id), ct, approvedBy: outcome.ApprovedOn);
+        await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, ClaimsPrincipalExtensions.CreatePrincipal(user, device),
             new AuthenticationProperties { IsPersistent = true });
         knownDevices.Remember(http, user.Id);
         SignInLog.Of(loggers).LogInformation("Signed {Username} in on {Device} from {Address} with a code", user.Username,
             outcome.Device ?? "a device", HomeNetwork.AddressOf(http));
-        return TypedResults.Ok(new SignInCodeStatus(SignInCodeState.Approved, MeResponse.From(user)));
+        return TypedResults.Ok(new SignInCodeStatus(SignInCodeState.Approved, MeResponse.From(user, await settings.GetAsync(ct))));
     }
 
     private static Results<Ok<SignInCodeInfo>, ProblemHttpResult> Lookup(
@@ -83,7 +85,7 @@ public static class CodeSignInEndpoints
 
     private static Results<NoContent, ProblemHttpResult> Approve(
         string code, ClaimsPrincipal principal, SignInCodes codes, HttpContext http) =>
-        Answer(codes.Approve(code, principal.GetUserId()), http, _ => TypedResults.NoContent());
+        Answer(codes.Approve(code, principal.GetUserId(), Devices.Of(principal)), http, _ => TypedResults.NoContent());
 
     private static Results<NoContent, ProblemHttpResult> Deny(
         string code, ClaimsPrincipal principal, SignInCodes codes, HttpContext http) =>

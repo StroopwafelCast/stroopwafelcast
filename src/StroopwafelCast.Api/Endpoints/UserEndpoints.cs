@@ -15,13 +15,14 @@ using StroopwafelCast.Api.Infrastructure;
 namespace StroopwafelCast.Api.Endpoints;
 
 /// <param name="ImageHash">Their picture's version (<c>/api/users/{id}/image?v=…</c>), or null without one.</param>
+/// <param name="TwoFactor">They have two-factor authentication.</param>
 public sealed record UserResponse(Guid Id, string Username, string DisplayName, bool IsAdmin, DateTime CreatedAt, DateTime? LastLoginAt,
-    string? ImageHash, UserAccess Access)
+    string? ImageHash, UserAccess Access, bool TwoFactor)
 {
     public static UserResponse From(User user, IEnumerable<Guid> libraries) =>
         new(user.Id, user.Username, user.DisplayName, user.IsAdmin, user.CreatedAt, user.LastLoginAt, user.ImageHash,
             new UserAccess(user.AllLibraries, user.AllLibraries ? [] : libraries.ToList(), user.LiveTv, user.Radio,
-                user.MaxAge, user.ShowUnrated));
+                user.MaxAge, user.ShowUnrated), user.HasTwoFactor);
 }
 
 /// <summary>What a person sees and plays. Administrators have everything, whatever this says.</summary>
@@ -60,6 +61,9 @@ public static class UserEndpoints
         group.MapPost("/", CreateAsync);
         group.MapPut("/{id:guid}", UpdateAsync);
         group.MapPut("/{id:guid}/password", SetPasswordAsync);
+        group.MapDelete("/{id:guid}/devices", SignOutDevicesAsync);
+        // For someone without their phone and recovery codes; one's own goes through /api/auth/me/two-factor.
+        group.MapDelete("/{id:guid}/two-factor", TurnOffTwoFactorAsync);
         group.MapDelete("/{id:guid}", DeleteAsync);
         // The picture itself as the body (any picture Skia reads); the client sends the file as is.
         group.MapPut("/{id:guid}/image", SetImageAsync).ExcludeFromDescription();
@@ -143,7 +147,7 @@ public static class UserEndpoints
 
     private static async Task<Results<NoContent, ValidationProblem, NotFound>> SetPasswordAsync(
         Guid id, SetPasswordRequest request, ClaimsPrincipal principal, StroopwafelCastDbContext db, IPasswordHasher<User> hasher,
-        UserSessions sessions, HttpContext http, CancellationToken ct)
+        UserSessions sessions, Devices devices, HttpContext http, CancellationToken ct)
     {
         var user = await db.Users.FindAsync([id], ct);
         if (user is null)
@@ -154,9 +158,24 @@ public static class UserEndpoints
         if (errors.Count > 0)
             return TypedResults.ValidationProblem(errors);
 
-        await StorePasswordAsync(user, request.Password, db, hasher, sessions, ct);
-        if (id == principal.GetUserId())
+        var self = id == principal.GetUserId();
+        await StorePasswordAsync(user, request.Password, db, hasher, sessions, devices, self ? Devices.Of(principal) : null, ct);
+        if (self)
             await SignInAgainAsync(http, user);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<Results<NoContent, ValidationProblem, NotFound>> TurnOffTwoFactorAsync(
+        Guid id, ClaimsPrincipal principal, StroopwafelCastDbContext db, UserSessions sessions, ILoggerFactory loggers, CancellationToken ct)
+    {
+        if (id == principal.GetUserId())
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["id"] = ["Turn off your own in the menu under your name."] });
+        var user = await db.Users.FindAsync([id], ct);
+        if (user is null)
+            return TypedResults.NotFound();
+        await TwoFactor.TurnOffAsync(db, user, ct);
+        sessions.Forget(id);
+        SignInLog.Of(loggers).LogInformation("Two-factor authentication turned off for {Username} by an administrator", user.Username);
         return TypedResults.NoContent();
     }
 
@@ -231,14 +250,37 @@ public static class UserEndpoints
     private static ValidationProblem InvalidImage(string message) =>
         TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["image"] = [message] });
 
-    /// <summary>A new password and a new stamp: every other session of this user is signed out.</summary>
-    internal static async Task StorePasswordAsync(
-        User user, string password, StroopwafelCastDbContext db, IPasswordHasher<User> hasher, UserSessions sessions, CancellationToken ct)
+    /// <summary>A new password and a new stamp: every session of this user but <paramref name="keep"/>'s is signed out.</summary>
+    internal static async Task StorePasswordAsync(User user, string password, StroopwafelCastDbContext db, IPasswordHasher<User> hasher,
+        UserSessions sessions, Devices devices, Guid? keep, CancellationToken ct)
     {
         user.PasswordHash = hasher.HashPassword(user, password);
+        await SignOutEverywhereAsync(user, db, sessions, devices, keep, ct);
+    }
+
+    /// <summary>
+    /// Ends all sessions but <paramref name="keep"/>'s, which needs <see cref="SignInAgainAsync"/> after this. The new
+    /// stamp also ends cookies that no device is kept for yet.
+    /// </summary>
+    private static async Task SignOutEverywhereAsync(
+        User user, StroopwafelCastDbContext db, UserSessions sessions, Devices devices, Guid? keep, CancellationToken ct)
+    {
         user.SecurityStamp = User.NewStamp();
         await db.SaveChangesAsync(ct);
         sessions.Forget(user.Id);
+        await devices.EndAllAsync(user.Id, keep, ct);
+    }
+
+    /// <summary>An administrator signs someone out on all their devices; for themselves, on all but this one.</summary>
+    private static async Task<Results<NoContent, NotFound>> SignOutDevicesAsync(Guid id, ClaimsPrincipal principal, StroopwafelCastDbContext db,
+        UserSessions sessions, Devices devices, HttpContext http, ILoggerFactory loggers, CancellationToken ct)
+    {
+        if (await db.Users.FindAsync([id], ct) is not { } user) return TypedResults.NotFound();
+        var self = id == principal.GetUserId();
+        await SignOutEverywhereAsync(user, db, sessions, devices, self ? Devices.Of(principal) : null, ct);
+        if (self) await SignInAgainAsync(http, user);
+        SignInLog.Of(loggers).LogInformation("Signed {Username} out on all devices, by an administrator", user.Username);
+        return TypedResults.NoContent();
     }
 
     /// <summary>
@@ -253,7 +295,7 @@ public static class UserEndpoints
             return;
         }
         var result = await http.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-        await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, ClaimsPrincipalExtensions.CreatePrincipal(user),
+        await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, ClaimsPrincipalExtensions.CreatePrincipal(user, Devices.Of(http.User)!.Value),
             new AuthenticationProperties { IsPersistent = result.Properties?.IsPersistent ?? false });
     }
 
