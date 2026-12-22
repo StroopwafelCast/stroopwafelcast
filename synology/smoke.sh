@@ -24,7 +24,7 @@ docker exec "$NAME" sh -ec '
 
 package() {
   docker exec -u 4242:4242 -e SYNOPKG_PKGNAME=stroopwafelcast -e SYNOPKG_PKGDEST=/pkg/target -e SYNOPKG_PKGVAR=/pkg/var \
-    -e SYNOPKG_PKGTMP=/pkg/tmp -e SYNOPKG_PKGHOME=/pkg/home "$NAME" /spk/scripts/start-stop-status "$1"
+    -e SYNOPKG_PKGTMP=/pkg/tmp -e SYNOPKG_PKGHOME=/pkg/home -e SYNOPKG_TEMP_LOGFILE=/pkg/tmp/message "$NAME" /spk/scripts/start-stop-status "$1"
 }
 status() { local code=0; package status || code=$?; [ "$code" = "$1" ] || fail "status is $code, not $1"; }
 healthy() {
@@ -86,4 +86,10 @@ status 1
 package start || fail "start again"
 healthy
 package stop
+
+# When it cannot start, DSM hears that, with a reason to show.
+docker exec "$NAME" sh -c 'chmod 500 /pkg/var/data; mv /pkg/var/data/logs /pkg/logs'
+if package start > /dev/null; then fail "it says that it started without its data"; fi
+docker exec "$NAME" test -s /pkg/tmp/message || fail "no reason for Package Center"
+status 3
 echo "The package works: $(basename "$SPK")"

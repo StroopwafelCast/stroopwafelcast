@@ -29,10 +29,15 @@ case "$1" in
     cd "$APP" || exit 1
     ./StroopwafelCast.Api > "$OUTPUT" 2>&1 < /dev/null &
     echo $! > "$PID_FILE"
-    sleep 3
+    # Until it answers, or stops with a reason. A large database can take longer to update: that goes on.
+    i=0
+    while [ "$i" -lt 30 ] && running && ! grep -q "Application started" "$OUTPUT"; do sleep 1; i=$((i + 1)); done
     if ! running; then
       rm -f "$PID_FILE"
       tail -n 20 "$OUTPUT"
+      # Package Center shows this file: the app's own reason, else the end of what it said.
+      reason="$(sed -n 's/^\[[0-9:]* FTL\] [^ ]*: //p' "$OUTPUT" | tail -n 1)"
+      [ -n "$SYNOPKG_TEMP_LOGFILE" ] && printf '%s\n' "${reason:-$(tail -n 3 "$OUTPUT")}" > "$SYNOPKG_TEMP_LOGFILE"
       exit 1
     fi
     ;;
