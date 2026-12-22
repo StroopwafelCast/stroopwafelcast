@@ -27,11 +27,13 @@ case "$1" in
     export LD_LIBRARY_PATH="$SYNOPKG_PKGDEST/ffmpeg/lib:$SYNOPKG_PKGDEST/lib"
     cd "$APP" || exit 1
     ./StroopwafelCast.Api > "$OUTPUT" 2>&1 < /dev/null &
-    echo $! > "$PID_FILE"
+    child=$!
+    echo "$child" > "$PID_FILE"
     # Until it answers, or stops with a reason. A large database can take longer to update: that goes on.
+    # Not with running(): for a moment, the new process still has the name of this script.
     i=0
-    while [ "$i" -lt 30 ] && running && ! grep -q "Application started" "$OUTPUT"; do sleep 1; i=$((i + 1)); done
-    if ! running; then
+    while [ "$i" -lt 30 ] && kill -0 "$child" 2> /dev/null && ! grep -q "Application started" "$OUTPUT"; do sleep 1; i=$((i + 1)); done
+    if ! kill -0 "$child" 2> /dev/null; then
       rm -f "$PID_FILE"
       tail -n 20 "$OUTPUT"
       # Package Center shows this file: the app's own reason, else the end of what it said.
