@@ -150,10 +150,11 @@ public sealed class RtlTcpSource : IIqSource
         lock (_gate)
         {
             if (centerHz == CenterHz && sampleRate == SampleRate) return;
+            // Before the commands: samples can come back before Send returns.
+            Interlocked.Exchange(ref _discard, InFlight);
             if (sampleRate != SampleRate) Send(0x02, sampleRate);
             Send(0x01, (int)centerHz);
             (CenterHz, SampleRate) = (centerHz, sampleRate);
-            Interlocked.Exchange(ref _discard, InFlight);
         }
     }
 
@@ -176,11 +177,11 @@ public sealed class RtlTcpSource : IIqSource
         {
             if (ppm == _ppm) return;
             _ppm = ppm;
+            Interlocked.Exchange(ref _discard, InFlight);
             Send(0x05, ppm);
             // The second one does nothing when librtlsdr has the correction already, and a stall leaves it half done.
             if (SampleRate != 0) Send(0x02, SampleRate);
             if (CenterHz != 0) Send(0x01, (int)CenterHz);
-            Interlocked.Exchange(ref _discard, InFlight);
         }
     }
 
