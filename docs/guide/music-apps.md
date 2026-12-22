@@ -12,7 +12,8 @@ with an old method (MD5), and the server must be able to read the password for t
 account password only as a secure hash, so the apps cannot use it.
 
 - **New password** stops the old password immediately. **Turn off** stops the sign-in of apps.
-- An administrator can turn off music apps for everyone in Administration → **Music**.
+- An administrator can turn off music apps for everyone in Administration → **Music**. This page also shows who has an
+  app password, and the app that each person last used. **Turn off** removes the app password of one person.
 - If you set a streaming quality in the app (for 4G), StroopwafelCast converts songs to that bitrate. It also converts
   formats that phones cannot play (WMA, APE, WavPack).
 - **Radio:** the app shows your radio stations under Internet radio, with your favourites first.

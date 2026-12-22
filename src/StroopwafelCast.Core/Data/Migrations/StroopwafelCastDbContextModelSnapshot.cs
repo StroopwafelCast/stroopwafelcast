@@ -2020,6 +2020,13 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.Property<int?>("MaxAge")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("MusicApp")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("MusicAppUsedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("NormalizedUsername")
                         .IsRequired()
                         .HasMaxLength(64)

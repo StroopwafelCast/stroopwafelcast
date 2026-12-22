@@ -2,6 +2,7 @@ using StroopwafelCast.Core.Activity;
 using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.Entities;
+using StroopwafelCast.Core.Music;
 using StroopwafelCast.Core.Scanning;
 using Microsoft.EntityFrameworkCore;
 using StroopwafelCast.Api.Auth;
@@ -159,7 +160,7 @@ public static class SubsonicEndpoints
 
     private static async Task<IResult> DispatchAsync(string method, HttpContext http, StroopwafelCastDbContext db, ISecretProtector secrets,
         SubsonicThrottle throttle, MusicSettingsStore music, SignInGuard guard, HomeNetwork homeNetwork, ILoggerFactory loggers, UserSessions sessions,
-        CancellationToken ct)
+        MusicAppUse use, CancellationToken ct)
     {
         IEnumerable<KeyValuePair<string, Microsoft.Extensions.Primitives.StringValues>> values = http.Request.Query;
         if (http.Request.HasFormContentType) values = values.Concat(await http.Request.ReadFormAsync(ct));
@@ -181,9 +182,11 @@ public static class SubsonicEndpoints
             else
             {
                 db.Access = await sessions.AccessAsync(user.Id, ct); // no cookie here: this is where the person is known
+                var request = new SubsonicRequest(http, p, user, db, ct);
+                await use.NoteAsync(user.Id, request.Client);
                 try
                 {
-                    result = await handler(new SubsonicRequest(http, p, user, db, ct));
+                    result = await handler(request);
                 }
                 catch (SubsonicException ex)
                 {

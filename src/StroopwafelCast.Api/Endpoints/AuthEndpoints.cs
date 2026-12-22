@@ -75,7 +75,8 @@ public static class AuthEndpoints
 
     /// <summary>A new app password: the old one stops working at once. None while music apps are turned off.</summary>
     private static async Task<Results<Ok<AppPasswordResponse>, UnauthorizedHttpResult, ProblemHttpResult>> NewAppPasswordAsync(
-        ClaimsPrincipal principal, StroopwafelCastDbContext db, ISecretProtector secrets, Subsonic.MusicSettingsStore music, CancellationToken ct)
+        ClaimsPrincipal principal, StroopwafelCastDbContext db, ISecretProtector secrets, Core.Music.MusicSettingsStore music,
+        Subsonic.MusicAppUse use, CancellationToken ct)
     {
         if (!(await music.GetAsync(ct)).MusicApps)
             return TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, title: "Music apps are turned off.");
@@ -83,19 +84,24 @@ public static class AuthEndpoints
         if (user is null) return TypedResults.Unauthorized();
         var password = Subsonic.AppPasswords.New();
         user.ProtectedAppPassword = secrets.Protect(password);
+        (user.MusicApp, user.MusicAppUsedAt) = (null, null);
         await db.SaveChangesAsync(ct);
+        use.Forget(user.Id);
         return TypedResults.Ok(new AppPasswordResponse(password));
     }
 
     /// <summary>No app password: music apps can't sign in as this person.</summary>
     private static async Task<Results<NoContent, UnauthorizedHttpResult>> RemoveAppPasswordAsync(
-        ClaimsPrincipal principal, StroopwafelCastDbContext db, CancellationToken ct)
+        ClaimsPrincipal principal, StroopwafelCastDbContext db, Subsonic.MusicAppUse use, CancellationToken ct) =>
+        await RemoveAppPasswordOfAsync(principal.GetUserId(), db, use, ct) ? TypedResults.NoContent() : TypedResults.Unauthorized();
+
+    /// <summary>Removes a person's app password and its last use. False when there is no such person.</summary>
+    internal static async Task<bool> RemoveAppPasswordOfAsync(Guid userId, StroopwafelCastDbContext db, Subsonic.MusicAppUse use, CancellationToken ct)
     {
-        var user = await db.Users.FindAsync([principal.GetUserId()], ct);
-        if (user is null) return TypedResults.Unauthorized();
-        user.ProtectedAppPassword = null;
-        await db.SaveChangesAsync(ct);
-        return TypedResults.NoContent();
+        var rows = await db.Users.Where(u => u.Id == userId).ExecuteUpdateAsync(u => u.SetProperty(x => x.ProtectedAppPassword, (string?)null)
+            .SetProperty(x => x.MusicApp, (string?)null).SetProperty(x => x.MusicAppUsedAt, (DateTime?)null), ct);
+        use.Forget(userId);
+        return rows > 0;
     }
 
     private static async Task<Results<Ok<MeResponse>, ValidationProblem, UnauthorizedHttpResult>> UpdateProfileAsync(

@@ -3146,11 +3146,15 @@ step(
   // On again, the same app password works.
   const musicAppsSwitch = (checked) =>
     page.getByRole("switch", {
-      name: "Music apps (Subsonic API)",
+      name: "Subsonic API",
       checked,
       disabled: false,
     })
   await page.goto(BASE + "/admin?tab=music")
+  await page
+    .getByTestId("music-app-users")
+    .getByRole("row", { name: /John.*e2e/ })
+    .waitFor()
   await musicAppsSwitch(true).click()
   await musicAppsSwitch(false).waitFor()
   const refused = await rest("ping")

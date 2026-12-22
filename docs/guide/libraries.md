@@ -120,8 +120,7 @@ Administration → **Metadata fetching** has the settings for all libraries:
 - **TMDB:** turn this off to send no requests to TMDB. StroopwafelCast has a built-in API key. If Administration says
   "TMDB rejected the API key", get your own free key at [themoviedb.org](https://www.themoviedb.org/settings/api). Then
   turn on **Use my own API key** and enter the key. StroopwafelCast does a test of the key before it saves it.
-- **Lyrics:** turn this off to stop the search for lyrics. To use your own
-  [LRCLIB](https://github.com/tranxuanthang/lrclib) instead of lrclib.net, turn on **Use my own LRCLIB server** and enter
-  its address.
+
+The settings for lyrics are in Administration → **Music** (see [Lyrics](music.md#lyrics)).
 
 Administration → System → **Tasks** shows the background tasks. You can also start a task there.

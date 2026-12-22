@@ -1,67 +1,13 @@
 import { useId, useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { toast } from "sonner"
 import { $api, fetchClient, unwrap } from "@/api/client"
+import { CopyButton, CopyText } from "@/components/copy-text"
 import { Icon } from "@/components/icon"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel, FieldSet } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { CopyIcon, WatchingIcon } from "@/lib/icons"
+import { WatchingIcon } from "@/lib/icons"
 import { useMe } from "@/lib/use-me"
-
-/** Copies a text; where the clipboard API is missing (plain http), `select` selects it to copy by hand. */
-function copy(value: string, select: () => void) {
-  if (navigator.clipboard) {
-    navigator.clipboard.writeText(value).then(
-      () => toast.success("Copied"),
-      () => select()
-    )
-    return
-  }
-  select()
-}
-
-function CopyButton({
-  label,
-  value,
-  select,
-}: {
-  label: string
-  value: string
-  select: () => void
-}) {
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      aria-label={`Copy ${label.toLowerCase()}`}
-      onClick={() => copy(value, select)}
-    >
-      <Icon icon={CopyIcon} />
-    </Button>
-  )
-}
-
-/** Something to read and copy. */
-function CopyText({ label, value }: { label: string; value: string }) {
-  const ref = useRef<HTMLSpanElement>(null)
-  return (
-    <div className="flex items-center gap-1 text-xs">
-      <span className="w-20 shrink-0 text-muted-foreground">{label}</span>
-      <span ref={ref} className="min-w-0 flex-1 font-mono break-all select-all">
-        {value}
-      </span>
-      <CopyButton
-        label={label}
-        value={value}
-        select={() =>
-          ref.current && getSelection()?.selectAllChildren(ref.current)
-        }
-      />
-    </div>
-  )
-}
 
 function SecretField({ label, value }: { label: string; value: string }) {
   const id = useId()

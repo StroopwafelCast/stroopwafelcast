@@ -38,12 +38,43 @@ public static class MusicEndpoints
 
         // Administration → Music.
         var admin = api.MapGroup("/admin/music").WithTags("Music").RequireAuthorization(Policies.Admin);
-        admin.MapGet("/", (MusicSettingsStore store, CancellationToken ct) => store.GetAsync(ct));
-        admin.MapPut("/", async (MusicSettings request, MusicSettingsStore store, CancellationToken ct) =>
+        admin.MapGet("/", async (MusicSettingsStore store, AudioConversions conversions, CancellationToken ct) =>
+            await ToDtoAsync(await store.GetAsync(ct), conversions));
+        admin.MapPut("/", SaveSettingsAsync);
+        admin.MapGet("/apps", MusicAppsAsync);
+        admin.MapDelete("/apps/{userId:guid}", async Task<Results<NoContent, NotFound>> (Guid userId, StroopwafelCastDbContext db, MusicAppUse use, CancellationToken ct) =>
+            await AuthEndpoints.RemoveAppPasswordOfAsync(userId, db, use, ct) ? TypedResults.NoContent() : TypedResults.NotFound());
+    }
+
+    private static async Task<MusicSettingsDto> ToDtoAsync(MusicSettings s, AudioConversions conversions) =>
+        new(s.MusicApps, s.ConversionGigabytes, await Task.Run(conversions.Size));
+
+    /// <summary>What is left out stays as it is. Less space for converted songs is made at once.</summary>
+    private static async Task<Results<Ok<MusicSettingsDto>, ValidationProblem>> SaveSettingsAsync(
+        SaveMusicSettingsRequest request, MusicSettingsStore store, AudioConversions conversions, CancellationToken ct)
+    {
+        if (request.ConversionGigabytes is < 1 or > MusicSettings.MaxConversionGigabytes)
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["conversionGigabytes"] = [$"Enter 1 to {MusicSettings.MaxConversionGigabytes} GB."],
+            });
+        var before = await store.GetAsync(ct);
+        var settings = new MusicSettings(request.MusicApps ?? before.MusicApps, request.ConversionGigabytes ?? before.ConversionGigabytes);
+        await store.SaveAsync(settings, ct);
+        if (settings.ConversionBytes < before.ConversionBytes) await Task.Run(() => conversions.Trim(settings.ConversionBytes), CancellationToken.None);
+        return TypedResults.Ok(await ToDtoAsync(settings, conversions));
+    }
+
+    /// <summary>The people with an app password (never the password), and the app they last used with it.</summary>
+    private static async Task<List<MusicAppUser>> MusicAppsAsync(StroopwafelCastDbContext db, MusicAppUse use, CancellationToken ct)
+    {
+        var users = await db.Users.AsNoTracking().Where(u => u.ProtectedAppPassword != null).OrderBy(u => u.NormalizedUsername)
+            .Select(u => new { u.Id, u.Username, u.DisplayName, u.ImageHash, u.MusicApp, u.MusicAppUsedAt }).ToListAsync(ct);
+        return users.Select(u =>
         {
-            await store.SaveAsync(request, ct);
-            return request;
-        });
+            var (app, at) = use.Last(u.Id, u.MusicApp, u.MusicAppUsedAt);
+            return new MusicAppUser(u.Id, u.Username, u.DisplayName, u.ImageHash, app, at);
+        }).ToList();
     }
 
     private static Task<bool> IsMusicAsync(StroopwafelCastDbContext db, Guid libraryId, CancellationToken ct) =>

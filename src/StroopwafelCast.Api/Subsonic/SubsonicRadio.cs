@@ -7,6 +7,7 @@ using StroopwafelCast.Core.Activity;
 using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.LiveTv.Hls;
+using StroopwafelCast.Core.Music;
 using StroopwafelCast.Core.Radio;
 using StroopwafelCast.Core.Recordings;
 using Microsoft.AspNetCore.DataProtection;

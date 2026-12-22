@@ -47,6 +47,10 @@ public sealed class User
     /// </summary>
     public string? ProtectedAppPassword { get; set; }
 
+    /// <summary>The music app last used with that password, as it calls itself. Null: not used yet.</summary>
+    public string? MusicApp { get; set; }
+    public DateTime? MusicAppUsedAt { get; set; }
+
     /// <summary>
     /// The secret of their authenticator app, encrypted (<c>ISecretProtector</c>): checking a code needs it readable.
     /// Null: no two-factor authentication (docs/two-factor.md).
