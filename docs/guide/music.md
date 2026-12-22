@@ -1,7 +1,7 @@
 # Music libraries
 
 A Music library reads the tags of your songs (MP3, FLAC, M4A, Ogg, Opus, WAV, WMA, APE, …). It shows artists, albums and
-songs, with covers, artist pictures and bios. To add one, go to Administration → Libraries → **Add library** → Music, and
+songs, with covers, artist pictures and bios. To add one, go to Administration → Libraries → **Add** → **Music**, and
 choose your music folder (`/media/music`).
 
 ## How songs are sorted

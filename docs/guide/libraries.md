@@ -1,7 +1,7 @@
 # Libraries and file names
 
 A library contains one type of media (**Movies**, **TV shows** or **Music**) from one or more folders. To add a library,
-go to Administration → Libraries → **Add library**. Use the folders as StroopwafelCast sees them in the container
+go to Administration → Libraries → **Add** and choose the type. Use the folders as StroopwafelCast sees them in the container
 (`/media/movies`, …). **Browse** shows the available folders. StroopwafelCast only reads your folders. It never writes
 next to your files.
 

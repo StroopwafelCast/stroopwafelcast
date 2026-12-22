@@ -25,17 +25,13 @@ import {
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   AddIcon,
   CheckIcon,
   CloseIcon,
   LibraryIcon,
   MetadataIcon,
-  MoviesIcon,
-  MusicIcon,
   SettingsIcon,
-  ShowsIcon,
 } from "@/lib/icons"
 import { useIsMobile } from "@/hooks/use-mobile"
 import {
@@ -82,14 +78,16 @@ const TABS = [
 /** A folder row; existing folders keep their id so repointing them keeps their items. */
 type PathState = { key: number; path: string; folderId?: string }
 
-/** Add a library, or edit one when `library` is given (its type can't change). */
+/** Add a library of `newType`, or edit one when `library` is given (its type can't change). */
 export function LibraryForm({
   library,
+  newType = "Movies",
   onSaved,
   submitLabel = library ? "Save" : "Add library",
   secondaryAction,
 }: {
   library?: Library
+  newType?: LibraryType
   onSaved: (library: Library) => void
   submitLabel?: string
   secondaryAction?: React.ReactNode
@@ -98,7 +96,7 @@ export function LibraryForm({
   const formId = useId()
   const editing = !!library
   const [name, setName] = useState(library?.name ?? "")
-  const [type, setType] = useState<LibraryType>(library?.type ?? "Movies")
+  const type = library?.type ?? newType
   const [options, setOptions] = useState(
     library ? libraryOptionsOf(library) : DEFAULT_LIBRARY_OPTIONS
   )
@@ -111,8 +109,7 @@ export function LibraryForm({
       folderId: f.id,
     })) ?? [{ key: 0, path: "" }]
   )
-  // Adding: until the folders are touched, the first one is the type's usual mount when it's there and free
-  // (and follows the type).
+  // Adding: until the folders are touched, the first one is the type's usual mount when it's there and free.
   const [pathsTouched, setPathsTouched] = useState(editing)
   const usualFolder = useUsualFolder(pathsTouched ? undefined : type)
   const folderExample = useFolderExample(type)
@@ -213,31 +210,6 @@ export function LibraryForm({
         <div className="-mx-1 min-w-0 flex-1 px-1 pt-4 md:mx-0 md:h-[22rem] md:overflow-y-auto md:py-0.5 md:pr-1 md:pl-5">
           <TabsContent value="general">
             <FieldGroup className="gap-4">
-              <Field>
-                <FieldLabel>Content</FieldLabel>
-                <ToggleGroup
-                  variant="outline"
-                  disabled={editing}
-                  value={[type]}
-                  onValueChange={(v: string[]) =>
-                    v[0] && setType(v[0] as LibraryType)
-                  }
-                >
-                  <ToggleGroupItem value="Movies" className="px-3">
-                    <Icon icon={MoviesIcon} />
-                    Movies
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="Shows" className="px-3">
-                    <Icon icon={ShowsIcon} />
-                    TV shows
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="Music" className="px-3">
-                    <Icon icon={MusicIcon} />
-                    Music
-                  </ToggleGroupItem>
-                </ToggleGroup>
-              </Field>
-
               <Field data-invalid={!!error?.fieldError("name") || undefined}>
                 <FieldLabel htmlFor={`${formId}-name`}>Name</FieldLabel>
                 <Input
