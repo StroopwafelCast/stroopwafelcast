@@ -10,6 +10,10 @@ import {
   type UserAccount,
 } from "@/api/client"
 import { meQuery } from "@/api/session"
+import {
+  EVERYTHING,
+  UserAccessFields,
+} from "@/components/admin/user-access-fields"
 import { Icon } from "@/components/icon"
 import { UserAvatar, userImageUrl } from "@/components/user-avatar"
 import { PictureField, savePicture } from "@/components/user-picture-field"
@@ -288,7 +292,7 @@ export function UserDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>
             {user ? `Edit ${user.displayName}` : "Add user"}
@@ -329,6 +333,7 @@ function UserForm({
   const displayName = ownDisplayName ?? username
   const [password, setPassword] = useState("")
   const [isAdmin, setIsAdmin] = useState(user?.isAdmin ?? false)
+  const [access, setAccess] = useState(user?.access ?? EVERYTHING)
   // A new file, null (taken away) or undefined (unchanged).
   const [picture, setPicture] = useState<File | null | undefined>(undefined)
 
@@ -338,12 +343,12 @@ function UserForm({
         ? await unwrap(
             fetchClient.PUT("/api/users/{id}", {
               params: { path: { id: user.id } },
-              body: { username, displayName, isAdmin },
+              body: { username, displayName, isAdmin, access },
             })
           )
         : await unwrap(
             fetchClient.POST("/api/users", {
-              body: { username, displayName, password, isAdmin },
+              body: { username, displayName, password, isAdmin, access },
             })
           )
       try {
@@ -450,6 +455,8 @@ function UserForm({
           </FieldLabel>
         </Field>
         <FieldError>{error?.fieldError("isAdmin")}</FieldError>
+        {/* Administrators have everything. */}
+        {!isAdmin && <UserAccessFields value={access} onChange={setAccess} />}
         {error && !error.problem?.errors && (
           <FieldError>{error.message}</FieldError>
         )}

@@ -10,6 +10,9 @@ playlists and subtitle choices.
   person.
 - Administrators can also rename people, make them administrator, reset a password, give them a picture, and remove them.
   If you remove a person, you also remove their history.
+- To choose what a person can see, select **Edit** and use the checkboxes under **Access**: the libraries, Live TV and
+  Radio. The person does not see what you clear. **All libraries** also includes libraries that you add later. Live TV
+  includes the recordings. Administrators always have access to everything.
 - Each person can change their own name and picture in the menu under their name → **Profile…**. They can change their
   password in **Change password…**. A new password signs out their other devices.
 - A password must have a minimum of 12 characters, and must not be the username. It must not be a very common password
@@ -18,7 +21,8 @@ playlists and subtitle choices.
   sign-ins, and accounts that are paused after wrong passwords. See
   [What works only at home](away-from-home.md#what-works-only-at-home).
 - Only administrators have Administration (libraries, people, live TV, radio, the recorder). Only they can correct the
-  match of a movie or edit collections. Everyone can watch, listen and record.
+  match of a movie or edit collections. Everyone can watch, listen and record what they have
+  access to.
 
 ## Bringing your history from Jellyfin, Emby or Plex
 
