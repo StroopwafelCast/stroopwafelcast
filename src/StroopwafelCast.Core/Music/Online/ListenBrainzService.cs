@@ -153,7 +153,7 @@ public sealed class ListenBrainzService(IDbContextFactory<StroopwafelCastDbConte
                 var answer = secrets.Unprotect(stored) is { } token ? await SendAllAsync(db, user.Id, token, ct) : Answer.TokenRefused;
                 if (answer == Answer.Unavailable) return false;
                 if (answer != Answer.TokenRefused) continue;
-                // Unless they gave another one meanwhile. The name stays: Account… says what happened.
+                // Unless they gave another one meanwhile. The name stays: Account says what happened.
                 await db.Users.Where(u => u.Id == user.Id && u.ProtectedListenBrainzToken == stored)
                     .ExecuteUpdateAsync(u => u.SetProperty(x => x.ProtectedListenBrainzToken, (string?)null), ct);
                 logger.LogWarning("ListenBrainz no longer accepts the token of a user: they must connect again");

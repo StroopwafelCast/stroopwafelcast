@@ -98,7 +98,7 @@ function useSaveSettings() {
       unwrap(fetchClient.PUT("/api/admin/music", { body })),
     onSuccess: (saved) => {
       queryClient.setQueryData(settingsQuery.queryKey, saved)
-      // Account… offers Subsonic API and ListenBrainz only while they are allowed.
+      // Account offers Subsonic API and ListenBrainz only while they are allowed.
       void queryClient.invalidateQueries({
         queryKey: navigationQuery().queryKey,
       })
@@ -354,7 +354,7 @@ function Lyrics({ settings }: { settings: Metadata }) {
   )
 }
 
-/** People connect their own account in Account…. */
+/** People connect their own account in Account. */
 function PlayHistory({ settings }: { settings: Settings }) {
   const id = useId()
   const save = useSaveSettings()
@@ -378,7 +378,7 @@ function PlayHistory({ settings }: { settings: Settings }) {
             <Icon icon={InfoIcon} className="size-3.5 text-muted-foreground" />
           </TooltipTrigger>
           <TooltipContent className="block">
-            Each person connects their own account in Account… → ListenBrainz.
+            Each person connects their own account in Account → ListenBrainz.
           </TooltipContent>
         </Tooltip>
       </Field>

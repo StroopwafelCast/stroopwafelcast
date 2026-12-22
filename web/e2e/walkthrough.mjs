@@ -3079,7 +3079,7 @@ step(
     )
   // His own password, from the top bar's menu.
   await john.getByRole("button", { name: "John" }).click()
-  await john.getByRole("menuitem", { name: "Account…" }).click()
+  await john.getByRole("menuitem", { name: "Account" }).click()
   const account = john.getByRole("dialog", { name: "Account" })
   await account.getByRole("tab", { name: "Password" }).click()
   await john.getByLabel("Current password").fill("john password")
@@ -3168,7 +3168,7 @@ step(
     )
   await john.reload()
   await john.getByRole("button", { name: "John" }).click()
-  await john.getByRole("menuitem", { name: "Account…" }).click()
+  await john.getByRole("menuitem", { name: "Account" }).click()
   await account.getByRole("tab", { name: "Devices" }).waitFor()
   if (await account.getByRole("tab", { name: "Subsonic API" }).count())
     throw new Error("Account offers Subsonic API while music apps are off")
@@ -3185,7 +3185,7 @@ step(
 
   // His own display name, from Account → Profile (he still signs in as John).
   await john.getByRole("button", { name: "John" }).click()
-  await john.getByRole("menuitem", { name: "Account…" }).click()
+  await john.getByRole("menuitem", { name: "Account" }).click()
   await account.getByLabel("Display name").fill("John Jansen")
   await account.getByRole("button", { name: "Save" }).click()
   await john.getByText("Profile saved").waitFor()

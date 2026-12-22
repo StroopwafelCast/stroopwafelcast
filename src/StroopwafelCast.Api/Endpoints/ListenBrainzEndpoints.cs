@@ -16,7 +16,7 @@ public sealed record ListenBrainzResponse(string? Username, bool Connected);
 
 public sealed record ConnectListenBrainzRequest(string Token);
 
-/// <summary>Account… → ListenBrainz: one's own account there (docs/listenbrainz.md). The token never comes back.</summary>
+/// <summary>Account → ListenBrainz: one's own account there (docs/listenbrainz.md). The token never comes back.</summary>
 public static class ListenBrainzEndpoints
 {
     private const int MaxTokenLength = 128;

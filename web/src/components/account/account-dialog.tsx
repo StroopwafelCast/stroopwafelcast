@@ -24,7 +24,7 @@ export type AccountTab =
   | "listenbrainz"
 
 /**
- * The user menu's Account…: one's own name and picture, password, two-factor, devices, what a music app needs and
+ * The user menu's Account: one's own name and picture, password, two-factor, devices, what a music app needs and
  * ListenBrainz (while an admin allows them). One size for every tab, so nothing moves.
  */
 export function AccountDialog({

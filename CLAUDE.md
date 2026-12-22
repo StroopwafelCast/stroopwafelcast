@@ -85,7 +85,7 @@ The rest of this guidance lives in `docs/`, one file per subject. Read the "Star
 | [music.md](docs/music.md) | Music libraries: items, tags, the naming rules (after Platenkast), scans, covers, the API, the player and queue, playlists, the UI, tests. |
 | [music-online-info.md](docs/music-online-info.md) | Artists' pictures, bios and album covers from MusicBrainz, Wikidata, Wikipedia, Deezer and the Cover Art Archive: matching, what's stored, when, merged name variants. |
 | [listenbrainz.md](docs/listenbrainz.md) | Sending plays to people's own ListenBrainz accounts: the switch, the token, what is sent and when, plays that wait, a refused token. |
-| [subsonic.md](docs/subsonic.md) | The OpenSubsonic API for music apps: app passwords (the user menu's Account… → Subsonic API), turning it off (Administration → Music), responses, ids, methods, streams and conversions, radio as endless AAC. |
+| [subsonic.md](docs/subsonic.md) | The OpenSubsonic API for music apps: app passwords (the user menu's Account → Subsonic API), turning it off (Administration → Music), responses, ids, methods, streams and conversions, radio as endless AAC. |
 
 ### Across the app
 

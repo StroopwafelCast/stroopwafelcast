@@ -116,7 +116,7 @@ function LoginPage() {
       onClick={changeServer}
       className="w-full"
     >
-      Change server…
+      Change server
     </Button>
   )
 

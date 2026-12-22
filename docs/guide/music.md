@@ -66,7 +66,7 @@ to play from there.
 StroopwafelCast can send your plays to your account there.
 
 1. An administrator turns on **Let people connect ListenBrainz** in Administration → **Music**.
-2. Go to your name in the top bar → **Account…** → **ListenBrainz**.
+2. Go to your name in the top bar → **Account** → **ListenBrainz**.
 3. Click **Get your token** and copy the user token from ListenBrainz.
 4. Paste the token and click **Connect**.
 

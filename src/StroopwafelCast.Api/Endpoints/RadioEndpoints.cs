@@ -111,7 +111,7 @@ public static class RadioEndpoints
 
     /// <summary>
     /// Which of Live TV and Radio the sidebar shows (only what has something to watch or listen to), and whether the user
-    /// menu's Account… offers music apps and ListenBrainz.
+    /// menu's Account offers music apps and ListenBrainz.
     /// </summary>
     public static void MapNavigationEndpoints(this IEndpointRouteBuilder api) =>
         api.MapGet("/navigation", async (StroopwafelCastDbContext db, Core.Music.MusicSettingsStore store, CancellationToken ct) =>

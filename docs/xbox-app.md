@@ -5,7 +5,7 @@
 - **The web app in it** (`inXboxApp` in `lib/tv/tv-mode.ts`, from the token ` Xbox StroopwafelCastXbox/<version>` the app adds to the user agent):
   - TV mode is on by itself (the agent says Xbox).
   - No game-controls hint and no full-screen requests: it fills the screen already.
-  - **Change server…** appears in the user menu and on the sign-in page (`changeServer`, the web message `change-server`). The menu is reachable by controller as the toolbars' last stop (a left stick click; see [TV layout](tv-layout.md)). Holding View 2 s does the same from the app's side, whatever the server's version.
+  - **Change server** appears in the user menu and on the sign-in page (`changeServer`, the web message `change-server`). The menu is reachable by controller as the toolbars' last stop (a left stick click; see [TV layout](tv-layout.md)). Holding View 2 s does the same from the app's side, whatever the server's version.
   - The sign-in page starts on a code to approve from a phone ([Sign in with a code](sign-in-with-a-code.md)).
   - TV mode's memory history stays; it does no harm there.
   - The app's address page finds servers on the network: see [Discovery](discovery.md).
