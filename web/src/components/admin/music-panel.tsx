@@ -3,8 +3,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { $api, ApiError, fetchClient, unwrap, type Schemas } from "@/api/client"
 import { navigationQuery } from "@/api/queries"
-import { CopyText } from "@/components/copy-text"
-import { Icon } from "@/components/icon"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -15,7 +13,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -39,7 +36,6 @@ import {
 } from "@/components/ui/table"
 import { UserAvatar } from "@/components/user-avatar"
 import { formatBytes, formatRelative } from "@/lib/format"
-import { CheckIcon } from "@/lib/icons"
 
 type Settings = Schemas["MusicSettingsDto"]
 type AppUser = Schemas["MusicAppUser"]
@@ -122,21 +118,7 @@ function MusicApps({ settings }: { settings: Settings }) {
         <FieldLabel htmlFor={id} className="font-normal">
           Subsonic API
         </FieldLabel>
-        {on && (
-          <Badge
-            variant="outline"
-            className="border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
-          >
-            <Icon icon={CheckIcon} />
-            Enabled
-          </Badge>
-        )}
       </Field>
-      {on && (
-        <div className="max-w-sm">
-          <CopyText label="Server" value={window.location.origin} />
-        </div>
-      )}
       <AppUsers />
     </Section>
   )
