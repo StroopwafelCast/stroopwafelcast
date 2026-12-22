@@ -69,7 +69,7 @@ On Windows, run this in a terminal as administrator:
 
 To see where you are signed in, open the menu under your name → **Devices…**. The list shows the last address of each
 device and when it was last used. Select **Sign out** to sign a device out immediately. It stays in the list under
-**Signed out**. If you do not know a device, sign it out and change your password.
+**Signed out** for one year. If you do not know a device, sign it out and change your password.
 
 - Administrators get a notice when someone signs in on a new device.
 - To sign a person out on all their devices, go to Administration → **Users** → **⋯** → **Sign out everywhere…**.

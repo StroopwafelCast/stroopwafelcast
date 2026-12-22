@@ -235,6 +235,20 @@ public sealed class DevicesTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_device_is_removed_a_year_after_its_last_use()
+    {
+        var devices = _app.Services.GetRequiredService<Devices>();
+        using var laptop = await SignedInAsync("bakker");
+        await laptop.PostAsync("/api/auth/logout", null);
+        _clock.Advance(TimeSpan.FromDays(364));
+        using var tablet = await SignedInAsync("bakker");
+        Assert.Equal(0, await devices.RemoveOldAsync(default));
+        _clock.Advance(TimeSpan.FromDays(2));
+        Assert.Equal(1, await devices.RemoveOldAsync(default));
+        Assert.True(Assert.Single(await ListAsync(tablet)).GetProperty("current").GetBoolean());
+    }
+
+    [Fact]
     public async Task Administrators_hear_of_a_sign_in_on_a_new_device_until_they_close_it()
     {
         using var admin = await SignedInAsync("beheerder");

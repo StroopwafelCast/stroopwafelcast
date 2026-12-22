@@ -21,6 +21,8 @@ public sealed class Devices(IDbContextFactory<StroopwafelCastDbContext> dbFactor
     public const string Claim = "stroopwafelcast:device";
     /// <summary>A session ends after this long unused (the cookie's and the token's lifetime).</summary>
     public static readonly TimeSpan Lifetime = TimeSpan.FromDays(30);
+    /// <summary>A device stays in the list for this long after its last use, signed out or not.</summary>
+    public static readonly TimeSpan KeptFor = TimeSpan.FromDays(365);
     private static readonly TimeSpan WriteUseEvery = TimeSpan.FromHours(1);
     private static readonly TimeSpan WriteAddressEvery = TimeSpan.FromMinutes(1);
 
@@ -120,6 +122,14 @@ public sealed class Devices(IDbContextFactory<StroopwafelCastDbContext> dbFactor
             if (_cache.TryGetValue(id, out var entry)) entry.Ended = true;
         await db.AppSessions.Where(s => ids.Contains(s.Id)).ExecuteDeleteAsync(ct);
         return ids.Count;
+    }
+
+    /// <summary>Removes the devices last used more than <see cref="KeptFor"/> ago: their sessions expired long before.</summary>
+    public async Task<int> RemoveOldAsync(CancellationToken ct)
+    {
+        var before = Now - KeptFor;
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.Devices.Where(d => d.LastUsedAt < before).ExecuteDeleteAsync(ct);
     }
 
     private static string UserAgentOf(HttpContext http)

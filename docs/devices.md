@@ -1,7 +1,7 @@
 # Devices and new sign-ins
 
 - **What** (the user's ask, 2026-12-22): each person sees the devices they are signed in on, and signs one out. An administrator signs someone out everywhere, and gets a notice when someone signs in on a new device.
-- **What is kept** (the user's choice): the name, the user agent, the last address, the last use, and how it signed in. The record **stays after signing out**, with `EndedAt`. Nothing removes old records yet. They go when their user is removed.
+- **What is kept** (the user's choice): the name, the user agent, the last address, the last use, and how it signed in. The record **stays after signing out**, with `EndedAt`. `DeviceCleanupService` removes it one year after its last use (the user's choice). It also goes when its user is removed.
 
 ## The server
 

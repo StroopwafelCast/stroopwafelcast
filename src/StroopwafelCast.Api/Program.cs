@@ -333,6 +333,7 @@ if (!isGeneratingOpenApi)
     builder.Services.AddHostedService<SegmentBackgroundService>();
     builder.Services.AddHostedService<LoudnessBackgroundService>();
     builder.Services.AddHostedService<DiscoveryService>();
+    builder.Services.AddHostedService<DeviceCleanupService>();
     // Last, so it stops first: recordings let go of their channels before the hubs shut down.
     builder.Services.AddHostedService<RecorderService>();
 }
