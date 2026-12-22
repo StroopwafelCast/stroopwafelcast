@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { $api, ApiError, fetchClient, unwrap, type Schemas } from "@/api/client"
 import { navigationQuery } from "@/api/queries"
+import { Icon } from "@/components/icon"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -34,8 +35,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { UserAvatar } from "@/components/user-avatar"
 import { formatBytes, formatRelative } from "@/lib/format"
+import { InfoIcon } from "@/lib/icons"
 
 type Settings = Schemas["MusicSettingsDto"]
 type AppUser = Schemas["MusicAppUser"]
@@ -363,9 +370,17 @@ function PlayHistory({ settings }: { settings: Settings }) {
           disabled={save.isPending}
           onCheckedChange={(listenBrainz) => save.mutate({ listenBrainz })}
         />
-        <FieldLabel htmlFor={id} className="font-normal">
-          Let people connect ListenBrainz
-        </FieldLabel>
+        <Tooltip>
+          <TooltipTrigger
+            render={<FieldLabel htmlFor={id} className="font-normal" />}
+          >
+            Let people connect ListenBrainz
+            <Icon icon={InfoIcon} className="size-3.5 text-muted-foreground" />
+          </TooltipTrigger>
+          <TooltipContent className="block">
+            Each person connects their own account in Account… → ListenBrainz.
+          </TooltipContent>
+        </Tooltip>
       </Field>
     </Section>
   )
