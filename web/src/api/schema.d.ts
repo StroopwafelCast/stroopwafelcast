@@ -1220,6 +1220,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/provider/app": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppProviderStartResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/provider/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AppProviderTokenRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TokenResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/provider/pending": {
         parameters: {
             query?: never;
@@ -9214,6 +9288,15 @@ export interface components {
         AppPasswordResponse: {
             password: null | string;
         };
+        AppProviderStartResponse: {
+            url: string;
+            secret: string;
+        };
+        AppProviderTokenRequest: {
+            code: string;
+            secret: string;
+            deviceName?: null | string;
+        };
         AppStatus: {
             version: string;
             commit: null | string;
@@ -11558,6 +11641,8 @@ export interface components {
             password: string;
             deviceName?: null | string;
             code?: null | string;
+            linkCode?: null | string;
+            linkSecret?: null | string;
         };
         TokenResponse: {
             token: string;

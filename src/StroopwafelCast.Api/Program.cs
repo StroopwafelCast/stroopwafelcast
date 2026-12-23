@@ -359,6 +359,7 @@ builder.Services.AddSingleton<SetupCode>();
 builder.Services.AddSingleton<SignInSettingsStore>();
 builder.Services.AddSingleton<StroopwafelCast.Api.Auth.Oidc.OidcSettingsStore>();
 builder.Services.AddSingleton<StroopwafelCast.Api.Auth.Oidc.OidcClient>();
+builder.Services.AddSingleton<StroopwafelCast.Api.Auth.Oidc.AppSignIns>();
 builder.Services.AddHttpClient(StroopwafelCast.Api.Auth.Oidc.OidcClient.HttpClientName, c =>
 {
     c.Timeout = TimeSpan.FromSeconds(15);

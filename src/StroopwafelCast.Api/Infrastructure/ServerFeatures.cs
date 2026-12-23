@@ -47,6 +47,12 @@ public static class ServerFeatures
     /// </summary>
     public const string DiscExtras = "disc-extras";
 
+    /// <summary>
+    /// The app signs in through the server's sign-in provider (<c>POST /api/auth/provider/app</c>, and <c>provider</c>
+    /// in <c>GET /api/setup/status</c>; docs/sign-in-provider.md, "The phone app").
+    /// </summary>
+    public const string ProviderSignIn = "provider-sign-in";
+
     /// <summary>Every feature this server has.</summary>
-    public static IReadOnlyList<string> All { get; } = [SignInCodes, Downloads, DvdDownloads, DiscProblems, WatchSync, PictureSubtitles, HlsStreams, PictureArea, DeviceNotices, DiscExtras];
+    public static IReadOnlyList<string> All { get; } = [SignInCodes, Downloads, DvdDownloads, DiscProblems, WatchSync, PictureSubtitles, HlsStreams, PictureArea, DeviceNotices, DiscExtras, ProviderSignIn];
 }

@@ -179,12 +179,12 @@ public static class AuthEndpoints
         var log = SignInLog.Of(loggers);
         var link = request.LinkProvider ? await OidcEndpoints.PendingAsync(http, provider, protection, ct) : null;
         if (request.LinkProvider && link is null)
-            return TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, title: "That took too long. Sign in with the provider again.");
+            return TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, title: LinkExpired);
         var check = await CheckPasswordAsync(request.Username, request.Password, request.Code, db, hasher, http, homeNetwork, guard,
             knownDevices, settingsStore, twoFactor, sessions, log, ct);
         if (check.User is not { } user) return check.Problem!;
         if (link is not null && !await OidcEndpoints.LinkPersonAsync(db, user, link, log, ct))
-            return TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, title: "That account is linked to someone else here.");
+            return TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, title: LinkTaken);
         OidcEndpoints.ForgetPending(http);
 
         // Signing in again on a device that is signed in: the old session ends with its cookie.
@@ -203,15 +203,20 @@ public static class AuthEndpoints
     private static async Task<Results<Ok<TokenResponse>, ProblemHttpResult>> IssueTokenAsync(
         TokenRequest request, StroopwafelCastDbContext db, IPasswordHasher<User> hasher, HttpContext http, HomeNetwork homeNetwork,
         SignInGuard guard, KnownDevices knownDevices, SignInSettingsStore settingsStore, TwoFactor twoFactor, UserSessions sessions,
-        AppTokens tokens, Devices devices, ILoggerFactory loggers, CancellationToken ct)
+        AppTokens tokens, Devices devices, OidcSettingsStore provider, AppSignIns appSignIns, ILoggerFactory loggers, CancellationToken ct)
     {
         var log = SignInLog.Of(loggers);
+        var link = request.LinkCode is null ? null : await OidcEndpoints.PendingAsync(request, provider, appSignIns, ct);
+        if (request.LinkCode is not null && link is null)
+            return TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, title: LinkExpired);
         var check = await CheckPasswordAsync(request.Username, request.Password, request.Code, db, hasher, http, homeNetwork, guard,
             knownDevices, settingsStore, twoFactor, sessions, log, ct);
         if (check.User is not { } user) return check.Problem!;
         // The app can't set it up: a token would only get 403s.
         var settings = await settingsStore.GetAsync(ct);
         if (TwoFactor.MustSetUp(settings, user.IsAdmin, user.HasTwoFactor)) return TwoFactorSetupMiddleware.Problem();
+        if (link is not null && (!appSignIns.Use(request.LinkCode!) || !await OidcEndpoints.LinkPersonAsync(db, user, link, log, ct)))
+            return TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, title: LinkTaken);
 
         var id = await devices.AddAsync(http, user.Id, SignInMethod.Password, isNew: !knownDevices.Knows(http, user.Id), ct,
             name: AppTokens.CleanDeviceName(request.DeviceName));
@@ -321,6 +326,8 @@ public static class AuthEndpoints
     private const string CodeNeeded = "Enter the code from your authenticator app.";
     private const string CodesPaused = "Too many wrong codes for this account. Try again later.";
 
+    private const string LinkExpired = "That took too long. Sign in with the provider again.";
+    private const string LinkTaken = "That account is linked to someone else here.";
     public const string HttpsNeeded = "Away from home, sign in over HTTPS.";
     private const string Paused = "Too many wrong passwords for this account. Try again later.";
 

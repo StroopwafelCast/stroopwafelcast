@@ -26,7 +26,9 @@ public sealed record LoginRequest(string Username, string Password, bool Remembe
 
 /// <param name="DeviceName">What the app calls the device ("Pixel 8"), for the log; at most 64 characters are kept.</param>
 /// <param name="Code">As in <see cref="LoginRequest"/>.</param>
-public sealed record TokenRequest(string Username, string Password, string? DeviceName = null, string? Code = null);
+/// <param name="LinkCode">Also link the provider's account that was just refused: the code the app came back with, and
+/// its secret in <paramref name="LinkSecret"/>. 409 when it is no longer there.</param>
+public sealed record TokenRequest(string Username, string Password, string? DeviceName = null, string? Code = null, string? LinkCode = null, string? LinkSecret = null);
 
 /// <param name="Token">Sent as <c>Authorization: Bearer</c> with every request; it ends after 30 days unused.</param>
 public sealed record TokenResponse(string Token, MeResponse Me);
