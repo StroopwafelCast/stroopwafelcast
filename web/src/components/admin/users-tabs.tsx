@@ -42,7 +42,7 @@ export function UsersTabs({
             Security
           </TabsTrigger>
           <TabsTrigger value="provider" className={TRIGGER}>
-            Provider
+            Authentication provider
           </TabsTrigger>
           <TabsTrigger value="failed" className={TRIGGER}>
             Failed sign-ins

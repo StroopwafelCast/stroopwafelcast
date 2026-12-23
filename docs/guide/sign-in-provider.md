@@ -5,7 +5,7 @@ StroopwafelCast. Other providers that support OpenID Connect work too.
 
 ## Set it up
 
-1. In StroopwafelCast, go to Administration → **Users** → **Provider** and choose your provider.
+1. In StroopwafelCast, go to Administration → **Users** → **Authentication provider** and choose your provider.
 2. Copy the **Redirect URL**.
 3. At your provider, make a new client (see below) and paste the redirect URL there.
 4. Copy the client ID and the client secret to StroopwafelCast.

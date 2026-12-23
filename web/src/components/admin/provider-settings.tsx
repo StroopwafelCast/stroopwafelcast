@@ -47,7 +47,7 @@ type Saved = NonNullable<Schemas["ProviderSettings"]["provider"]>
 const query = () => $api.queryOptions("get", "/api/admin/sign-in/provider")
 const NONE = "none"
 
-/** Administration → Users → Provider: the OpenID Connect provider people can sign in through (docs/sign-in-provider.md). */
+/** Administration → Users → Authentication provider: the OpenID Connect provider people can sign in through (docs/sign-in-provider.md). */
 export function ProviderSettings() {
   const settings = useQuery(query())
   const mine = useQuery({
@@ -124,9 +124,7 @@ function ProviderForm({ saved }: { saved: Saved | null }) {
   })
   const error = save.error instanceof ApiError ? save.error : null
   const items = [
-    ...(saved
-      ? []
-      : [{ value: NONE, label: "StroopwafelCast authentication" }]),
+    { value: NONE, label: "StroopwafelCast authentication" },
     ...PRESETS.map((p) => ({ value: p.id, label: p.label })),
   ]
 
@@ -134,7 +132,8 @@ function ProviderForm({ saved }: { saved: Saved | null }) {
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        save.mutate()
+        if (presetId === NONE) setRemoving(true)
+        else save.mutate()
       }}
     >
       <FieldGroup className="gap-4">
@@ -205,22 +204,15 @@ function ProviderForm({ saved }: { saved: Saved | null }) {
             {save.error && !error?.problem?.errors && (
               <FieldError>{save.error.message}</FieldError>
             )}
-            <div className="flex justify-end gap-2">
-              {saved && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => setRemoving(true)}
-                >
-                  Remove…
-                </Button>
-              )}
-              <Button type="submit" disabled={save.isPending}>
-                {save.isPending && <Spinner data-icon="inline-start" />}
-                Save
-              </Button>
-            </div>
           </>
+        )}
+        {(presetId !== NONE || saved) && (
+          <div className="flex justify-end">
+            <Button type="submit" disabled={save.isPending}>
+              {save.isPending && <Spinner data-icon="inline-start" />}
+              Save
+            </Button>
+          </div>
         )}
       </FieldGroup>
       <AlertDialog open={removing} onOpenChange={setRemoving}>
