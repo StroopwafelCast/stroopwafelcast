@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { ApiError, fetchClient, unwrap } from "@/api/client"
 import mark from "@/assets/mark.png"
+import { LogoMark, ServerName } from "@/components/layout/logo"
 import { Button } from "@/components/ui/button"
 import {
   Field,
@@ -58,7 +59,12 @@ export function BrandingPanel() {
         kind="banner"
         label="Banner"
         url={banner && bannerUrl(banner)}
-        fallback={<span className="text-xs text-muted-foreground">None</span>}
+        fallback={
+          <div className="flex min-w-0 items-center gap-2">
+            <LogoMark />
+            <ServerName />
+          </div>
+        }
         className="h-14 w-56"
       />
     </FieldGroup>
