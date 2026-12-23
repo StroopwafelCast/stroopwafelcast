@@ -27,13 +27,13 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import {
   AddIcon,
+  AndroidIcon,
   AppStoreIcon,
   CheckIcon,
   ChevronRightIcon,
   CloseIcon,
   MoviesIcon,
   MusicIcon,
-  PlayStoreIcon,
   ShowsIcon,
   TvLayoutIcon,
 } from "@/lib/icons"
@@ -229,15 +229,21 @@ function NextButton({
   )
 }
 
-/** The apps and their stores; one without a `url` isn't in its store yet. */
-const APPS: {
-  label: string
-  store: string
-  icon: typeof AppStoreIcon
-  url?: string
-}[] = [
-  { label: "iPhone", store: "App Store", icon: AppStoreIcon },
-  { label: "Android", store: "Google Play", icon: PlayStoreIcon },
+/** The apps and where to get them. */
+const APPS = [
+  {
+    label: "iPhone",
+    store: "App Store",
+    icon: AppStoreIcon,
+    url: "https://apps.apple.com/app/stroopwafelcast/id6849316679",
+  },
+  {
+    // The release page: the APK's own address has its version, and this page can be older than the app.
+    label: "Android",
+    store: "APK on GitHub",
+    icon: AndroidIcon,
+    url: "https://github.com/StroopwafelCast/stroopwafelcast-app/releases/latest",
+  },
   {
     label: "Xbox",
     store: "Microsoft Store",
@@ -274,37 +280,22 @@ function WelcomeStep({ onNext }: { onNext: () => void }) {
         , so it can be fixed.
       </p>
       <ul className="mt-auto grid gap-2 pt-2 sm:grid-cols-3">
-        {APPS.map((app) => {
-          const content = (
-            <>
+        {APPS.map((app) => (
+          <li key={app.label}>
+            <a
+              href={app.url}
+              target="_blank"
+              rel="noopener"
+              className="flex h-11 items-center gap-2.5 rounded-md border px-3 hover:bg-muted/50"
+            >
               <Icon icon={app.icon} className="size-5 shrink-0" />
               <span className="flex flex-col text-xs/tight">
                 <span className="text-muted-foreground">{app.label}</span>
-                <span className="font-medium">
-                  {app.store}
-                  {!app.url && " (soon)"}
-                </span>
+                <span className="font-medium">{app.store}</span>
               </span>
-            </>
-          )
-          const box = "flex h-11 items-center gap-2.5 rounded-md border px-3"
-          return (
-            <li key={app.label}>
-              {app.url ? (
-                <a
-                  href={app.url}
-                  target="_blank"
-                  rel="noopener"
-                  className={`${box} hover:bg-muted/50`}
-                >
-                  {content}
-                </a>
-              ) : (
-                <div className={`${box} opacity-50`}>{content}</div>
-              )}
-            </li>
-          )
-        })}
+            </a>
+          </li>
+        ))}
       </ul>
     </SetupWindow>
   )
