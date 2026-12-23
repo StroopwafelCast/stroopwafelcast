@@ -74,7 +74,7 @@ Typed usernames are logged with control characters replaced (no forged lines) an
 ## Administration → Users → Security
 
 - `GET /api/admin/sign-in` (admins): `settings`, `you` (address, atHome), `paused` (key, username, until, pauses), `failures` (newest first). `PUT /api/admin/sign-in` the settings (`ServerSetting` `signIn`, `SignInSettingsStore`, cached). `POST /api/admin/sign-in/unpause {key}`: 204, 404 when it isn't paused.
-- `components/admin/sign-in-panel.tsx`, and `users-tabs.tsx`, which has the four tabs of Administration → Users (the user's ask): Users, Security, Authentication provider and Failed sign-ins. The address keeps the tab as `?part=`, so linking comes back to Authentication provider. The old `?tab=sign-in` opens Security. Refetched every 10 s.
+- `components/admin/sign-in-panel.tsx`, and `users-tabs.tsx` (on `panel-tabs.tsx`, the row of tabs inside a panel, also for Live TV's Recording), which has the four tabs of Administration → Users (the user's ask): Users, Security, Authentication provider and Failed sign-ins. The address keeps the tab as `?part=`, so linking comes back to Authentication provider. The old `?tab=sign-in` opens Security. Refetched every 10 s.
   - **Security** (`?part=security`): This device, and three radio groups (shadcn `radio-group`, added for this) saved as picked.
   - **Authentication provider** (`?part=provider`): [Signing in through a provider](sign-in-provider.md). Saving **StroopwafelCast authentication** removes the provider, after a question.
   - **Failed sign-ins** (`?part=failed`): Paused accounts with Unpause (when any), and the list (When, Name, Address, Where, With). The tab shows how many accounts are paused.

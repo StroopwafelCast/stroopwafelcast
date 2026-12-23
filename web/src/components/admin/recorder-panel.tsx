@@ -41,7 +41,7 @@ const FORMATS: Record<Format, string> = {
   Converted: "Encoded to H.264 (mp4)",
 }
 
-/** Administration → Recorder: where recordings go, padding, who gets a busy tuner, the space to keep free, the format. */
+/** Administration → Live TV → Recording: where recordings go, padding, who gets a busy tuner, the space to keep free, the format. */
 export function RecorderPanel() {
   const settings = useQuery(recorderSettingsQuery())
   if (settings.isPending)

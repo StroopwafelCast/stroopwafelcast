@@ -80,7 +80,7 @@ public sealed record CreateRecordingRuleRequest(long ProgrammeId, Guid ChannelId
 public sealed record UpdateRecordingRuleRequest(bool AnyChannel, int? KeepLast, int? PaddingBeforeMinutes, int? PaddingAfterMinutes, bool SkipRepeats);
 
 /// <summary>
-/// The recorder's settings (Administration → Recorder). <c>Folder</c> null: the default (<c>DefaultFolder</c>, in the
+/// The recorder's settings (Administration → Live TV → Recording). <c>Folder</c> null: the default (<c>DefaultFolder</c>, in the
 /// data directory). <c>FreeBytes</c>: free space where recordings go now.
 /// </summary>
 public sealed record RecorderSettingsResponse(

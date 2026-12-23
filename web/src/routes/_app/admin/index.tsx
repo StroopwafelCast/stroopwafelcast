@@ -7,6 +7,7 @@ import { ImportPanel } from "@/components/admin/import-panel"
 import { IssuesPanel } from "@/components/admin/issues-panel"
 import { LibrariesPanel } from "@/components/admin/libraries-panel"
 import { RadioPanel } from "@/components/admin/radio-panel"
+import { PanelTabs } from "@/components/admin/panel-tabs"
 import { RecorderPanel } from "@/components/admin/recorder-panel"
 import { LiveTvPanel } from "@/components/admin/live-tv-panel"
 import { LogsPanel } from "@/components/admin/logs-panel"
@@ -15,11 +16,7 @@ import { MusicPanel } from "@/components/admin/music-panel"
 import { StatusPanel } from "@/components/admin/status-panel"
 import { TasksPanel } from "@/components/admin/tasks-panel"
 import { TranscodingPanel } from "@/components/admin/transcoding-panel"
-import {
-  USERS_PARTS,
-  UsersTabs,
-  type UsersPart,
-} from "@/components/admin/users-tabs"
+import { UsersTabs } from "@/components/admin/users-tabs"
 import { Icon } from "@/components/icon"
 import { useSystemTasks } from "@/components/layout/task-indicator"
 import { useScans } from "@/components/library/use-scans"
@@ -38,7 +35,6 @@ import {
   LogsIcon,
   MusicIcon,
   RadioIcon,
-  RecordIcon,
   SystemIcon,
   TasksIcon,
   TranscodingIcon,
@@ -53,7 +49,6 @@ const TABS = [
   "music",
   "livetv",
   "radio",
-  "recorder",
   "users",
   "import",
   "status",
@@ -64,6 +59,18 @@ const TABS = [
   "logs",
 ] as const
 type Tab = (typeof TABS)[number]
+
+/** The tabs with tabs of their own (`?part=`): those after the first. */
+const PARTS: Partial<Record<Tab, string[]>> = {
+  livetv: ["recording"],
+  users: ["security", "provider", "failed"],
+}
+
+/** Tabs that moved into another one, for addresses people kept. */
+const MOVED: Record<string, { tab: Tab; part: string }> = {
+  recorder: { tab: "livetv", part: "recording" },
+  "sign-in": { tab: "users", part: "security" },
+}
 
 /** The tabs in the order they're listed, in sections: a label over each in the column, a divider between them in a
  * phone's row. */
@@ -89,7 +96,6 @@ const SECTIONS: {
     tabs: [
       { value: "livetv", label: "Live TV", icon: LiveTvIcon },
       { value: "radio", label: "Radio", icon: RadioIcon },
-      { value: "recorder", label: "Recorder", icon: RecordIcon },
     ],
   },
   {
@@ -118,25 +124,19 @@ const COLUMN = "mx-auto w-full max-w-7xl"
 export const Route = createFileRoute("/_app/admin/")({
   validateSearch: (
     search: Record<string, unknown>
-  ): { tab?: Tab; level?: "warnings" | "errors"; part?: UsersPart } => ({
-    // Until 0.9.14, Sign-in was a tab of its own.
-    tab:
-      search.tab === "sign-in"
-        ? "users"
-        : TABS.includes(search.tab as Tab)
-          ? (search.tab as Tab)
+  ): { tab?: Tab; level?: "warnings" | "errors"; part?: string } => {
+    const { tab, part } = MOVED[search.tab as string] ?? search
+    const known = TABS.find((t) => t === tab)
+    return {
+      tab: known,
+      part: known && PARTS[known]?.find((p) => p === part),
+      // The Logs tab's level filter (Status links to the warnings).
+      level:
+        search.level === "warnings" || search.level === "errors"
+          ? search.level
           : undefined,
-    // The Logs tab's level filter (Status links to the warnings).
-    level:
-      search.level === "warnings" || search.level === "errors"
-        ? search.level
-        : undefined,
-    // The Users tab's own tabs: linking one's account comes back to the provider.
-    part:
-      search.tab === "sign-in" && !search.part
-        ? "security"
-        : USERS_PARTS.find((p) => p === search.part),
-  }),
+    }
+  },
   beforeLoad: ({ context }) => {
     if (!context.me.isAdmin) throw redirect({ to: "/" })
   },
@@ -146,6 +146,8 @@ export const Route = createFileRoute("/_app/admin/")({
 function AdminPage() {
   const { tab = "libraries", level, part } = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
+  const openPart = (next: string | undefined) =>
+    void navigate({ search: { tab, part: next }, replace: true })
   const scans = useScans({ idleMs: 20_000 })
   const issues = $api.useQuery("get", "/api/issues", { params: { query: {} } })
   const tasksRunning = useSystemTasks().data?.some((t) => t.state === "Running")
@@ -328,24 +330,24 @@ function AdminPage() {
             <MusicPanel />
           </TabsContent>
           <TabsContent value="livetv">
-            <LiveTvPanel />
+            <PanelTabs
+              part={part}
+              onPart={openPart}
+              tabs={[
+                { label: "Channels", content: <LiveTvPanel /> },
+                {
+                  part: "recording",
+                  label: "Recording",
+                  content: <RecorderPanel />,
+                },
+              ]}
+            />
           </TabsContent>
           <TabsContent value="radio">
             <RadioPanel />
           </TabsContent>
-          <TabsContent value="recorder">
-            <RecorderPanel />
-          </TabsContent>
           <TabsContent value="users">
-            <UsersTabs
-              part={part}
-              onPart={(next) =>
-                void navigate({
-                  search: { tab: "users", part: next },
-                  replace: true,
-                })
-              }
-            />
+            <UsersTabs part={part} onPart={openPart} />
           </TabsContent>
           <TabsContent value="import">
             <ImportPanel />
