@@ -17,6 +17,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { PRODUCT_NAME, useBranding } from "@/lib/branding"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   Field,
@@ -48,6 +49,7 @@ export const Route = createFileRoute("/login")({
 })
 
 function LoginPage() {
+  const branding = useBranding()
   const { redirect: redirectTo } = Route.useSearch()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -163,7 +165,9 @@ function LoginPage() {
       <Card>
         <CardHeader>
           <CardTitle>Sign in</CardTitle>
-          <CardDescription>Welcome back to StroopwafelCast.</CardDescription>
+          <CardDescription>
+            Welcome back to {branding.name ?? PRODUCT_NAME}.
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <form

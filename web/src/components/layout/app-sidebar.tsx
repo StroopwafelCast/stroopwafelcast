@@ -4,7 +4,7 @@ import { Link, useLocation, useRouter } from "@tanstack/react-router"
 import { $api } from "@/api/client"
 import { navigationQuery } from "@/api/queries"
 import { Icon } from "@/components/icon"
-import { LogoMark, Wordmark } from "@/components/layout/logo"
+import { Banner, LogoMark, ServerName } from "@/components/layout/logo"
 import {
   Sidebar,
   SidebarContent,
@@ -36,6 +36,7 @@ import {
   ShowsIcon,
 } from "@/lib/icons"
 import { useMe } from "@/lib/use-me"
+import { PRODUCT_NAME, useBranding } from "@/lib/branding"
 import { cn } from "@/lib/utils"
 
 /** Libraries whose entries (Collections for films, Unplayed, Genres) are open in the sidebar, per device. */
@@ -68,6 +69,7 @@ function useOpenLibraries() {
 
 export function AppSidebar() {
   const me = useMe()
+  const branding = useBranding()
   const { pathname, search } = useLocation()
   const openLibraries = useOpenLibraries()
   // Polled so a library folder going offline or coming back (the server checks every 15 s) shows up here.
@@ -95,11 +97,28 @@ export function AppSidebar() {
           <SidebarMenuItem>
             <SidebarMenuButton
               size="lg"
-              render={<Link to="/" aria-label="StroopwafelCast, home" />}
+              render={
+                <Link
+                  to="/"
+                  aria-label={`${branding.name ?? PRODUCT_NAME}, home`}
+                />
+              }
               className="group-data-[collapsible=icon]:justify-center"
             >
-              <LogoMark />
-              <Wordmark className="group-data-[collapsible=icon]:hidden" />
+              {branding.banner && (
+                <Banner className="h-9 max-w-full object-left group-data-[collapsible=icon]:hidden">
+                  {null}
+                </Banner>
+              )}
+              <LogoMark
+                className={cn(
+                  branding.banner &&
+                    "hidden group-data-[collapsible=icon]:block"
+                )}
+              />
+              {!branding.banner && (
+                <ServerName className="group-data-[collapsible=icon]:hidden" />
+              )}
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

@@ -148,6 +148,7 @@ builder.Services.AddSingleton<ImageStore>();
 builder.Services.AddSingleton<CollectionImages>();
 builder.Services.AddSingleton<ChannelLogos>();
 builder.Services.AddSingleton<UserImages>();
+builder.Services.AddSingleton<StroopwafelCast.Core.Branding.BrandingStore>();
 builder.Services.AddSingleton<ArtworkPrefetcher>();
 
 // ---- Metadata (TMDB) -------------------------------------------------------------------------
@@ -480,6 +481,7 @@ if (app.Environment.IsDevelopment())
 
 var api = app.MapGroup("/api");
 api.MapHealthEndpoints();
+api.MapBrandingEndpoints();
 api.MapLicenseEndpoints();
 api.MapSetupEndpoints();
 api.MapAuthEndpoints();
