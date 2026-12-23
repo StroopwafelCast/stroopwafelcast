@@ -28,7 +28,6 @@ service on Windows, and plays in the browser: on a computer, a phone or a TV.
 - **Several people,** each with their own watch history, favourites and playlists, an age limit, and access to the
   libraries, live TV and radio you choose. Two-factor authentication for whoever wants it, or for everyone, and a list
   of the devices each person is signed in on.
-- **Your own name and logo** for your server, on the web and in the phone app.
 - **Import from Jellyfin, Emby or Plex:** bring along what everyone watched, where they were, and their favourites.
 
 ## Start
