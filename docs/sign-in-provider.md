@@ -26,12 +26,26 @@
 - The configuration and the keys are kept for an hour. A key id that is not known reads the keys again.
 - Requests to the provider do not follow redirects, because the token request has the secret.
 
+## The phone app
+
+The provider's page opens in the phone's browser, and the app gets a token at the end ([The phone app](phone-app.md)). Feature `provider-sign-in`.
+
+1. **`POST /api/auth/provider/app`** gives the app a path to open (`url`) and a `secret`, which the app keeps. The path has a ticket with the hash of the secret, valid for 15 minutes.
+2. **`GET /api/auth/provider/app?ticket=…`** opens in the browser and continues to the provider. The browser starts the flow itself, because the callback needs the cookie of the attempt.
+3. **The callback** opens `stroopwafelcast://sign-in` with a `code`. The browser itself stays signed out. When something went wrong, `provider` has the same words as for the sign-in page.
+4. **`POST /api/auth/provider/token`** exchanges the code and the secret for a token. A code works once, for 2 minutes.
+
+- **Why a secret:** another app on the phone can also claim `stroopwafelcast://` addresses. The code alone is of no use to it.
+- **Not linked:** the address has `provider=not-linked`, the person's `name` and a code for 10 minutes. The app asks for a password, and sends the code and the secret with `POST /api/auth/token` (`linkCode`, `linkSecret`), which links the account. The answer is 409 when the code is too old.
+- The codes are in memory (`AppSignIns`), so a restart of the server means that someone signs in again.
+- The rules for HTTPS and for administrators are checked at the callback and again at the exchange, because the browser and the app can have different addresses.
+- The provider needs no second redirect URL when the browser and the app use the same address of the server.
+
 ## Rules of this server
 
 - Away from home, it needs HTTPS, as a password does. **Administrators at home only** also counts here.
 - **Our two-factor authentication is not asked:** a second step is the provider's to ask. `Device.External` marks the session, and `TwoFactorSetupMiddleware` lets it through. A device that such a session approves with a code gets the mark too. A password sign-in of the same person does not.
 - The TV layout has no button for it. A TV signs in with a code.
-- The phone app cannot sign in through it yet.
 - When the provider ends an account, sessions here stay until an administrator signs them out.
 
 ## Differences between providers
@@ -49,6 +63,7 @@ A certificate of one's own must be trusted by the server: `SSL_CERT_FILE` on Lin
 
 ## Tests
 
-- `SignInProviderTests` against `Support/FakeProvider` (in memory): matching, linking, forged tokens, settings, accounts without a password, two-factor, away from home.
+- `SignInProviderTests` against `Support/FakeProvider` (in memory): matching, linking, forged tokens, settings, accounts without a password, two-factor, away from home, the phone app.
 - `sign-in-provider.test.ts`: the presets.
 - By hand, 2026-12-23: headless Chromium through the four providers above in Docker, also Authentik without a signing key. Each time: a match, a refusal, an administrator who is not matched, who links, and who signs in. Not tried: a real iPhone, a provider behind a proxy.
+- The phone app by hand, 2026-12-23: the Android emulator with Chrome, against Authentik. Tried: a match, a second sign-in, a closed browser, and a refused person who links with a wrong and then the right password. Not tried: the iPhone app.

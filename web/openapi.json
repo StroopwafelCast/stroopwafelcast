@@ -861,6 +861,54 @@
         }
       }
     },
+    "/api/auth/provider/app": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppProviderStartResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/provider/token": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppProviderTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/provider/pending": {
       "get": {
         "tags": [
@@ -7980,6 +8028,42 @@
         "type": "object",
         "properties": {
           "password": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "AppProviderStartResponse": {
+        "required": [
+          "url",
+          "secret"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          }
+        }
+      },
+      "AppProviderTokenRequest": {
+        "required": [
+          "code",
+          "secret"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          },
+          "deviceName": {
             "type": [
               "null",
               "string"
@@ -17518,6 +17602,18 @@
             ]
           },
           "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "linkCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "linkSecret": {
             "type": [
               "null",
               "string"

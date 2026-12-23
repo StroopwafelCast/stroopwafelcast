@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -122,7 +123,7 @@ public sealed class SignInProviderTests : IAsyncLifetime
     {
         var response = await browser.GetAsync(back, Ct);
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        return response.Headers.Location!.ToString();
+        return response.Headers.Location!.OriginalString;
     }
 
     private static async Task<string?> WhoAsync(HttpClient browser)
@@ -390,6 +391,109 @@ public sealed class SignInProviderTests : IAsyncLifetime
         (_provider.Subject, _provider.Username) = ("person-bakker", "bakker");
         await _app.Services.GetRequiredService<SignInSettingsStore>().SaveAsync(new SignInSettings(AdminsFromAnywhere: true), Ct);
         Assert.Equal("/", await SignInAsync(away));
+    }
+
+    /// <summary>The phone app starts, and its browser signs in at the provider: what the app is opened with, and its secret.</summary>
+    private async Task<(Dictionary<string, string> Back, string Secret)> AppSignInAsync(HttpClient app, HttpClient browser)
+    {
+        var started = await app.PostAsync("/api/auth/provider/app", null, Ct);
+        started.EnsureSuccessStatusCode();
+        var answer = await started.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        var back = await ReturnAsync(browser, _provider.SignIn(await ReturnAsync(browser, answer.GetProperty("url").GetString()!)));
+        return (AppQuery(back), answer.GetProperty("secret").GetString()!);
+    }
+
+    private static Dictionary<string, string> AppQuery(string address)
+    {
+        Assert.StartsWith("stroopwafelcast://sign-in?", address);
+        return QueryHelpers.ParseQuery(new Uri(address).Query).ToDictionary(q => q.Key, q => q.Value.ToString());
+    }
+
+    private static Task<HttpResponseMessage> ExchangeAsync(HttpClient app, string code, string secret) =>
+        app.PostAsJsonAsync("/api/auth/provider/token", new { code, secret, deviceName = "Made-up phone" }, Ct);
+
+    private static async Task<string?> WhoHasAsync(HttpClient app, HttpResponseMessage response)
+    {
+        response.EnsureSuccessStatusCode();
+        app.DefaultRequestHeaders.Authorization = new("Bearer", (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("token").GetString());
+        return await WhoAsync(app);
+    }
+
+    [Fact]
+    public async Task The_phone_app_gets_a_token_and_its_browser_stays_signed_out()
+    {
+        await AddAsync("noor", password: false);
+        await _app.Services.GetRequiredService<SignInSettingsStore>().SaveAsync(new SignInSettings(TwoFactor: TwoFactorRequirement.Everyone), Ct);
+        var (app, browser) = (Browser(), Browser());
+        var (back, secret) = await AppSignInAsync(app, browser);
+        Assert.Equal(["code"], back.Keys);
+        Assert.Null(await WhoAsync(browser));
+
+        // Another app that catches the address doesn't have the secret, and doesn't use the code up either.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await ExchangeAsync(Browser(), back["code"], AppSignIns.NewSecret())).StatusCode);
+        Assert.Equal("noor", await WhoHasAsync(app, await ExchangeAsync(app, back["code"], secret)));
+        Assert.Equal(HttpStatusCode.OK, (await app.GetAsync("/api/navigation", Ct)).StatusCode); // no second step of ours
+        var device = Assert.Single((await app.GetFromJsonAsync<JsonElement>("/api/auth/devices", Ct)).EnumerateArray());
+        Assert.Equal("Provider", device.GetProperty("method").GetString());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await ExchangeAsync(Browser(), back["code"], secret)).StatusCode); // once
+    }
+
+    [Fact]
+    public async Task The_phone_app_links_with_a_password_when_nobody_is_linked()
+    {
+        (_provider.Username, _provider.Subject) = ("voordeurbaas", "p-9");
+        var app = Browser();
+        var (back, secret) = await AppSignInAsync(app, Browser());
+        Assert.Equal(("not-linked", "voordeurbaas"), (back["provider"], back["name"]));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await ExchangeAsync(app, back["code"], secret)).StatusCode); // nobody yet
+
+        Task<HttpResponseMessage> LinkAsync(string password, string linkSecret) => app.PostAsJsonAsync("/api/auth/token",
+            new { username = "bakker", password, linkCode = back["code"], linkSecret }, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, (await LinkAsync(Password, AppSignIns.NewSecret())).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await LinkAsync("not the passphrase", secret)).StatusCode);
+        Assert.Null((await UserAsync("bakker")).OidcSubject);
+        Assert.Equal("bakker", await WhoHasAsync(app, await LinkAsync(Password, secret)));
+        Assert.Equal("p-9", (await UserAsync("bakker")).OidcSubject);
+        Assert.Equal(HttpStatusCode.Conflict, (await LinkAsync(Password, secret)).StatusCode); // once
+
+        app = Browser();
+        (back, secret) = await AppSignInAsync(app, Browser());
+        Assert.Equal("bakker", await WhoHasAsync(app, await ExchangeAsync(app, back["code"], secret)));
+    }
+
+    [Fact]
+    public async Task The_phone_app_hears_what_went_wrong()
+    {
+        await AddAsync("noor");
+        Assert.Equal("expired", AppQuery(await ReturnAsync(Browser(), "/api/auth/provider/app?ticket=made-up"))["provider"]);
+
+        async Task<string> OpenAsync(HttpClient browser) => await ReturnAsync(browser,
+            (await (await Browser().PostAsync("/api/auth/provider/app", null, Ct)).Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("url").GetString()!);
+        var phone = Browser();
+        var state = QueryHelpers.ParseQuery(new Uri(await OpenAsync(phone)).Query)["state"];
+        Assert.Equal("denied", AppQuery(await ReturnAsync(phone, $"/api/auth/provider/callback?error=access_denied&state={state}"))["provider"]);
+
+        // Away from home: HTTPS, and administrators at home only, also when only the app is away.
+        HttpClient Away(string scheme)
+        {
+            var client = Browser();
+            client.BaseAddress = new Uri($"{scheme}://localhost");
+            client.DefaultRequestHeaders.Add("X-Test-Address", "203.0.113.9");
+            return client;
+        }
+        Assert.Equal(HttpStatusCode.Forbidden, (await Away("http").PostAsync("/api/auth/provider/app", null, Ct)).StatusCode);
+        var (back, secret) = await AppSignInAsync(Browser(), Browser());
+        Assert.Equal(HttpStatusCode.Forbidden, (await ExchangeAsync(Away("http"), back["code"], secret)).StatusCode);
+
+        var url = await UrlAsync(await _admin.PostAsJsonAsync("/api/auth/me/provider", new { password = Password }, Ct));
+        (_provider.Subject, _provider.Username) = ("person-bakker", "bakker");
+        Assert.Equal("/?provider=linked", await ReturnAsync(_admin, _provider.SignIn(url)));
+        Assert.Equal("at-home", (await AppSignInAsync(Away("https"), Away("https"))).Back["provider"]);
+        (back, secret) = await AppSignInAsync(Browser(), Browser());
+        Assert.Equal(HttpStatusCode.Forbidden, (await ExchangeAsync(Away("https"), back["code"], secret)).StatusCode);
+
+        await _admin.DeleteAsync("/api/admin/sign-in/provider", Ct);
+        Assert.Equal(HttpStatusCode.NotFound, (await Browser().PostAsync("/api/auth/provider/app", null, Ct)).StatusCode);
     }
 
     [Theory]

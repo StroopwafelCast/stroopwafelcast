@@ -74,6 +74,6 @@ Keep your password. You need it when your provider doesn't work.
 
 - **Two-factor authentication:** your provider asks for it. StroopwafelCast doesn't ask a second time.
 - **On a TV:** sign in with a code from your phone or computer.
-- **In the phone app:** you need a password for now.
+- **In the phone app:** use the same button on its sign-in page. The app needs version 0.1.3 or later.
 - **Music apps** use their own password, as before.
 - When you remove someone at your provider, also remove them in StroopwafelCast.
