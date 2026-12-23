@@ -151,7 +151,8 @@ function ProviderForm({ saved }: { saved: Saved | null }) {
           <SelectTrigger aria-label="Sign-in provider" data-testid="provider">
             <SelectValue />
           </SelectTrigger>
-          <SelectContent>
+          {/* Its names differ a lot in length: as wide as the longest, not as the one chosen. */}
+          <SelectContent className="w-auto min-w-(--anchor-width)">
             {items.map((i) => (
               <SelectItem key={i.value} value={i.value}>
                 {i.label}
@@ -207,7 +208,7 @@ function ProviderForm({ saved }: { saved: Saved | null }) {
           </>
         )}
         {(presetId !== NONE || saved) && (
-          <div className="flex justify-end">
+          <div className="flex">
             <Button type="submit" disabled={save.isPending}>
               {save.isPending && <Spinner data-icon="inline-start" />}
               Save
