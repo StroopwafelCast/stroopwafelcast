@@ -8,7 +8,6 @@ import { IssuesPanel } from "@/components/admin/issues-panel"
 import { LibrariesPanel } from "@/components/admin/libraries-panel"
 import { RadioPanel } from "@/components/admin/radio-panel"
 import { RecorderPanel } from "@/components/admin/recorder-panel"
-import { SignInPanel } from "@/components/admin/sign-in-panel"
 import { LiveTvPanel } from "@/components/admin/live-tv-panel"
 import { LogsPanel } from "@/components/admin/logs-panel"
 import { MetadataPanel } from "@/components/admin/metadata-panel"
@@ -16,7 +15,11 @@ import { MusicPanel } from "@/components/admin/music-panel"
 import { StatusPanel } from "@/components/admin/status-panel"
 import { TasksPanel } from "@/components/admin/tasks-panel"
 import { TranscodingPanel } from "@/components/admin/transcoding-panel"
-import { UsersPanel } from "@/components/admin/users-panel"
+import {
+  USERS_PARTS,
+  UsersTabs,
+  type UsersPart,
+} from "@/components/admin/users-tabs"
 import { Icon } from "@/components/icon"
 import { useSystemTasks } from "@/components/layout/task-indicator"
 import { useScans } from "@/components/library/use-scans"
@@ -36,7 +39,6 @@ import {
   MusicIcon,
   RadioIcon,
   RecordIcon,
-  SignInIcon,
   SystemIcon,
   TasksIcon,
   TranscodingIcon,
@@ -53,7 +55,6 @@ const TABS = [
   "radio",
   "recorder",
   "users",
-  "sign-in",
   "import",
   "status",
   "transcoding",
@@ -95,7 +96,6 @@ const SECTIONS: {
     label: "People",
     tabs: [
       { value: "users", label: "Users", icon: UsersIcon },
-      { value: "sign-in", label: "Sign-in", icon: SignInIcon },
       { value: "import", label: "Import", icon: ImportIcon },
     ],
   },
@@ -118,13 +118,21 @@ const COLUMN = "mx-auto w-full max-w-7xl"
 export const Route = createFileRoute("/_app/admin/")({
   validateSearch: (
     search: Record<string, unknown>
-  ): { tab?: Tab; level?: "warnings" | "errors" } => ({
-    tab: TABS.includes(search.tab as Tab) ? (search.tab as Tab) : undefined,
+  ): { tab?: Tab; level?: "warnings" | "errors"; part?: UsersPart } => ({
+    // Until 0.9.14, Sign-in was a tab of its own.
+    tab:
+      search.tab === "sign-in"
+        ? "users"
+        : TABS.includes(search.tab as Tab)
+          ? (search.tab as Tab)
+          : undefined,
     // The Logs tab's level filter (Status links to the warnings).
     level:
       search.level === "warnings" || search.level === "errors"
         ? search.level
         : undefined,
+    // The Users tab's own tabs: linking one's account comes back to the provider.
+    part: USERS_PARTS.find((p) => p === (search.part ?? search.tab)),
   }),
   beforeLoad: ({ context }) => {
     if (!context.me.isAdmin) throw redirect({ to: "/" })
@@ -133,7 +141,7 @@ export const Route = createFileRoute("/_app/admin/")({
 })
 
 function AdminPage() {
-  const { tab = "libraries", level } = Route.useSearch()
+  const { tab = "libraries", level, part } = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const scans = useScans({ idleMs: 20_000 })
   const issues = $api.useQuery("get", "/api/issues", { params: { query: {} } })
@@ -326,10 +334,15 @@ function AdminPage() {
             <RecorderPanel />
           </TabsContent>
           <TabsContent value="users">
-            <UsersPanel />
-          </TabsContent>
-          <TabsContent value="sign-in">
-            <SignInPanel />
+            <UsersTabs
+              part={part}
+              onPart={(next) =>
+                void navigate({
+                  search: { tab: "users", part: next },
+                  replace: true,
+                })
+              }
+            />
           </TabsContent>
           <TabsContent value="import">
             <ImportPanel />

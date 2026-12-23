@@ -9,7 +9,7 @@ namespace StroopwafelCast.Api.Infrastructure;
 /// by the client's address after <c>UseForwardedHeaders</c>: behind a reverse proxy on the home network, the address
 /// the proxy passes on. First-run setup, sign-in codes and administrators' passwords are for home by default, and
 /// sign-ins from home are never paused. An address everyone shares (Docker's userland proxy, a proxy that doesn't send
-/// X-Forwarded-For) makes everyone look home: Administration → Sign-in shows the address the server sees.
+/// X-Forwarded-For) makes everyone look home: Administration → Users → Sign-in shows the address the server sees.
 /// </summary>
 public sealed class HomeNetwork(IOptions<StroopwafelCastOptions> options)
 {

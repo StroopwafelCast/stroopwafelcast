@@ -210,7 +210,7 @@ public static class OidcEndpoints
         }
         if (user.IsAdmin && !atHome && !(await signIn.GetAsync(ct)).AdminsFromAnywhere)
         {
-            log.LogWarning("Refused administrator {Username} from {Address}: administrators sign in at home only (Administration → Sign-in)", user.Username, address);
+            log.LogWarning("Refused administrator {Username} from {Address}: administrators sign in at home only (Administration → Users → Sign-in)", user.Username, address);
             return Back(kept, "at-home");
         }
 

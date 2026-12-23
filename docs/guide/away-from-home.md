@@ -45,7 +45,7 @@ When StroopwafelCast is open to the internet, some functions work only on your o
 - **Sign in with a code:** this works only at home. A TV away from home signs in with a password.
 - **HTTPS:** away from home, you must use HTTPS to sign in ("Away from home, sign in over HTTPS.").
 
-In Administration → **Sign-in**, you can allow administrators and codes from anywhere. For administrators, the safest
+In Administration → **Users** → **Sign-in**, you can allow administrators and codes from anywhere. For administrators, the safest
 choice is **From anywhere with two-factor authentication**
 ([Two-factor authentication](users.md#two-factor-authentication)). The page also shows **This
 device** with the address that StroopwafelCast sees. To do a test of your proxy, open the page on a phone that uses
@@ -55,7 +55,8 @@ treats everyone as if they are at home.
 **Guessed passwords:** after several wrong passwords from outside, StroopwafelCast pauses password sign-in from outside
 for that account. The message is "Too many wrong passwords for this account. Try again later." Each pause is longer than
 the one before it. There is no pause at home, or on a device that signed in to that account before. Thus, another person
-cannot lock you out. Administration → Sign-in shows the paused accounts (with **Unpause**) and the last failed sign-ins.
+cannot lock you out. Administration → **Users** → **Failed sign-ins** shows the paused accounts (with **Unpause**) and
+the last failed sign-ins.
 
 **Your network** means private addresses (`192.168.…`, `10.…`, `172.16–31.…`) and [Tailscale](https://tailscale.com/).
 To change this, set `StroopwafelCast__HomeNetworks` ([Optional settings](install.md#optional-settings)). Use `none` if

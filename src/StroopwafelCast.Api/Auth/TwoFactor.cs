@@ -8,7 +8,7 @@ using StroopwafelCast.Core.Entities;
 
 namespace StroopwafelCast.Api.Auth;
 
-/// <summary>Who must have two-factor authentication (Administration → Sign-in).</summary>
+/// <summary>Who must have two-factor authentication (Administration → Users → Sign-in).</summary>
 public enum TwoFactorRequirement
 {
     NotRequired,

@@ -12,7 +12,7 @@ public sealed record SignInAdminResponse(
 
 public sealed record UnpauseRequest(string Key);
 
-/// <summary>Administration → Sign-in (docs/sign-in-security.md): the settings, paused accounts and failed sign-ins.</summary>
+/// <summary>Administration → Users → Sign-in (docs/sign-in-security.md): the settings, paused accounts and failed sign-ins.</summary>
 public static class SignInAdminEndpoints
 {
     public static void MapSignInAdminEndpoints(this IEndpointRouteBuilder api)

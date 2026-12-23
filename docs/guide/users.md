@@ -24,8 +24,8 @@ playlists and subtitle choices.
   [Two-factor authentication](#two-factor-authentication).
 - A password must have a minimum of 12 characters, and must not be the username. It must not be a very common password
   ("That password is too common. Choose another.").
-- If StroopwafelCast is on the internet, administrators sign in at home. Administration → **Sign-in** shows failed
-  sign-ins, and accounts that are paused after wrong passwords. See
+- If StroopwafelCast is on the internet, administrators sign in at home. Administration → **Users** →
+  **Failed sign-ins** shows failed sign-ins, and accounts that are paused after wrong passwords. See
   [What works only at home](away-from-home.md#what-works-only-at-home).
 - Only administrators have Administration (libraries, people, live TV, radio, the recorder). Only they can correct the
   match of a movie or edit collections. Everyone can watch, listen and record what they have
@@ -42,7 +42,7 @@ app works, such as the Passwords app on an iPhone, Google Authenticator or Aegis
 4. Enter the code that the app shows, and select **Turn on**.
 5. Save the recovery codes in a safe place. Each code signs you in once if you do not have your phone.
 
-To require it, go to Administration → **Sign-in** → **Two-factor authentication** and choose **Administrators only** or
+To require it, go to Administration → **Users** → **Sign-in** → **Two-factor authentication** and choose **Administrators only** or
 **All users**. People without it must then set it up in the browser before they can continue.
 
 - A TV that signs in with a code from your phone does not ask for a second code.

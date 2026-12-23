@@ -65,7 +65,6 @@ export {
   MoreHorizontalIcon as MoreIcon,
   MusicNote01Icon as MusicIcon,
   PlayStoreIcon,
-  Shield01Icon as SignInIcon,
   SecurityCheckIcon as TwoFactorIcon,
   Unlink01Icon as UnlinkIcon,
   MusicNoteSquare01Icon as SongsIcon,

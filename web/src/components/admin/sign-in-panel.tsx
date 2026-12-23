@@ -5,7 +5,6 @@ import { toast } from "sonner"
 import { $api, fetchClient, unwrap } from "@/api/client"
 import type { components } from "@/api/schema"
 import { meQuery } from "@/api/session"
-import { ProviderSettings } from "@/components/admin/provider-settings"
 import { Button } from "@/components/ui/button"
 import {
   Field,
@@ -29,15 +28,20 @@ import { formatRelative, formatTimeOfDay } from "@/lib/format"
 
 type Settings = components["schemas"]["SignInSettings"]
 
+export const signInQuery = () =>
+  $api.queryOptions("get", "/api/admin/sign-in", undefined, {
+    refetchInterval: 10_000,
+  })
+
 /**
- * Administration → Sign-in (docs/sign-in-security.md): who must have two-factor authentication, where codes and administrators' passwords are allowed (saved
- * as they're picked), this device as the server sees it, paused accounts and the last failed sign-ins.
+ * Two of the tabs in Administration → Users (docs/sign-in-security.md). Settings: who must have two-factor authentication, where codes and
+ * administrators' passwords are allowed (saved as they're picked), this device as the server sees it. Failed: paused accounts and the last failed sign-ins.
  */
-export function SignInPanel() {
+export function SignInPanel({ view }: { view: "settings" | "failed" }) {
   const queryClient = useQueryClient()
   const router = useRouter()
-  const options = $api.queryOptions("get", "/api/admin/sign-in")
-  const data = useQuery({ ...options, refetchInterval: 10_000 })
+  const options = signInQuery()
+  const data = useQuery(options)
   const save = useMutation({
     mutationFn: (settings: Settings) =>
       unwrap(fetchClient.PUT("/api/admin/sign-in", { body: settings })),
@@ -72,103 +76,105 @@ export function SignInPanel() {
 
   const { you, paused, failures } = data.data
   const settings = save.isPending ? save.variables : data.data.settings
+  if (view === "settings")
+    return (
+      <div className="flex flex-col gap-6 p-4">
+        <p className="text-xs" data-testid="sign-in-this-device">
+          <span className="text-muted-foreground">This device: </span>
+          {you.address} · {you.atHome ? "Your network" : "Outside your network"}
+        </p>
+
+        <div className="grid max-w-3xl gap-6 md:grid-cols-2">
+          <Choice
+            legend="Two-factor authentication"
+            value={settings.twoFactor ?? "NotRequired"}
+            disabled={save.isPending}
+            onChange={(twoFactor) => save.mutate({ ...settings, twoFactor })}
+            options={[
+              {
+                value: "NotRequired",
+                label: "Not required",
+                about: "Everyone chooses for themselves.",
+              },
+              {
+                value: "Administrators",
+                label: "Administrators only",
+                about: "Administrators without it set it up before they go on.",
+              },
+              {
+                value: "Everyone",
+                label: "All users",
+                about: "Everyone without it sets it up before they go on.",
+              },
+            ]}
+          />
+          <Choice
+            legend="Administrators"
+            value={
+              !settings.adminsFromAnywhere
+                ? "home"
+                : settings.adminsNeedTwoFactor
+                  ? "two-factor"
+                  : "anywhere"
+            }
+            disabled={save.isPending}
+            onChange={(where) =>
+              save.mutate({
+                ...settings,
+                adminsFromAnywhere: where !== "home",
+                adminsNeedTwoFactor: where === "two-factor",
+              })
+            }
+            options={[
+              {
+                value: "home",
+                label: "At home only",
+                about:
+                  "Administrators sign in with a password only on your network. A session started there keeps working away.",
+              },
+              {
+                value: "two-factor",
+                label: "From anywhere with two-factor authentication",
+                about:
+                  "Away from your network, administrators without it can't sign in.",
+              },
+              {
+                value: "anywhere",
+                label: "From anywhere",
+                about: "Administrators sign in with a password from anywhere.",
+              },
+            ]}
+          />
+          <Choice
+            legend="Sign in with a code"
+            value={settings.codesFromAnywhere ? "anywhere" : "home"}
+            disabled={save.isPending}
+            onChange={(where) =>
+              save.mutate({
+                ...settings,
+                codesFromAnywhere: where === "anywhere",
+              })
+            }
+            options={[
+              {
+                value: "home",
+                label: "At home only",
+                about:
+                  "Devices on your network get a code. Elsewhere they sign in with a password.",
+              },
+              {
+                value: "anywhere",
+                label: "From anywhere",
+                about:
+                  "Any device can ask for a code. A phone approving one from another network sees it marked.",
+              },
+            ]}
+          />
+        </div>
+      </div>
+    )
   return (
     <div className="flex flex-col gap-6 p-4">
-      <p className="text-xs" data-testid="sign-in-this-device">
-        <span className="text-muted-foreground">This device: </span>
-        {you.address} · {you.atHome ? "Your network" : "Outside your network"}
-      </p>
-
-      <div className="grid max-w-3xl gap-6 md:grid-cols-2">
-        <Choice
-          legend="Two-factor authentication"
-          value={settings.twoFactor ?? "NotRequired"}
-          disabled={save.isPending}
-          onChange={(twoFactor) => save.mutate({ ...settings, twoFactor })}
-          options={[
-            {
-              value: "NotRequired",
-              label: "Not required",
-              about: "Everyone chooses for themselves.",
-            },
-            {
-              value: "Administrators",
-              label: "Administrators only",
-              about: "Administrators without it set it up before they go on.",
-            },
-            {
-              value: "Everyone",
-              label: "All users",
-              about: "Everyone without it sets it up before they go on.",
-            },
-          ]}
-        />
-        <Choice
-          legend="Administrators"
-          value={
-            !settings.adminsFromAnywhere
-              ? "home"
-              : settings.adminsNeedTwoFactor
-                ? "two-factor"
-                : "anywhere"
-          }
-          disabled={save.isPending}
-          onChange={(where) =>
-            save.mutate({
-              ...settings,
-              adminsFromAnywhere: where !== "home",
-              adminsNeedTwoFactor: where === "two-factor",
-            })
-          }
-          options={[
-            {
-              value: "home",
-              label: "At home only",
-              about:
-                "Administrators sign in with a password only on your network. A session started there keeps working away.",
-            },
-            {
-              value: "two-factor",
-              label: "From anywhere with two-factor authentication",
-              about:
-                "Away from your network, administrators without it can't sign in.",
-            },
-            {
-              value: "anywhere",
-              label: "From anywhere",
-              about: "Administrators sign in with a password from anywhere.",
-            },
-          ]}
-        />
-        <Choice
-          legend="Sign in with a code"
-          value={settings.codesFromAnywhere ? "anywhere" : "home"}
-          disabled={save.isPending}
-          onChange={(where) =>
-            save.mutate({
-              ...settings,
-              codesFromAnywhere: where === "anywhere",
-            })
-          }
-          options={[
-            {
-              value: "home",
-              label: "At home only",
-              about:
-                "Devices on your network get a code. Elsewhere they sign in with a password.",
-            },
-            {
-              value: "anywhere",
-              label: "From anywhere",
-              about:
-                "Any device can ask for a code. A phone approving one from another network sees it marked.",
-            },
-          ]}
-        />
-      </div>
-
-      <ProviderSettings />
-
       {paused.length > 0 && (
         <section className="flex max-w-4xl flex-col gap-2">
           <h3 className="text-xs font-medium">Paused accounts</h3>
@@ -207,7 +213,9 @@ export function SignInPanel() {
       )}
 
       <section className="flex max-w-4xl flex-col gap-2">
-        <h3 className="text-xs font-medium">Failed sign-ins</h3>
+        {paused.length > 0 && (
+          <h3 className="text-xs font-medium">Failed sign-ins</h3>
+        )}
         {failures.length === 0 ? (
           <p className="text-xs text-muted-foreground">None since the start.</p>
         ) : (

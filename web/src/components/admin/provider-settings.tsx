@@ -47,7 +47,7 @@ type Saved = NonNullable<Schemas["ProviderSettings"]["provider"]>
 const query = () => $api.queryOptions("get", "/api/admin/sign-in/provider")
 const NONE = "none"
 
-/** Administration → Sign-in: the OpenID Connect provider people can sign in through (docs/sign-in-provider.md). */
+/** Administration → Users → Provider: the OpenID Connect provider people can sign in through (docs/sign-in-provider.md). */
 export function ProviderSettings() {
   const settings = useQuery(query())
   const mine = useQuery({
@@ -56,7 +56,6 @@ export function ProviderSettings() {
   }).data
   return (
     <section className="flex max-w-xl flex-col gap-2">
-      <h3 className="text-xs font-medium">Sign-in provider</h3>
       {settings.isPending ? (
         <Skeleton className="h-8 w-64" />
       ) : settings.data ? (

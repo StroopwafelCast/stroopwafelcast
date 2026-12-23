@@ -1,6 +1,6 @@
 # Signing in through a provider (OpenID Connect)
 
-- **What** (the user's ask, 2026-12-23): people sign in through the OpenID Connect provider of their homelab, such as Authentik. One provider at a time, set in Administration → **Sign-in**.
+- **What** (the user's ask, 2026-12-23): people sign in through the OpenID Connect provider of their homelab, such as Authentik. One provider at a time, set in Administration → **Users** → **Provider**.
 - **The user's choices:** somebody unknown is refused, and an account is matched by username. Making accounts from the provider's groups comes later as a setting.
 - Passwords keep working next to it, so a provider that is down locks nobody with a password out.
 
@@ -10,7 +10,7 @@
 - **The first time** (`OidcEndpoints.FindAsync`), an account with the same username is linked. After that only the id counts. Thus someone who is renamed keeps their account, and a new person with an old name does not get it.
 - **An administrator is never matched by username.** At some providers people choose their own username or register themselves, and "admin" would take the server over. An administrator links with their password. Anyone can link this way, in one of three places:
   - **The sign-in page,** after the provider's button refused them. The callback keeps who it was in an encrypted cookie for 10 minutes (`GET` and `DELETE /api/auth/provider/pending`). The page names that account, and the password sign-in with `linkProvider` links it. A sign-in without `linkProvider` links nobody and forgets it, because on a shared computer it can be someone else's.
-  - **Administration → Sign-in,** under the provider, while one's own account is not linked.
+  - **Administration → Users → Provider,** under the form, while one's own account is not linked.
   - **Account → Password.**
 - A link to another issuer does not count, so another provider matches again.
 - **Accounts without a password:** an administrator leaves the password empty in Add user. `PasswordHash` is empty then, and every password check needs `User.HasPassword`. Such an account cannot be an administrator before it is linked. Its Account window has no Two-factor tab.
