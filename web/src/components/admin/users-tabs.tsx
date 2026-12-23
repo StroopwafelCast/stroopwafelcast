@@ -6,14 +6,14 @@ import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 /** The tabs after the list of users, as in the address (`?part=`). */
-export const USERS_PARTS = ["sign-in", "provider", "failed"] as const
+export const USERS_PARTS = ["security", "provider", "failed"] as const
 export type UsersPart = (typeof USERS_PARTS)[number]
 
 // This row is inside the page's own tabs, a column on wide screens, whose styles reach in here.
 const TRIGGER =
   "flex-none group-data-vertical/tabs:w-auto group-data-vertical/tabs:justify-center group-data-vertical/tabs:py-0.5 group-data-vertical/tabs:after:top-auto group-data-vertical/tabs:after:right-0 group-data-vertical/tabs:after:bottom-[-5px] group-data-vertical/tabs:after:left-0 group-data-vertical/tabs:after:w-auto"
 
-/** Administration → Users: the people, how they sign in, the provider and what failed, in the row of tabs Live TV has. */
+/** Administration → Users: the people, the security settings, the provider and what failed, in the row of tabs Live TV has. */
 export function UsersTabs({
   part,
   onPart,
@@ -38,8 +38,8 @@ export function UsersTabs({
           <TabsTrigger value="users" className={TRIGGER}>
             Users
           </TabsTrigger>
-          <TabsTrigger value="sign-in" className={TRIGGER}>
-            Sign-in
+          <TabsTrigger value="security" className={TRIGGER}>
+            Security
           </TabsTrigger>
           <TabsTrigger value="provider" className={TRIGGER}>
             Provider
@@ -57,7 +57,7 @@ export function UsersTabs({
       <TabsContent value="users">
         <UsersPanel />
       </TabsContent>
-      <TabsContent value="sign-in">
+      <TabsContent value="security">
         <SignInPanel view="settings" />
       </TabsContent>
       <TabsContent value="provider" className="p-4">

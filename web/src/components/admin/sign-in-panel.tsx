@@ -34,7 +34,7 @@ export const signInQuery = () =>
   })
 
 /**
- * Two of the tabs in Administration → Users (docs/sign-in-security.md). Settings: who must have two-factor authentication, where codes and
+ * Two of the tabs in Administration → Users (docs/sign-in-security.md). Security: who must have two-factor authentication, where codes and
  * administrators' passwords are allowed (saved as they're picked), this device as the server sees it. Failed: paused accounts and the last failed sign-ins.
  */
 export function SignInPanel({ view }: { view: "settings" | "failed" }) {

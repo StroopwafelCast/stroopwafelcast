@@ -42,7 +42,7 @@ app works, such as the Passwords app on an iPhone, Google Authenticator or Aegis
 4. Enter the code that the app shows, and select **Turn on**.
 5. Save the recovery codes in a safe place. Each code signs you in once if you do not have your phone.
 
-To require it, go to Administration → **Users** → **Sign-in** → **Two-factor authentication** and choose **Administrators only** or
+To require it, go to Administration → **Users** → **Security** → **Two-factor authentication** and choose **Administrators only** or
 **All users**. People without it must then set it up in the browser before they can continue.
 
 - A TV that signs in with a code from your phone does not ask for a second code.

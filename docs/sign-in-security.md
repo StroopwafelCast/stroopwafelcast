@@ -1,7 +1,7 @@
 # Sign-in security (servers on the internet)
 
 - **What** (the user's ask, 2026-12-03, for a demo server the Xbox Store's reviewer signs in to: a fresh VPS, the image behind Caddy with HTTPS): bots try passwords on anything open to the internet. Before this, password sign-in was 10 tries a minute per address (the `login` rate limit), so a botnet over many addresses wasn't limited at all, nothing was logged, setup was open until the first account, and anyone could start sign-in codes.
-- **The user's choices:** sign-in codes and administrators' passwords at home only by default, each with a setting in Administration → **Users** → **Sign-in**, shown as radio buttons with a line under each option (the user's ask); passwords of at least 12 characters (the user's call, 2026-12-03; 8 before) and common ones refused (a list in the app, offline); away from home, signing in needs HTTPS. A VPS has no home network, so setup away from home takes a code from the log, `HomeNetworks=none` makes no one home, and devices that signed in before are never paused.
+- **The user's choices:** sign-in codes and administrators' passwords at home only by default, each with a setting in Administration → **Users** → **Security**, shown as radio buttons with a line under each option (the user's ask); passwords of at least 12 characters (the user's call, 2026-12-03; 8 before) and common ones refused (a list in the app, offline); away from home, signing in needs HTTPS. A VPS has no home network, so setup away from home takes a code from the log, `HomeNetworks=none` makes no one home, and devices that signed in before are never paused.
 
 ## The home network
 
@@ -27,7 +27,7 @@
 ## Administrators away from home
 
 - Two-factor authentication, who must have it, and the choice **From anywhere with two-factor authentication** for administrators: [Two-factor authentication](two-factor.md).
-- `SignInSettings.AdminsFromAnywhere` (default off). The password is checked first, then a right password for an administrator away from home is treated as a wrong one: the same 401, counted towards the pause, so a bot can't tell it guessed right. The log says `Refused administrator {Username} from {Address}: administrators sign in at home only (Administration → Users → Sign-in)`. Away from home with the setting off, every 401 reads "Invalid username or password. Administrators can only sign in at home." (the rule isn't secret; which accounts are administrators is).
+- `SignInSettings.AdminsFromAnywhere` (default off). The password is checked first, then a right password for an administrator away from home is treated as a wrong one: the same 401, counted towards the pause, so a bot can't tell it guessed right. The log says `Refused administrator {Username} from {Address}: administrators sign in at home only (Administration → Users → Security)`. Away from home with the setting off, every 401 reads "Invalid username or password. Administrators can only sign in at home." (the rule isn't secret; which accounts are administrators is).
 
 ## The pause (`Api/Auth/SignInGuard.cs`, in memory)
 
@@ -71,11 +71,11 @@ Lines that stay the same, for fail2ban or CrowdSec (the guide's filter matches `
 
 Typed usernames are logged with control characters replaced (no forged lines) and cut at 64 (`SignInLog.Name`); the address is the client's, IPv4 unwrapped.
 
-## Administration → Users → Sign-in
+## Administration → Users → Security
 
 - `GET /api/admin/sign-in` (admins): `settings`, `you` (address, atHome), `paused` (key, username, until, pauses), `failures` (newest first). `PUT /api/admin/sign-in` the settings (`ServerSetting` `signIn`, `SignInSettingsStore`, cached). `POST /api/admin/sign-in/unpause {key}`: 204, 404 when it isn't paused.
-- `components/admin/sign-in-panel.tsx`, and `users-tabs.tsx`, which has the four tabs of Administration → Users (the user's ask): Users, Sign-in, Provider and Failed sign-ins. The address keeps the tab as `?part=`, so linking comes back to Provider. The old `?tab=sign-in` opens Sign-in. Refetched every 10 s.
-  - **Sign-in** (`?part=sign-in`): This device, and three radio groups (shadcn `radio-group`, added for this) saved as picked.
+- `components/admin/sign-in-panel.tsx`, and `users-tabs.tsx`, which has the four tabs of Administration → Users (the user's ask): Users, Security, Provider and Failed sign-ins. The address keeps the tab as `?part=`, so linking comes back to Provider. The old `?tab=sign-in` opens Security. Refetched every 10 s.
+  - **Security** (`?part=security`): This device, and three radio groups (shadcn `radio-group`, added for this) saved as picked.
   - **Provider** (`?part=provider`): [Signing in through a provider](sign-in-provider.md).
   - **Failed sign-ins** (`?part=failed`): Paused accounts with Unpause (when any), and the list (When, Name, Address, Where, With). The tab shows how many accounts are paused.
 

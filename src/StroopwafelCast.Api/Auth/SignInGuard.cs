@@ -10,7 +10,7 @@ public enum SignInVia
     Code,
 }
 
-/// <summary>A sign-in that failed, for Administration → Users → Sign-in.</summary>
+/// <summary>A sign-in that failed, for Administration → Users → Security.</summary>
 public sealed record FailedSignIn(DateTime At, string Username, string Address, bool AtHome, SignInVia Via, bool Paused);
 
 /// <summary>An account whose password sign-in from outside is paused; <see cref="Key"/> lifts it.</summary>

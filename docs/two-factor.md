@@ -1,7 +1,7 @@
 # Two-factor authentication
 
 - **What** (the user's ask, 2026-12-22): a password sign-in also asks for a code from an authenticator app (TOTP) or a recovery code. **Passkeys are dropped** (the user's call): they need HTTPS and a domain name, and most servers are opened at an IP address.
-- **Who must have it** (the user's ask): Administration → **Users** → **Sign-in** has **Not required** (the default), **Administrators only** and **All users** (`SignInSettings.TwoFactor`). When it is not required, each person chooses.
+- **Who must have it** (the user's ask): Administration → **Users** → **Security** has **Not required** (the default), **Administrators only** and **All users** (`SignInSettings.TwoFactor`). When it is not required, each person chooses.
 - **When it asks:** at each password sign-in, also at home. The home network fails open behind some proxies ([Sign-in security](sign-in-security.md)), and then a rule for home would turn the second step off without a sign. A session lasts until 30 days unused, so people seldom see the question.
 
 ## Codes
@@ -10,7 +10,7 @@
 - **A code works once:** `User.TwoFactorStep` holds the last step used, and `TwoFactor.UseAsync` accepts only a newer one, in one SQL statement. The code that turned it on is not counted, so a person can use it to sign in immediately.
 - **The secret** is on the user (`ProtectedTwoFactorSecret`), encrypted with `ISecretProtector`, because a check needs it readable. If the DataProtection keys are lost, only the recovery codes work.
 - **Recovery codes:** 10 codes of 12 characters (about 59 bits), shown once. `TwoFactorRecoveryCodes` holds only their SHA-256. A used code is deleted.
-- **Wrong codes** go to `SignInGuard` under a name of their own (`CodesOf`). Five in 15 minutes pause the codes of that account, also at home, on known devices and for recovery codes. This is stricter than for passwords, because a person who types codes already has the password. Administration → Users → Sign-in shows the pause and the failures (`SignInVia.Code`). The log line is the normal one with `, wrong code` after the place, so the fail2ban filter still matches.
+- **Wrong codes** go to `SignInGuard` under a name of their own (`CodesOf`). Five in 15 minutes pause the codes of that account, also at home, on known devices and for recovery codes. This is stricter than for passwords, because a person who types codes already has the password. Administration → Users → Security shows the pause and the failures (`SignInVia.Code`). The log line is the normal one with `, wrong code` after the place, so the fail2ban filter still matches.
 
 ## API
 
@@ -31,7 +31,7 @@
 - **Through a provider:** no second step here, also when it is required. The provider asks its own ([Signing in through a provider](sign-in-provider.md)).
 - **With a code from a TV:** no second step. The person who approves it is signed in already ([Sign in with a code](sign-in-with-a-code.md)).
 - **Music apps:** no second step, because Subsonic has none. Their app password gives only the music API.
-- **Administrators away from home:** Administration → Users → Sign-in → Administrators has **From anywhere with two-factor authentication** (`AdminsFromAnywhere` with `AdminsNeedTwoFactor`). An administrator without it gets the answer of a wrong password.
+- **Administrators away from home:** Administration → Users → Security → Administrators has **From anywhere with two-factor authentication** (`AdminsFromAnywhere` with `AdminsNeedTwoFactor`). An administrator without it gets the answer of a wrong password.
 
 ## Locked out
 

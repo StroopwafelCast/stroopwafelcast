@@ -45,7 +45,7 @@ When StroopwafelCast is open to the internet, some functions work only on your o
 - **Sign in with a code:** this works only at home. A TV away from home signs in with a password.
 - **HTTPS:** away from home, you must use HTTPS to sign in ("Away from home, sign in over HTTPS.").
 
-In Administration → **Users** → **Sign-in**, you can allow administrators and codes from anywhere. For administrators, the safest
+In Administration → **Users** → **Security**, you can allow administrators and codes from anywhere. For administrators, the safest
 choice is **From anywhere with two-factor authentication**
 ([Two-factor authentication](users.md#two-factor-authentication)). The page also shows **This
 device** with the address that StroopwafelCast sees. To do a test of your proxy, open the page on a phone that uses

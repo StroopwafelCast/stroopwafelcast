@@ -37,7 +37,7 @@ public static class CodeSignInEndpoints
     }
 
     /// <summary>
-    /// A new code. Away from home only when Administration → Users → Sign-in allows codes from anywhere, and over HTTPS
+    /// A new code. Away from home only when Administration → Users → Security allows codes from anywhere, and over HTTPS
     /// (docs/sign-in-security.md): otherwise anyone could fill the waiting codes, or start one to send someone to approve.
     /// </summary>
     private static async Task<Results<Ok<SignInCodeStart>, ProblemHttpResult>> Start(HttpContext http, SignInCodes codes,

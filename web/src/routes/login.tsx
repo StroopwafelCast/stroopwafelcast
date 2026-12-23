@@ -60,7 +60,7 @@ function LoginPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const tv = useTv()
-  // Codes are for home unless Administration → Users → Sign-in allows them from anywhere (docs/sign-in-security.md).
+  // Codes are for home unless Administration → Users → Security allows them from anywhere (docs/sign-in-security.md).
   const status = useQuery(setupStatusQuery).data
   const codes = status?.codeSignIn ?? false
   // Not on a TV: a provider's page has no controller support, and a code does the same there.

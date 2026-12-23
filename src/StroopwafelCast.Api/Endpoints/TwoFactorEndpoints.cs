@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace StroopwafelCast.Api.Endpoints;
 
-/// <param name="Required">Administration → Users → Sign-in requires it of this person: they can't turn it off.</param>
+/// <param name="Required">Administration → Users → Security requires it of this person: they can't turn it off.</param>
 public sealed record TwoFactorResponse(bool Enabled, bool Required, int RecoveryCodesLeft);
 
 public sealed record TwoFactorPasswordRequest(string Password);

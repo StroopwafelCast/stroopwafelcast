@@ -227,7 +227,7 @@ public static class AuthEndpoints
     /// <summary>
     /// A password sign-in's checks, the web's and the app's alike. Away from home: only over HTTPS, not while the account
     /// is paused (<see cref="SignInGuard"/>, unless this device signed in as it before), and administrators only when
-    /// Administration → Users → Sign-in allows it from anywhere. A refused administrator hears exactly what a wrong password
+    /// Administration → Users → Security allows it from anywhere. A refused administrator hears exactly what a wrong password
     /// hears, so a right guess isn't given away; the log says why. On success the user's sign-in is recorded and the
     /// device remembered (<see cref="KnownDevices"/>); the caller signs them in.
     /// </summary>
@@ -270,8 +270,8 @@ public static class AuthEndpoints
         {
             if (user is not null && result != PasswordVerificationResult.Failed)
                 log.LogWarning(adminsAtHomeOnly
-                    ? "Refused administrator {Username} from {Address}: administrators sign in at home only (Administration → Users → Sign-in)"
-                    : "Refused administrator {Username} from {Address}: away from home, administrators need two-factor authentication (Administration → Users → Sign-in)",
+                    ? "Refused administrator {Username} from {Address}: administrators sign in at home only (Administration → Users → Security)"
+                    : "Refused administrator {Username} from {Address}: away from home, administrators need two-factor authentication (Administration → Users → Security)",
                     user.Username, address);
             var pausedUntil = guard.Fail(normalized, name, address, atHome, SignInVia.Password, counted: !exempt);
             log.LogWarning("Sign-in failed for {Username} from {Address} ({Where})", name, address, SignInLog.Where(atHome));

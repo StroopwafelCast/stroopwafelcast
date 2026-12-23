@@ -132,7 +132,10 @@ export const Route = createFileRoute("/_app/admin/")({
         ? search.level
         : undefined,
     // The Users tab's own tabs: linking one's account comes back to the provider.
-    part: USERS_PARTS.find((p) => p === (search.part ?? search.tab)),
+    part:
+      search.tab === "sign-in" && !search.part
+        ? "security"
+        : USERS_PARTS.find((p) => p === search.part),
   }),
   beforeLoad: ({ context }) => {
     if (!context.me.isAdmin) throw redirect({ to: "/" })
