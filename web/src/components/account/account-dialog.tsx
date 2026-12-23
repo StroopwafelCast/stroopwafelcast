@@ -41,7 +41,7 @@ export function AccountDialog({
       open={tab !== null}
       onOpenChange={(open) => !open && onTabChange(null)}
     >
-      <DialogContent className="h-[min(28rem,calc(100dvh-2rem))] grid-rows-[auto_minmax(0,1fr)] sm:max-w-xl">
+      <DialogContent className="h-[min(34rem,calc(100dvh-2rem))] grid-rows-[auto_minmax(0,1fr)] sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Account</DialogTitle>
         </DialogHeader>
