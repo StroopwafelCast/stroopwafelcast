@@ -11,7 +11,8 @@ namespace StroopwafelCast.Api.Endpoints;
 /// <param name="CodeSignIn">This device may sign in with a code.</param>
 /// <param name="PhoneApp">Someone uses the phone app with this server (docs/phone-app.md): the web offers to open a
 /// TV's code in it.</param>
-public sealed record SetupStatusResponse(bool IsSetupComplete, bool AtHome, bool CodeSignIn, bool PhoneApp);
+/// <param name="Provider">What the sign-in provider is called (docs/sign-in-provider.md), or null without one.</param>
+public sealed record SetupStatusResponse(bool IsSetupComplete, bool AtHome, bool CodeSignIn, bool PhoneApp, string? Provider);
 
 /// <param name="TimeZone">The browser's IANA time zone (<c>Europe/Amsterdam</c>), kept as the server's (ServerTimeZone).</param>
 /// <param name="SetupCode">Away from home: the setup code in the server's log.</param>
@@ -40,8 +41,9 @@ public sealed record UpdateProfileRequest(string? DisplayName);
 /// <param name="TwoFactorSetup">They must set two-factor authentication up; until then every other request is 403.</param>
 public sealed record MeResponse(Guid Id, string Username, string DisplayName, bool IsAdmin, string? ImageHash, bool TwoFactorSetup)
 {
-    public static MeResponse From(User user, SignInSettings settings) => new(user.Id, user.Username, user.DisplayName, user.IsAdmin,
-        user.ImageHash, TwoFactor.MustSetUp(settings, user.IsAdmin, user.HasTwoFactor));
+    /// <param name="external">The sign-in provider answers for this session (<see cref="Device.External"/>).</param>
+    public static MeResponse From(User user, SignInSettings settings, bool external = false) => new(user.Id, user.Username, user.DisplayName, user.IsAdmin,
+        user.ImageHash, !external && TwoFactor.MustSetUp(settings, user.IsAdmin, user.HasTwoFactor));
 }
 
 // ---- Libraries -----------------------------------------------------------------------------------

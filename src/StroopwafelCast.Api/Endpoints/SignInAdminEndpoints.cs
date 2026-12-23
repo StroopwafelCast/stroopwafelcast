@@ -29,6 +29,8 @@ public static class SignInAdminEndpoints
             return request;
         });
 
+        admin.MapOidcAdminEndpoints();
+
         admin.MapPost("/unpause", Results<NoContent, NotFound> (UnpauseRequest request, SignInGuard guard) =>
             guard.Unpause(request.Key) ? TypedResults.NoContent() : TypedResults.NotFound());
     }

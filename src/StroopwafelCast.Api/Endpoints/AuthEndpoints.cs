@@ -58,6 +58,7 @@ public static class AuthEndpoints
         group.MapDelete("/me/app-password", RemoveAppPasswordAsync).RequireAuthorization();
 
         group.MapTwoFactorEndpoints();
+        group.MapOidcEndpoints();
         group.MapDeviceEndpoints();
         group.MapListenBrainzEndpoints();
 
@@ -106,7 +107,7 @@ public static class AuthEndpoints
     }
 
     private static async Task<Results<Ok<MeResponse>, ValidationProblem, UnauthorizedHttpResult>> UpdateProfileAsync(
-        UpdateProfileRequest request, ClaimsPrincipal principal, StroopwafelCastDbContext db, SignInSettingsStore settings, CancellationToken ct)
+        UpdateProfileRequest request, ClaimsPrincipal principal, StroopwafelCastDbContext db, SignInSettingsStore settings, Devices devices, CancellationToken ct)
     {
         var user = await db.Users.FindAsync([principal.GetUserId()], ct);
         if (user is null)
@@ -119,11 +120,11 @@ public static class AuthEndpoints
 
         user.DisplayName = request.DisplayName?.Trim() ?? ""; // blank: the username
         await db.SaveChangesAsync(ct);
-        return TypedResults.Ok(MeResponse.From(user, await settings.GetAsync(ct)));
+        return TypedResults.Ok(MeResponse.From(user, await settings.GetAsync(ct), devices.IsExternal(principal)));
     }
 
     private static async Task<Results<Ok<MeResponse>, ValidationProblem, UnauthorizedHttpResult>> SetOwnImageAsync(
-        ClaimsPrincipal principal, HttpRequest http, StroopwafelCastDbContext db, UserImages images, SignInSettingsStore settings, CancellationToken ct)
+        ClaimsPrincipal principal, HttpRequest http, StroopwafelCastDbContext db, UserImages images, SignInSettingsStore settings, Devices devices, CancellationToken ct)
     {
         var user = await db.Users.FindAsync([principal.GetUserId()], ct);
         if (user is null)
@@ -131,7 +132,7 @@ public static class AuthEndpoints
         var (hash, problem) = await UserEndpoints.ReadPictureAsync(http, images, ct);
         if (problem is not null) return problem;
         await UserEndpoints.SetPictureAsync(db, images, user, hash, ct);
-        return TypedResults.Ok(MeResponse.From(user, await settings.GetAsync(ct)));
+        return TypedResults.Ok(MeResponse.From(user, await settings.GetAsync(ct), devices.IsExternal(principal)));
     }
 
     private static async Task<Results<NoContent, UnauthorizedHttpResult>> RemoveOwnImageAsync(
@@ -154,7 +155,7 @@ public static class AuthEndpoints
             return TypedResults.Unauthorized();
 
         var errors = new Dictionary<string, string[]>();
-        if (hasher.VerifyHashedPassword(user, user.PasswordHash, request.CurrentPassword ?? "") == PasswordVerificationResult.Failed)
+        if (!user.HasPassword || hasher.VerifyHashedPassword(user, user.PasswordHash, request.CurrentPassword ?? "") == PasswordVerificationResult.Failed)
             errors["currentPassword"] = ["That isn't your current password."];
         UserRules.ValidatePassword(errors, request.NewPassword, "newPassword", user.Username);
         if (errors.Count > 0)
@@ -244,7 +245,7 @@ public static class AuthEndpoints
         }
 
         PasswordVerificationResult result;
-        if (user is null)
+        if (user is not { HasPassword: true })
         {
             hasher.VerifyHashedPassword(DummyUser, DummyHash.Value, password ?? "");
             result = PasswordVerificationResult.Failed;
@@ -316,7 +317,7 @@ public static class AuthEndpoints
     private const string Paused = "Too many wrong passwords for this account. Try again later.";
 
     private static async Task<Results<Ok<MeResponse>, UnauthorizedHttpResult>> Me(
-        ClaimsPrincipal principal, StroopwafelCastDbContext db, HttpContext http, SignInSettingsStore settings, CancellationToken ct)
+        ClaimsPrincipal principal, StroopwafelCastDbContext db, HttpContext http, SignInSettingsStore settings, Devices devices, CancellationToken ct)
     {
         var user = await db.Users.FindAsync([principal.GetUserId()], ct);
         if (user is null)
@@ -325,6 +326,6 @@ public static class AuthEndpoints
             await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return TypedResults.Unauthorized();
         }
-        return TypedResults.Ok(MeResponse.From(user, await settings.GetAsync(ct)));
+        return TypedResults.Ok(MeResponse.From(user, await settings.GetAsync(ct), devices.IsExternal(principal)));
     }
 }

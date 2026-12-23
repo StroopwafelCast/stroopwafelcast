@@ -16,13 +16,15 @@ namespace StroopwafelCast.Api.Endpoints;
 
 /// <param name="ImageHash">Their picture's version (<c>/api/users/{id}/image?v=…</c>), or null without one.</param>
 /// <param name="TwoFactor">They have two-factor authentication.</param>
+/// <param name="HasPassword">Without one they sign in through the sign-in provider only.</param>
+/// <param name="LinkedAs">Their name at the sign-in provider, or null when they aren't linked to one.</param>
 public sealed record UserResponse(Guid Id, string Username, string DisplayName, bool IsAdmin, DateTime CreatedAt, DateTime? LastLoginAt,
-    string? ImageHash, UserAccess Access, bool TwoFactor)
+    string? ImageHash, UserAccess Access, bool TwoFactor, bool HasPassword, string? LinkedAs)
 {
     public static UserResponse From(User user, IEnumerable<Guid> libraries) =>
         new(user.Id, user.Username, user.DisplayName, user.IsAdmin, user.CreatedAt, user.LastLoginAt, user.ImageHash,
             new UserAccess(user.AllLibraries, user.AllLibraries ? [] : libraries.ToList(), user.LiveTv, user.Radio,
-                user.MaxAge, user.ShowUnrated), user.HasTwoFactor);
+                user.MaxAge, user.ShowUnrated), user.HasTwoFactor, user.HasPassword, user.OidcName);
 }
 
 /// <summary>What a person sees and plays. Administrators have everything, whatever this says.</summary>
@@ -33,8 +35,9 @@ public sealed record UserResponse(Guid Id, string Username, string DisplayName, 
 public sealed record UserAccess(bool AllLibraries, List<Guid> LibraryIds, bool LiveTv, bool Radio, int? MaxAge = null, bool ShowUnrated = false);
 
 /// <param name="DisplayName">The name people see; empty or left out gives the username.</param>
+/// <param name="Password">Left out: they sign in through the sign-in provider only, with this username.</param>
 /// <param name="Access">Left out: everything.</param>
-public sealed record CreateUserRequest(string Username, string Password, bool IsAdmin, string? DisplayName = null, UserAccess? Access = null);
+public sealed record CreateUserRequest(string Username, string? Password, bool IsAdmin, string? DisplayName = null, UserAccess? Access = null);
 
 /// <param name="DisplayName">The name people see; empty gives the username, left out keeps it.</param>
 /// <param name="Access">Left out keeps it.</param>
@@ -64,6 +67,7 @@ public static class UserEndpoints
         group.MapDelete("/{id:guid}/devices", SignOutDevicesAsync);
         // For someone without their phone and recovery codes; one's own goes through /api/auth/me/two-factor.
         group.MapDelete("/{id:guid}/two-factor", TurnOffTwoFactorAsync);
+        group.MapDelete("/{id:guid}/provider", UnlinkAsync);
         group.MapDelete("/{id:guid}", DeleteAsync);
         // The picture itself as the body (any picture Skia reads); the client sends the file as is.
         group.MapPut("/{id:guid}/image", SetImageAsync).ExcludeFromDescription();
@@ -73,9 +77,14 @@ public static class UserEndpoints
     }
 
     private static async Task<Results<Ok<UserResponse>, ValidationProblem>> CreateAsync(
-        CreateUserRequest request, StroopwafelCastDbContext db, IPasswordHasher<User> hasher, CancellationToken ct)
+        CreateUserRequest request, StroopwafelCastDbContext db, IPasswordHasher<User> hasher,
+        Auth.Oidc.OidcSettingsStore provider, CancellationToken ct)
     {
-        var errors = UserRules.Validate(request.Username, request.Password);
+        var errors = new Dictionary<string, string[]>();
+        UserRules.ValidateUsername(errors, request.Username);
+        // An administrator is never matched by username, so without a password they could never sign in.
+        var passwordless = string.IsNullOrEmpty(request.Password) && !request.IsAdmin && await provider.GetAsync(ct) is not null;
+        if (!passwordless) UserRules.ValidatePassword(errors, request.Password, "password", request.Username);
         UserRules.ValidateDisplayName(errors, request.DisplayName);
         ValidateAccess(errors, request.Access);
         if (errors.Count > 0)
@@ -87,7 +96,7 @@ public static class UserEndpoints
             Username = username, NormalizedUsername = User.Normalize(username), DisplayName = request.DisplayName?.Trim() ?? "",
             IsAdmin = request.IsAdmin,
         };
-        user.PasswordHash = hasher.HashPassword(user, request.Password);
+        if (!passwordless) user.PasswordHash = hasher.HashPassword(user, request.Password!);
         db.Users.Add(user);
         if (request.Access is { } access) await SetAccessAsync(db, user, access, ct);
         if (!await SaveUniqueAsync(db, user, ct))
@@ -108,6 +117,8 @@ public static class UserEndpoints
         ValidateAccess(errors, request.Access);
         if (id == principal.GetUserId() && request.IsAdmin != user.IsAdmin)
             errors["isAdmin"] = ["You can't change your own administrator rights."];
+        else if (request.IsAdmin && !user.IsAdmin && user is { HasPassword: false, OidcSubject: null })
+            errors["isAdmin"] = ["Set a password first, or let them sign in once."];
         if (errors.Count > 0)
             return TypedResults.ValidationProblem(errors);
 
@@ -176,6 +187,18 @@ public static class UserEndpoints
         await TwoFactor.TurnOffAsync(db, user, ct);
         sessions.Forget(id);
         SignInLog.Of(loggers).LogInformation("Two-factor authentication turned off for {Username} by an administrator", user.Username);
+        return TypedResults.NoContent();
+    }
+
+    /// <summary>Takes someone's link to the sign-in provider away and signs them out: the wrong person may have it.</summary>
+    private static async Task<Results<NoContent, NotFound>> UnlinkAsync(Guid id, ClaimsPrincipal principal, StroopwafelCastDbContext db,
+        UserSessions sessions, Devices devices, HttpContext http, ILoggerFactory loggers, CancellationToken ct)
+    {
+        if (await db.Users.FindAsync([id], ct) is not { } user) return TypedResults.NotFound();
+        await OidcEndpoints.RemoveLinkAsync(db, user, loggers, ct);
+        var self = id == principal.GetUserId();
+        await SignOutEverywhereAsync(user, db, sessions, devices, self ? Devices.Of(principal) : null, ct);
+        if (self) await SignInAgainAsync(http, user);
         return TypedResults.NoContent();
     }
 

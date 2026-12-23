@@ -8,6 +8,8 @@ public enum SignInMethod
     Password,
     Code,
     Setup,
+    /// <summary>Through the sign-in provider (docs/sign-in-provider.md).</summary>
+    Provider,
 }
 
 /// <summary>
@@ -26,6 +28,12 @@ public sealed class Device
     /// <summary>The address it was last used from.</summary>
     public string Address { get; set; } = "";
     public SignInMethod Method { get; set; }
+
+    /// <summary>
+    /// The sign-in provider said who this is, or someone it signed in approved the code: a second step is the provider's
+    /// to ask, so ours isn't required here (docs/two-factor.md).
+    /// </summary>
+    public bool External { get; set; }
 
     /// <summary>The device whose user approved the code this one signed in with.</summary>
     public Guid? ApprovedBy { get; set; }

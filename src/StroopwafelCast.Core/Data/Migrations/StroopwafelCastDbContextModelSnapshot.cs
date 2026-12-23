@@ -286,6 +286,9 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.Property<DateTime?>("EndedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("External")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("IsNew")
                         .HasColumnType("INTEGER");
 
@@ -2072,6 +2075,18 @@ namespace StroopwafelCast.Core.Data.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("OidcIssuer")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OidcName")
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OidcSubject")
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -2111,6 +2126,9 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("NormalizedUsername")
+                        .IsUnique();
+
+                    b.HasIndex("OidcIssuer", "OidcSubject")
                         .IsUnique();
 
                     b.ToTable("Users");

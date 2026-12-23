@@ -95,7 +95,7 @@ public static class TwoFactorEndpoints
     }
 
     private static bool Knows(IPasswordHasher<User> hasher, User user, string? password) =>
-        hasher.VerifyHashedPassword(user, user.PasswordHash, password ?? "") != PasswordVerificationResult.Failed;
+        user.HasPassword && hasher.VerifyHashedPassword(user, user.PasswordHash, password ?? "") != PasswordVerificationResult.Failed;
 
     private static ValidationProblem WrongPassword() => Invalid("password", "That isn't your password.");
 

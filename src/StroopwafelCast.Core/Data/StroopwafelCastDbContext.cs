@@ -117,6 +117,10 @@ public sealed class StroopwafelCastDbContext(DbContextOptions<StroopwafelCastDbC
         b.Entity<User>(e =>
         {
             e.HasIndex(x => x.NormalizedUsername).IsUnique();
+            e.HasIndex(x => new { x.OidcIssuer, x.OidcSubject }).IsUnique();
+            e.Property(x => x.OidcIssuer).HasMaxLength(500);
+            e.Property(x => x.OidcSubject).HasMaxLength(255);
+            e.Property(x => x.OidcName).HasMaxLength(80);
             e.Property(x => x.Username).HasMaxLength(64);
             e.Property(x => x.NormalizedUsername).HasMaxLength(64);
             e.Property(x => x.DisplayName).HasMaxLength(64);
