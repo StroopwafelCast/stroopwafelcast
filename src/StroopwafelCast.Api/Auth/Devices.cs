@@ -28,6 +28,7 @@ public sealed class Devices(IDbContextFactory<StroopwafelCastDbContext> dbFactor
     private sealed class Entry(Device device)
     {
         public Guid UserId { get; } = device.UserId;
+        public bool External { get; } = device.External;
         public string Address = device.Address;
         public string UserAgent = device.UserAgent;
         public DateTime LastUsedAt = device.LastUsedAt;
@@ -47,21 +48,21 @@ public sealed class Devices(IDbContextFactory<StroopwafelCastDbContext> dbFactor
 
     /// <summary>Adds the device a request signs in on. Nothing changes when it is there already.</summary>
     public async Task<Guid> AddAsync(HttpContext http, Guid userId, SignInMethod method, bool isNew, CancellationToken ct,
-        Guid? id = null, string name = "", Guid? approvedBy = null)
+        Guid? id = null, string name = "", Guid? approvedBy = null, bool external = false)
     {
         var now = Now;
         var device = new Device
         {
             Id = id ?? Guid.CreateVersion7(), UserId = userId, Name = name, UserAgent = UserAgentOf(http), Address = HomeNetwork.AddressOf(http),
-            Method = method, ApprovedBy = approvedBy, IsNew = isNew, CreatedAt = now, LastUsedAt = now,
+            Method = method, ApprovedBy = approvedBy, External = external, IsNew = isNew, CreatedAt = now, LastUsedAt = now,
         };
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         // Several requests at once with the same old cookie each add its device. SQLite skips the ones after the first:
         // EF Core would log an error for each before it could be caught.
         await db.Database.ExecuteSqlAsync($"""
-            INSERT INTO Devices (Id, UserId, Name, UserAgent, Address, Method, ApprovedBy, IsNew, CreatedAt, LastUsedAt)
+            INSERT INTO Devices (Id, UserId, Name, UserAgent, Address, Method, ApprovedBy, External, IsNew, CreatedAt, LastUsedAt)
             VALUES ({device.Id}, {device.UserId}, {device.Name}, {device.UserAgent}, {device.Address}, {device.Method.ToString()},
-                    {device.ApprovedBy}, {device.IsNew}, {device.CreatedAt}, {device.LastUsedAt})
+                    {device.ApprovedBy}, {device.External}, {device.IsNew}, {device.CreatedAt}, {device.LastUsedAt})
             ON CONFLICT (Id) DO NOTHING
             """, ct);
         return device.Id;
@@ -97,6 +98,13 @@ public sealed class Devices(IDbContextFactory<StroopwafelCastDbContext> dbFactor
         }
         return true;
     }
+
+    /// <summary>
+    /// Whether the sign-in provider answers for this session (<see cref="Device.External"/>). In the cache: the request's
+    /// own check (<see cref="UseAsync"/>) put it there.
+    /// </summary>
+    public bool IsExternal(ClaimsPrincipal principal) => Of(principal) is { } id && IsExternal(id);
+    public bool IsExternal(Guid id) => _cache.TryGetValue(id, out var entry) && entry.External;
 
     /// <summary>When it was last used, to the minute for a device in use now.</summary>
     public DateTime LastUse(Device device) =>

@@ -8,7 +8,7 @@ using StroopwafelCast.Core.Entities;
 
 namespace StroopwafelCast.Api.Auth;
 
-/// <summary>Who must have two-factor authentication (Administration → Sign-in).</summary>
+/// <summary>Who must have two-factor authentication (Administration → Users → Security).</summary>
 public enum TwoFactorRequirement
 {
     NotRequired,
@@ -127,7 +127,7 @@ public sealed class AllowBeforeTwoFactor;
 /// Someone who must have two-factor authentication and doesn't yet gets nothing but the endpoints that set it up
 /// (<see cref="AllowBeforeTwoFactor"/>), also in a session from before the requirement.
 /// </summary>
-public sealed class TwoFactorSetupMiddleware(RequestDelegate next, UserSessions sessions, SignInSettingsStore settings)
+public sealed class TwoFactorSetupMiddleware(RequestDelegate next, UserSessions sessions, SignInSettingsStore settings, Devices devices)
 {
     public const string Title = "Set up two-factor authentication in the web app first.";
 
@@ -139,7 +139,7 @@ public sealed class TwoFactorSetupMiddleware(RequestDelegate next, UserSessions 
             && endpoint.Metadata.GetMetadata<AllowBeforeTwoFactor>() is null
             && await settings.GetAsync(context.RequestAborted) is { TwoFactor: not TwoFactorRequirement.NotRequired } required
             && await sessions.GetAsync(context.User.GetUserId(), context.RequestAborted) is { } session
-            && TwoFactor.MustSetUp(required, session.IsAdmin, session.TwoFactor))
+            && TwoFactor.MustSetUp(required, session.IsAdmin, session.TwoFactor) && !devices.IsExternal(context.User))
         {
             await Problem().ExecuteAsync(context);
             return;

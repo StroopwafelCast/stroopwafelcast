@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace StroopwafelCast.Core.Recordings;
 
 /// <summary>
-/// The recorder's settings (Administration → Recorder). <see cref="Folder"/> null: the data directory's
+/// The recorder's settings (Administration → Live TV → Recording). <see cref="Folder"/> null: the data directory's
 /// <c>recordings</c> folder (<c>/config/recordings</c> in Docker).
 /// </summary>
 public sealed record RecorderSettings(

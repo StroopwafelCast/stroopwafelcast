@@ -148,6 +148,7 @@ builder.Services.AddSingleton<ImageStore>();
 builder.Services.AddSingleton<CollectionImages>();
 builder.Services.AddSingleton<ChannelLogos>();
 builder.Services.AddSingleton<UserImages>();
+builder.Services.AddSingleton<StroopwafelCast.Core.Branding.BrandingStore>();
 builder.Services.AddSingleton<ArtworkPrefetcher>();
 
 // ---- Metadata (TMDB) -------------------------------------------------------------------------
@@ -356,6 +357,14 @@ builder.Services.AddSingleton<SignInGuard>();
 builder.Services.AddSingleton<KnownDevices>();
 builder.Services.AddSingleton<SetupCode>();
 builder.Services.AddSingleton<SignInSettingsStore>();
+builder.Services.AddSingleton<StroopwafelCast.Api.Auth.Oidc.OidcSettingsStore>();
+builder.Services.AddSingleton<StroopwafelCast.Api.Auth.Oidc.OidcClient>();
+builder.Services.AddSingleton<StroopwafelCast.Api.Auth.Oidc.AppSignIns>();
+builder.Services.AddHttpClient(StroopwafelCast.Api.Auth.Oidc.OidcClient.HttpClientName, c =>
+{
+    c.Timeout = TimeSpan.FromSeconds(15);
+    c.MaxResponseContentBufferSize = 1024 * 1024;
+}).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton<TwoFactor>();
 builder.Services.AddSingleton<AppTokens>();
 builder.Services.AddSingleton<Devices>();
@@ -480,6 +489,7 @@ if (app.Environment.IsDevelopment())
 
 var api = app.MapGroup("/api");
 api.MapHealthEndpoints();
+api.MapBrandingEndpoints();
 api.MapLicenseEndpoints();
 api.MapSetupEndpoints();
 api.MapAuthEndpoints();

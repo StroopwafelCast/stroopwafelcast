@@ -144,7 +144,7 @@ public static class SubsonicEndpoints
         app.MapSubsonicRadio();
     }
 
-    /// <summary>A music app's wrong password or key: logged like a password sign-in and listed in Administration → Sign-in.</summary>
+    /// <summary>A music app's wrong password or key: logged like a password sign-in and listed in Administration → Users → Security.</summary>
     private static void LogFailure(HttpContext http, SubsonicParams p, SignInGuard guard, HomeNetwork homeNetwork, ILoggerFactory loggers)
     {
         var name = p.Get("u") is { } username ? SignInLog.Name(username) : "(API key)";

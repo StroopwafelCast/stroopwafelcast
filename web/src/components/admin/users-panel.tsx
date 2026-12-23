@@ -1,5 +1,5 @@
 import { useId, useState } from "react"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useRouter } from "@tanstack/react-router"
 import { toast } from "sonner"
 import {
@@ -9,7 +9,7 @@ import {
   unwrap,
   type UserAccount,
 } from "@/api/client"
-import { meQuery } from "@/api/session"
+import { meQuery, setupStatusQuery } from "@/api/session"
 import {
   EVERYTHING,
   UserAccessFields,
@@ -72,6 +72,7 @@ import {
   MoreIcon,
   PasswordIcon,
   TwoFactorIcon,
+  UnlinkIcon,
 } from "@/lib/icons"
 import { useMe } from "@/lib/use-me"
 
@@ -106,6 +107,20 @@ export function UsersPanel() {
     },
     onError: (error) => toast.error(error.message),
     onSettled: () => setUnprotecting(close),
+  })
+
+  const unlink = useMutation({
+    mutationFn: (user: UserAccount) =>
+      unwrap(
+        fetchClient.DELETE("/api/users/{id}/provider", {
+          params: { path: { id: user.id } },
+        })
+      ),
+    onSuccess: (_, user) => {
+      toast.success(`${user.displayName} is unlinked and signed out`)
+      return queryClient.invalidateQueries(usersQuery())
+    },
+    onError: (error) => toast.error(error.message),
   })
 
   const signOut = useMutation({
@@ -197,6 +212,17 @@ export function UsersPanel() {
                         2FA
                       </Badge>
                     )}
+                    {u.linkedAs && (
+                      <Badge
+                        variant="outline"
+                        title={`Signs in through the provider as ${u.linkedAs}`}
+                      >
+                        Linked
+                      </Badge>
+                    )}
+                    {!u.hasPassword && (
+                      <Badge variant="outline">No password</Badge>
+                    )}
                   </span>
                 </TableCell>
                 <TableCell className="text-muted-foreground">
@@ -229,7 +255,7 @@ export function UsersPanel() {
                         onClick={() => setResetting({ user: u, open: true })}
                       >
                         <Icon icon={PasswordIcon} />
-                        Reset password…
+                        {u.hasPassword ? "Reset password…" : "Set password…"}
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         onClick={() => setSigningOut({ user: u, open: true })}
@@ -239,6 +265,12 @@ export function UsersPanel() {
                           ? "Sign out other devices…"
                           : "Sign out everywhere…"}
                       </DropdownMenuItem>
+                      {u.linkedAs && (
+                        <DropdownMenuItem onClick={() => unlink.mutate(u)}>
+                          <Icon icon={UnlinkIcon} />
+                          Unlink from the provider
+                        </DropdownMenuItem>
+                      )}
                       {u.twoFactor && u.id !== me.id && (
                         <DropdownMenuItem
                           onClick={() =>
@@ -456,6 +488,7 @@ function UserForm({
   )
   const displayName = ownDisplayName ?? username
   const [password, setPassword] = useState("")
+  const provider = useQuery(setupStatusQuery).data?.provider
   const [isAdmin, setIsAdmin] = useState(user?.isAdmin ?? false)
   const [access, setAccess] = useState(user?.access ?? EVERYTHING)
   // A new file, null (taken away) or undefined (unchanged).
@@ -472,7 +505,13 @@ function UserForm({
           )
         : await unwrap(
             fetchClient.POST("/api/users", {
-              body: { username, displayName, password, isAdmin, access },
+              body: {
+                username,
+                displayName,
+                password: password || null,
+                isAdmin,
+                access,
+              },
             })
           )
       try {
@@ -558,9 +597,14 @@ function UserForm({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="new-password"
-              required
+              required={!provider || isAdmin}
             />
-            <FieldDescription>At least 12 characters.</FieldDescription>
+            <FieldDescription>
+              At least 12 characters.
+              {provider &&
+                !isAdmin &&
+                ` Empty: they sign in with ${provider}, with this username.`}
+            </FieldDescription>
             <FieldError>{error?.fieldError("password")}</FieldError>
           </Field>
         )}

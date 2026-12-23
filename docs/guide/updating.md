@@ -8,7 +8,8 @@ docker compose pull && docker compose up -d
 ```
 
 On [Windows](windows.md#updating-and-uninstalling) and with the package for
-[Synology](synology.md#updating-and-uninstalling), download the new version and install it.
+[Synology](synology.md#updating-and-uninstalling), download the new version and install it. On [TrueNAS](truenas.md#updating),
+update the app in **Apps**.
 
 The About page shows the version that you run (your name in the top bar → **About**). The
 [releases](https://github.com/StroopwafelCast/stroopwafelcast/releases) show what is new in each version.

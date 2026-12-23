@@ -7,6 +7,7 @@ using StroopwafelCast.Core.Entities;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.EntityFrameworkCore;
 
 namespace StroopwafelCast.Api.Endpoints;
 
@@ -36,7 +37,7 @@ public static class CodeSignInEndpoints
     }
 
     /// <summary>
-    /// A new code. Away from home only when Administration → Sign-in allows codes from anywhere, and over HTTPS
+    /// A new code. Away from home only when Administration → Users → Security allows codes from anywhere, and over HTTPS
     /// (docs/sign-in-security.md): otherwise anyone could fill the waiting codes, or start one to send someone to approve.
     /// </summary>
     private static async Task<Results<Ok<SignInCodeStart>, ProblemHttpResult>> Start(HttpContext http, SignInCodes codes,
@@ -70,13 +71,14 @@ public static class CodeSignInEndpoints
         user.LastLoginAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         // A device signed in this way is someone's own (a TV): it stays signed in, like "Keep me signed in".
-        var device = await devices.AddAsync(http, user.Id, SignInMethod.Code, isNew: !knownDevices.Knows(http, user.Id), ct, approvedBy: outcome.ApprovedOn);
+        var external = outcome.ApprovedOn is { } approver && await db.Devices.AnyAsync(d => d.Id == approver && d.External, ct);
+        var device = await devices.AddAsync(http, user.Id, SignInMethod.Code, isNew: !knownDevices.Knows(http, user.Id), ct, approvedBy: outcome.ApprovedOn, external: external);
         await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, ClaimsPrincipalExtensions.CreatePrincipal(user, device),
             new AuthenticationProperties { IsPersistent = true });
         knownDevices.Remember(http, user.Id);
         SignInLog.Of(loggers).LogInformation("Signed {Username} in on {Device} from {Address} with a code", user.Username,
             outcome.Device ?? "a device", HomeNetwork.AddressOf(http));
-        return TypedResults.Ok(new SignInCodeStatus(SignInCodeState.Approved, MeResponse.From(user, await settings.GetAsync(ct))));
+        return TypedResults.Ok(new SignInCodeStatus(SignInCodeState.Approved, MeResponse.From(user, await settings.GetAsync(ct), external)));
     }
 
     private static Results<Ok<SignInCodeInfo>, ProblemHttpResult> Lookup(

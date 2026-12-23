@@ -7,7 +7,7 @@ using StroopwafelCast.Core.Entities;
 namespace StroopwafelCast.Api.Auth;
 
 /// <summary>
-/// Administration → Sign-in (docs/sign-in-security.md). <see cref="CodesFromAnywhere"/>: devices away from home may ask
+/// Administration → Users → Security (docs/sign-in-security.md). <see cref="CodesFromAnywhere"/>: devices away from home may ask
 /// for a sign-in code. <see cref="AdminsFromAnywhere"/>: administrators may sign in with their password away from home.
 /// Both off by default: only at home. <see cref="AdminsNeedTwoFactor"/>: with <see cref="AdminsFromAnywhere"/>, only
 /// administrators who have two-factor authentication. <see cref="TwoFactor"/>: who must have it (docs/two-factor.md).

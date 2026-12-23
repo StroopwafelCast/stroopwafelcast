@@ -21,11 +21,12 @@ public static class SetupEndpoints
         // Also what the sign-in page offers this device: whether it's home, whether it may sign in with a code, and
         // whether to offer the phone app for a TV's code.
         group.MapGet("/status", async (StroopwafelCastDbContext db, HttpContext http, HomeNetwork homeNetwork,
-            SignInSettingsStore settings, AppTokens appTokens, CancellationToken ct) =>
+            SignInSettingsStore settings, AppTokens appTokens, Auth.Oidc.OidcSettingsStore provider, CancellationToken ct) =>
         {
             var atHome = homeNetwork.IsHome(http);
             var codes = atHome || (http.Request.IsHttps && (await settings.GetAsync(ct)).CodesFromAnywhere);
-            return new SetupStatusResponse(await db.Users.AnyAsync(ct), atHome, codes, await appTokens.AnyInUseAsync(ct));
+            return new SetupStatusResponse(await db.Users.AnyAsync(ct), atHome, codes, await appTokens.AnyInUseAsync(ct),
+                (await provider.GetAsync(ct))?.Name);
         });
 
         group.MapPost("/", CreateAdmin).RequireRateLimiting(AuthEndpoints.LoginRateLimitPolicy);

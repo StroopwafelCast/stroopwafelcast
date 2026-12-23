@@ -55,7 +55,7 @@ sign in the TV without the code. First make sure that the name and the address a
 
 Codes work at home. A TV away from home shows the password form instead (StroopwafelCast behind a
 [reverse proxy](away-from-home.md#what-works-only-at-home)). An administrator can allow codes from anywhere in
-Administration → **Sign-in**.
+Administration → **Users** → **Security**.
 
 To use the password form, move between the fields with the D-pad, and press **A** on a field to type. **Enter** on the
 keyboard goes to the password. Press **Enter** again to sign in.

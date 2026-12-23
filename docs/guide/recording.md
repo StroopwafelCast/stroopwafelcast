@@ -10,11 +10,11 @@ playlist channels.
 - All people share one recorder, so everyone sees every recording. Only the person who planned a recording, or an
   administrator, can cancel, stop or delete it.
 - Sometimes all tuners, or all connections that a provider allows, are in use. A recording that starts then takes one
-  from a person who watches. In Administration → **Recorder**, you can make the recording wait for a free one instead.
+  from a person who watches. In Administration → **Live TV** → **Recording**, you can make the recording wait for a free one instead.
 
 ## Settings
 
-Administration → **Recorder** has these settings:
+Administration → **Live TV** → **Recording** has these settings:
 
 - **Recordings folder:** the folder for the recordings. The default is `./config/recordings`, next to the database.
 - **Start early / end late:** extra time, so that the recording is complete if a programme starts or ends late.
@@ -33,7 +33,7 @@ One hour of TV uses 1–4 GB. If the system disk is small, use a separate disk f
    - /mnt/big/recordings:/recordings
    ```
 3. Run `docker compose up -d`.
-4. In Administration → Recorder, set **Recordings folder** to `/recordings`.
+4. In Administration → Live TV → Recording, set **Recordings folder** to `/recordings`.
 
 Recordings from before the change stay in the old folder, and you can still play them. The recordings folder must not be a
 library folder or contain one. On TrueNAS, see [TrueNAS SCALE](truenas.md).

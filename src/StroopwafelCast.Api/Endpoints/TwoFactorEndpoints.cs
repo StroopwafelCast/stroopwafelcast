@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace StroopwafelCast.Api.Endpoints;
 
-/// <param name="Required">Administration → Sign-in requires it of this person: they can't turn it off.</param>
+/// <param name="Required">Administration → Users → Security requires it of this person: they can't turn it off.</param>
 public sealed record TwoFactorResponse(bool Enabled, bool Required, int RecoveryCodesLeft);
 
 public sealed record TwoFactorPasswordRequest(string Password);
@@ -95,7 +95,7 @@ public static class TwoFactorEndpoints
     }
 
     private static bool Knows(IPasswordHasher<User> hasher, User user, string? password) =>
-        hasher.VerifyHashedPassword(user, user.PasswordHash, password ?? "") != PasswordVerificationResult.Failed;
+        user.HasPassword && hasher.VerifyHashedPassword(user, user.PasswordHash, password ?? "") != PasswordVerificationResult.Failed;
 
     private static ValidationProblem WrongPassword() => Invalid("password", "That isn't your password.");
 

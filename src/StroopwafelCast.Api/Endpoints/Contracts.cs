@@ -11,7 +11,8 @@ namespace StroopwafelCast.Api.Endpoints;
 /// <param name="CodeSignIn">This device may sign in with a code.</param>
 /// <param name="PhoneApp">Someone uses the phone app with this server (docs/phone-app.md): the web offers to open a
 /// TV's code in it.</param>
-public sealed record SetupStatusResponse(bool IsSetupComplete, bool AtHome, bool CodeSignIn, bool PhoneApp);
+/// <param name="Provider">What the sign-in provider is called (docs/sign-in-provider.md), or null without one.</param>
+public sealed record SetupStatusResponse(bool IsSetupComplete, bool AtHome, bool CodeSignIn, bool PhoneApp, string? Provider);
 
 /// <param name="TimeZone">The browser's IANA time zone (<c>Europe/Amsterdam</c>), kept as the server's (ServerTimeZone).</param>
 /// <param name="SetupCode">Away from home: the setup code in the server's log.</param>
@@ -19,11 +20,15 @@ public sealed record SetupRequest(string Username, string Password, string? Time
 
 /// <param name="Code">The authenticator app's code or a recovery code, for an account with two-factor authentication.
 /// Without it (or with a wrong one) the answer is 401 with the type <c>urn:stroopwafelcast:two-factor-code</c>.</param>
-public sealed record LoginRequest(string Username, string Password, bool RememberMe, string? Code = null);
+/// <param name="LinkProvider">Also link the provider's account that was just refused (<c>GET /api/auth/provider/pending</c>).
+/// 409 when it is no longer there.</param>
+public sealed record LoginRequest(string Username, string Password, bool RememberMe, string? Code = null, bool LinkProvider = false);
 
 /// <param name="DeviceName">What the app calls the device ("Pixel 8"), for the log; at most 64 characters are kept.</param>
 /// <param name="Code">As in <see cref="LoginRequest"/>.</param>
-public sealed record TokenRequest(string Username, string Password, string? DeviceName = null, string? Code = null);
+/// <param name="LinkCode">Also link the provider's account that was just refused: the code the app came back with, and
+/// its secret in <paramref name="LinkSecret"/>. 409 when it is no longer there.</param>
+public sealed record TokenRequest(string Username, string Password, string? DeviceName = null, string? Code = null, string? LinkCode = null, string? LinkSecret = null);
 
 /// <param name="Token">Sent as <c>Authorization: Bearer</c> with every request; it ends after 30 days unused.</param>
 public sealed record TokenResponse(string Token, MeResponse Me);
@@ -40,8 +45,9 @@ public sealed record UpdateProfileRequest(string? DisplayName);
 /// <param name="TwoFactorSetup">They must set two-factor authentication up; until then every other request is 403.</param>
 public sealed record MeResponse(Guid Id, string Username, string DisplayName, bool IsAdmin, string? ImageHash, bool TwoFactorSetup)
 {
-    public static MeResponse From(User user, SignInSettings settings) => new(user.Id, user.Username, user.DisplayName, user.IsAdmin,
-        user.ImageHash, TwoFactor.MustSetUp(settings, user.IsAdmin, user.HasTwoFactor));
+    /// <param name="external">The sign-in provider answers for this session (<see cref="Device.External"/>).</param>
+    public static MeResponse From(User user, SignInSettings settings, bool external = false) => new(user.Id, user.Username, user.DisplayName, user.IsAdmin,
+        user.ImageHash, !external && TwoFactor.MustSetUp(settings, user.IsAdmin, user.HasTwoFactor));
 }
 
 // ---- Libraries -----------------------------------------------------------------------------------
