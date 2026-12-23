@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, type ComponentProps } from "react"
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router"
 import { $api } from "@/api/client"
 import { ActivityPanel } from "@/components/admin/activity-panel"
+import { BrandingPanel } from "@/components/admin/branding-panel"
 import { ImportPanel } from "@/components/admin/import-panel"
 import { IssuesPanel } from "@/components/admin/issues-panel"
 import { LibrariesPanel } from "@/components/admin/libraries-panel"
@@ -26,6 +27,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   ActivityIcon,
   AlertIcon,
+  BrandingIcon,
   ImportIcon,
   LibraryIcon,
   LiveTvIcon,
@@ -55,6 +57,7 @@ const TABS = [
   "import",
   "status",
   "transcoding",
+  "branding",
   "activity",
   "tasks",
   "logs",
@@ -101,6 +104,7 @@ const SECTIONS: {
     tabs: [
       { value: "status", label: "Status", icon: SystemIcon },
       { value: "transcoding", label: "Transcoding", icon: TranscodingIcon },
+      { value: "branding", label: "Branding", icon: BrandingIcon },
       { value: "activity", label: "Activity", icon: ActivityIcon },
       { value: "tasks", label: "Tasks", icon: TasksIcon },
       { value: "logs", label: "Logs", icon: LogsIcon },
@@ -335,6 +339,9 @@ function AdminPage() {
           </TabsContent>
           <TabsContent value="transcoding">
             <TranscodingPanel />
+          </TabsContent>
+          <TabsContent value="branding">
+            <BrandingPanel />
           </TabsContent>
           <TabsContent value="activity">
             <ActivityPanel />

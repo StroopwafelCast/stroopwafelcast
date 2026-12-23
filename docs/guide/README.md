@@ -35,6 +35,7 @@ This guide tells you how to install and use StroopwafelCast. The pages for the l
 
 - [On the TV](on-the-tv.md)
 - [People](users.md)
+- [Name and logo](branding.md)
 
 ## About
 

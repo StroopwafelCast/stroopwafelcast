@@ -71,6 +71,7 @@ export {
   MinimizeScreenIcon as ExitFullScreenIcon,
   NextIcon,
   PaintBoardIcon as KitchenSinkIcon,
+  PaintBrush01Icon as BrandingIcon,
   PauseIcon,
   PencilEdit02Icon as EditIcon,
   PlayIcon,

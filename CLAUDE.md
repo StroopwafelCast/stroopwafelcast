@@ -39,7 +39,7 @@ The rest of this guidance lives in `docs/`, one file per subject. Read the "Star
 | [api-conventions.md](docs/api-conventions.md) | Generated API types, build-time side effects, JSON, status codes and validation, CSRF, UTC times, read-only media folders. |
 | [ui-rules.md](docs/ui-rules.md) | Density, motion, shadcn components, ScrollRow, the home-screen app, safe areas, text fields on touch screens, icons, data fetching. |
 | [plan.md](docs/plan.md) | The plan: context, the stack and its versions, the data model, and every milestone (M0–M20) with the user's choices. |
-| [guide/](docs/guide/README.md) | The user guide people get (not for Claude), published on stroopwafelcast.org: installing, Windows, updating, TrueNAS, Synology, video conversion, away from home, libraries and file names, watching, DVDs, music, music apps, live TV, recording, radio, the sticks, the TV, people, open-source parts. |
+| [guide/](docs/guide/README.md) | The user guide people get (not for Claude), published on stroopwafelcast.org: installing, Windows, updating, TrueNAS, Synology, video conversion, away from home, libraries and file names, watching, DVDs, music, music apps, live TV, recording, radio, the sticks, the TV, people, name and logo, open-source parts. |
 
 ### Libraries
 
@@ -101,6 +101,7 @@ The rest of this guidance lives in `docs/`, one file per subject. Read the "Star
 | [phone-app.md](docs/phone-app.md) | The phone app: the user's choices, its own repo, signing in with a token (`POST /api/auth/token`, the Bearer header, what ends it), its user agent, downloads. |
 | [xbox-app.md](docs/xbox-app.md) | The Xbox app: its own repo (cloned next to this one, in `~/Projects/stroopwafelcast-xbox`, where its README has the app itself), what the web app does inside it, its pictures. |
 | [administration.md](docs/administration.md) | Administration → System: the folder picker, logs, status and storage, activity, tasks; and watching work live (`MediaWorkGate`, live scans, the task spinner). |
+| [branding.md](docs/branding.md) | The server's own name, icon and banner: where they are kept, the API and health, what shows them on the web and in the phone app. |
 | [docker.md](docs/docker.md) | The image, the Dockerfile and entrypoint, health, proxies and backups, hardware in containers, the e2e against the image, what was verified. |
 | [windows.md](docs/windows.md) | The Windows build: the user's choices, the package, hosting as a service (data folder, `settings.json`, port, the job object), paths and the folder picker, files replaced while open, what's off, the installer, its CI and smoke test, what's untried. |
 | [synology.md](docs/synology.md) | The Synology package without Docker: how it is built, glibc, its libraries and licenses, DSM's user and permissions, graphics, start and stop, its CI and smoke test, what only a NAS can test. |

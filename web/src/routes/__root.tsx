@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-router"
 import { TvInput } from "@/components/tv/tv-input"
 import { Button } from "@/components/ui/button"
+import { BrandingHead } from "@/lib/branding"
 
 export interface RouterContext {
   queryClient: QueryClient
@@ -23,6 +24,7 @@ function Root() {
   return (
     <>
       <TvInput />
+      <BrandingHead />
       <Outlet />
     </>
   )
