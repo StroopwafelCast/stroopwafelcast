@@ -113,7 +113,9 @@ function ProviderForm({ saved }: { saved: Saved | null }) {
   })
   const error = save.error instanceof ApiError ? save.error : null
   const items = [
-    ...(saved ? [] : [{ value: NONE, label: "None" }]),
+    ...(saved
+      ? []
+      : [{ value: NONE, label: "StroopwafelCast authentication" }]),
     ...PRESETS.map((p) => ({ value: p.id, label: p.label })),
   ]
 
