@@ -5,6 +5,7 @@ import {
   createRootRouteWithContext,
   type ErrorComponentProps,
 } from "@tanstack/react-router"
+import { ProviderResult } from "@/components/auth/provider-result"
 import { TvInput } from "@/components/tv/tv-input"
 import { Button } from "@/components/ui/button"
 import { BrandingHead } from "@/lib/branding"
@@ -25,6 +26,7 @@ function Root() {
     <>
       <TvInput />
       <BrandingHead />
+      <ProviderResult />
       <Outlet />
     </>
   )

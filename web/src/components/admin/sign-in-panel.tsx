@@ -5,6 +5,7 @@ import { toast } from "sonner"
 import { $api, fetchClient, unwrap } from "@/api/client"
 import type { components } from "@/api/schema"
 import { meQuery } from "@/api/session"
+import { ProviderSettings } from "@/components/admin/provider-settings"
 import { Button } from "@/components/ui/button"
 import {
   Field,
@@ -165,6 +166,8 @@ export function SignInPanel() {
           ]}
         />
       </div>
+
+      <ProviderSettings />
 
       {paused.length > 0 && (
         <section className="flex max-w-4xl flex-col gap-2">

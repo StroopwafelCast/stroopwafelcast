@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -142,7 +143,7 @@ public static class OidcEndpoints
         }
     }
 
-    private static async Task<RedirectHttpResult> CallbackAsync(string? code, string? state, string? error, string? iss, HttpContext http,
+    private static async Task<RedirectHttpResult> CallbackAsync(string? code, string? state, string? error, [FromQuery(Name = "error_description")] string? description, string? iss, HttpContext http,
         StroopwafelCastDbContext db, HomeNetwork homeNetwork, OidcSettingsStore store, OidcClient client, SignInSettingsStore signIn,
         IDataProtectionProvider protection, KnownDevices knownDevices, Devices devices, UserSessions sessions, ILoggerFactory loggers, CancellationToken ct)
     {
@@ -155,7 +156,7 @@ public static class OidcEndpoints
             return Back(kept, "expired");
         if (error is not null || string.IsNullOrEmpty(code) || (iss is not null && iss != settings.Issuer))
         {
-            log.LogWarning("Sign-in through {Provider} didn't finish: {Problem}", settings.Name, SignInLog.Name(error ?? "no code"));
+            log.LogWarning("Sign-in through {Provider} didn't finish: {Problem}", settings.Name, SignInLog.Name(error is null ? "no code" : $"{error} {description}"));
             return Back(kept, error == "access_denied" ? "denied" : "failed");
         }
 

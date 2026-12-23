@@ -27,13 +27,18 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
+import { signInProblem } from "@/lib/sign-in-provider"
 import { codeOfRedirect } from "@/lib/sign-in-code"
 import { cleanCode, needsCode } from "@/lib/two-factor"
 import { changeServer, inXboxApp, useTv } from "@/lib/tv/tv-mode"
 import { useTvAutoFocus } from "@/lib/tv/use-tv-autofocus"
 
 export const Route = createFileRoute("/login")({
-  validateSearch: (search: Record<string, unknown>): { redirect?: string } => ({
+  validateSearch: (
+    search: Record<string, unknown>
+  ): { redirect?: string; provider?: string } => ({
+    // What went wrong at the sign-in provider (lib/sign-in-provider.ts).
+    provider: typeof search.provider === "string" ? search.provider : undefined,
     redirect:
       typeof search.redirect === "string" && search.redirect.startsWith("/")
         ? search.redirect
@@ -50,12 +55,15 @@ export const Route = createFileRoute("/login")({
 
 function LoginPage() {
   const branding = useBranding()
-  const { redirect: redirectTo } = Route.useSearch()
+  const { redirect: redirectTo, provider: providerResult } = Route.useSearch()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const tv = useTv()
   // Codes are for home unless Administration → Sign-in allows them from anywhere (docs/sign-in-security.md).
-  const codes = useQuery(setupStatusQuery).data?.codeSignIn ?? false
+  const status = useQuery(setupStatusQuery).data
+  const codes = status?.codeSignIn ?? false
+  // Not on a TV: a provider's page has no controller support, and a code does the same there.
+  const provider = tv ? null : (status?.provider ?? null)
   // A phone that scanned a TV's QR, signed out here: the app can approve the code instead.
   const appCode = codeOfRedirect(redirectTo)
   // The TV layout starts on a code (typing a password with a controller is the worst part); elsewhere it's a button.
@@ -67,7 +75,9 @@ function LoginPage() {
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [rememberMe, setRememberMe] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(
+    signInProblem(providerResult, status?.provider ?? "the provider")
+  )
   const [pending, setPending] = useState(false)
   // The password was right, and the account has two-factor authentication: its code comes next.
   const [codeStep, setCodeStep] = useState(false)
@@ -108,6 +118,22 @@ function LoginPage() {
             ? err.message
             : "Sign-in failed."
       )
+    }
+  }
+
+  const signInWithProvider = async () => {
+    setPending(true)
+    setError(null)
+    try {
+      const { url } = await unwrap(
+        fetchClient.POST("/api/auth/provider", {
+          body: { redirect: redirectTo, rememberMe },
+        })
+      )
+      window.location.assign(url)
+    } catch (err) {
+      setPending(false)
+      setError(err instanceof Error ? err.message : "Sign-in failed.")
     }
   }
 
@@ -232,6 +258,18 @@ function LoginPage() {
                 {pending && <Spinner data-icon="inline-start" />}
                 Sign in
               </Button>
+              {provider && (
+                <Button
+                  type="button"
+                  size="lg"
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() => void signInWithProvider()}
+                  className="w-full"
+                >
+                  Sign in with {provider}
+                </Button>
+              )}
               {codes && (
                 <Button
                   type="button"

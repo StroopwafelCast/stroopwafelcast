@@ -28,6 +28,7 @@
 
 ## Other ways to sign in
 
+- **Through a provider:** no second step here, also when it is required. The provider asks its own ([Signing in through a provider](sign-in-provider.md)).
 - **With a code from a TV:** no second step. The person who approves it is signed in already ([Sign in with a code](sign-in-with-a-code.md)).
 - **Music apps:** no second step, because Subsonic has none. Their app password gives only the music API.
 - **Administrators away from home:** Administration → Sign-in → Administrators has **From anywhere with two-factor authentication** (`AdminsFromAnywhere` with `AdminsNeedTwoFactor`). An administrator without it gets the answer of a wrong password.

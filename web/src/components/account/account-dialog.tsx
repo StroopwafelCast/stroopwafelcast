@@ -5,6 +5,10 @@ import { Devices } from "@/components/account/devices"
 import { ListenBrainz } from "@/components/account/listenbrainz"
 import { MusicApps } from "@/components/account/music-apps"
 import { ChangePassword } from "@/components/account/password"
+import {
+  myProviderQuery,
+  ProviderLink,
+} from "@/components/account/provider-link"
 import { Profile } from "@/components/account/profile"
 import { TwoFactorSettings } from "@/components/account/two-factor-settings"
 import {
@@ -36,6 +40,9 @@ export function AccountDialog({
   onTabChange: (tab: AccountTab | null) => void
 }) {
   const offers = useQuery(navigationQuery()).data
+  const mine = useQuery({ ...myProviderQuery(), enabled: tab !== null }).data
+  // Without one they sign in through the provider, which asks its own second step.
+  const hasPassword = mine?.hasPassword ?? true
   return (
     <Dialog
       open={tab !== null}
@@ -54,8 +61,12 @@ export function AccountDialog({
             {/* On a small phone they scroll. */}
             <TabsList className="w-full shrink-0 [scrollbar-width:none] justify-start overflow-x-auto *:px-1 sm:*:px-1.5 [&::-webkit-scrollbar]:hidden">
               <TabsTrigger value="profile">Profile</TabsTrigger>
-              <TabsTrigger value="password">Password</TabsTrigger>
-              <TabsTrigger value="two-factor">Two-factor</TabsTrigger>
+              <TabsTrigger value="password">
+                {hasPassword ? "Password" : "Sign-in"}
+              </TabsTrigger>
+              {hasPassword && (
+                <TabsTrigger value="two-factor">Two-factor</TabsTrigger>
+              )}
               <TabsTrigger value="devices">Devices</TabsTrigger>
               {offers?.musicApps && (
                 <TabsTrigger value="subsonic">Subsonic API</TabsTrigger>
@@ -68,7 +79,12 @@ export function AccountDialog({
               <Profile />
             </Panel>
             <Panel value="password">
-              <Again>{(again) => <ChangePassword onDone={again} />}</Again>
+              <div className="flex flex-col gap-6">
+                {hasPassword && (
+                  <Again>{(again) => <ChangePassword onDone={again} />}</Again>
+                )}
+                {mine?.provider && <ProviderLink mine={mine} />}
+              </div>
             </Panel>
             <Panel value="two-factor">
               <Again>{(again) => <TwoFactorSettings onDone={again} />}</Again>

@@ -67,6 +67,7 @@ export {
   PlayStoreIcon,
   Shield01Icon as SignInIcon,
   SecurityCheckIcon as TwoFactorIcon,
+  Unlink01Icon as UnlinkIcon,
   MusicNoteSquare01Icon as SongsIcon,
   MinimizeScreenIcon as ExitFullScreenIcon,
   NextIcon,
