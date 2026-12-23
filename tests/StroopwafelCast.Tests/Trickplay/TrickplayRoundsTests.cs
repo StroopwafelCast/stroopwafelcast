@@ -153,6 +153,38 @@ public sealed class TrickplayRoundsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_thumbnail_shows_the_keyframe_before_its_moment_not_the_next_one()
+    {
+        // A keyframe every 10 s: red, green, blue.
+        var clip = Path.Combine(_dir, "far.mkv");
+        await RunAsync([
+            "-v", "error", "-f", "lavfi", "-i", "color=red:s=320x180:r=5:d=10", "-f", "lavfi", "-i", "color=lime:s=320x180:r=5:d=10",
+            "-f", "lavfi", "-i", "color=blue:s=320x180:r=5:d=10", "-filter_complex", "[0][1][2]concat=n=3,format=yuv420p",
+            "-c:v", "libx264", "-g", "50", "-keyint_min", "50", "-sc_threshold", "0", "-bf", "3", clip,
+        ]);
+        var filters = TrickplayPlan.Filters(Video, 320, 180);
+        var key = await RunAsync(TrickplayPlan.CopyArguments(clip, Video, 15));
+        var alone = await RunAsync(TrickplayPlan.FrameArguments(filters), key);
+        var usual = await RunAsync(TrickplayPlan.Arguments(clip, Video, 15, filters));
+        foreach (var picture in new[] { alone, usual })
+        {
+            Assert.Equal(320 * 180 * 4, picture.Length);
+            Assert.True(picture[0] < 50 && picture[1] > 200 && picture[2] < 50, $"rgb {picture[0]} {picture[1]} {picture[2]}");
+        }
+    }
+
+    private static async Task<byte[]> RunAsync(IEnumerable<string> args, byte[]? input = null)
+    {
+        using var process = Process.Start(new ProcessStartInfo(new FfmpegLocator(FfmpegDir()).FfmpegPath!, args) { RedirectStandardInput = true, RedirectStandardOutput = true })!;
+        if (input is not null) await process.StandardInput.BaseStream.WriteAsync(input, Ct);
+        process.StandardInput.Close();
+        using var output = new MemoryStream();
+        await process.StandardOutput.BaseStream.CopyToAsync(output, Ct);
+        await process.WaitForExitAsync(Ct);
+        return output.ToArray();
+    }
+
+    [Fact]
     public async Task What_someone_plays_gets_both_rounds_first()
     {
         _service.Prefer(_files[0]);
