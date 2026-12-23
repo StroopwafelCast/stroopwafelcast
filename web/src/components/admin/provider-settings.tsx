@@ -3,6 +3,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { $api, ApiError, fetchClient, unwrap, type Schemas } from "@/api/client"
 import { setupStatusQuery } from "@/api/session"
+import {
+  myProviderQuery,
+  ProviderLink,
+} from "@/components/account/provider-link"
 import { CopyText } from "@/components/copy-text"
 import {
   AlertDialog,
@@ -46,6 +50,10 @@ const NONE = "none"
 /** Administration → Sign-in: the OpenID Connect provider people can sign in through (docs/sign-in-provider.md). */
 export function ProviderSettings() {
   const settings = useQuery(query())
+  const mine = useQuery({
+    ...myProviderQuery(),
+    enabled: !!settings.data?.provider,
+  }).data
   return (
     <section className="flex max-w-xl flex-col gap-2">
       <h3 className="text-xs font-medium">Sign-in provider</h3>
@@ -61,6 +69,10 @@ export function ProviderSettings() {
         <p className="text-xs text-muted-foreground">
           The provider couldn&apos;t be loaded.
         </p>
+      )}
+      {/* Administrators aren't matched by username: here nobody forgets to link their own. */}
+      {settings.data?.provider && mine?.provider && !mine.linkedAs && (
+        <ProviderLink mine={mine} title="Your account" />
       )}
     </section>
   )
@@ -83,6 +95,7 @@ function ProviderForm({ saved }: { saved: Saved | null }) {
   const done = (provider: Saved | null) => {
     queryClient.setQueryData(query().queryKey, { provider })
     void queryClient.invalidateQueries(setupStatusQuery)
+    void queryClient.invalidateQueries(myProviderQuery())
   }
   const save = useMutation({
     mutationFn: () =>

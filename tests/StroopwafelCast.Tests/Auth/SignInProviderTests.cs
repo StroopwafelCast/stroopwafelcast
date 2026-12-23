@@ -182,6 +182,52 @@ public sealed class SignInProviderTests : IAsyncLifetime
         Assert.Equal("/login?provider=not-linked", await SignInAsync(Browser()));
     }
 
+    private static async Task<string?> PendingAsync(HttpClient browser) =>
+        (await browser.GetFromJsonAsync<JsonElement>("/api/auth/provider/pending", Ct)).GetProperty("name").GetString();
+
+    private static Task<HttpResponseMessage> PasswordAsync(HttpClient browser, string password = Password, bool link = true) =>
+        browser.PostAsJsonAsync("/api/auth/login", new { username = "bakker", password, rememberMe = true, linkProvider = link }, Ct);
+
+    [Fact]
+    public async Task Someone_refused_links_by_signing_in_with_their_password()
+    {
+        (_provider.Username, _provider.Subject) = ("voordeurbaas", "p-9");
+        var browser = Browser();
+        Assert.Null(await PendingAsync(browser));
+        Assert.Equal("/login?provider=not-linked", await SignInAsync(browser));
+        Assert.Equal("voordeurbaas", await PendingAsync(browser));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await PasswordAsync(browser, "not the passphrase")).StatusCode);
+        Assert.Null((await UserAsync("bakker")).OidcSubject);
+        (await PasswordAsync(browser)).EnsureSuccessStatusCode();
+        Assert.Equal("p-9", (await UserAsync("bakker")).OidcSubject);
+        Assert.Null(await PendingAsync(browser)); // once
+
+        var next = Browser();
+        Assert.Equal("/", await SignInAsync(next));
+        Assert.Equal("bakker", await WhoAsync(next));
+    }
+
+    [Fact]
+    public async Task A_password_alone_links_nobody()
+    {
+        (_provider.Username, _provider.Subject) = ("voordeurbaas", "p-9");
+        var browser = Browser();
+        // Without asking for it: signed in, not linked, and forgotten.
+        await SignInAsync(browser);
+        (await PasswordAsync(browser, link: false)).EnsureSuccessStatusCode();
+        Assert.Null((await UserAsync("bakker")).OidcSubject);
+        Assert.Null(await PendingAsync(browser));
+
+        // Cancelled: nothing to link, and not signed in either.
+        browser = Browser();
+        await SignInAsync(browser);
+        (await browser.DeleteAsync("/api/auth/provider/pending", Ct)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await PasswordAsync(browser)).StatusCode);
+        Assert.Null(await WhoAsync(browser));
+        Assert.Null((await UserAsync("bakker")).OidcSubject);
+    }
+
     [Fact]
     public async Task Linking_finishes_only_for_the_one_who_started_it()
     {

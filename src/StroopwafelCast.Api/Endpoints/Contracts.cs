@@ -20,7 +20,9 @@ public sealed record SetupRequest(string Username, string Password, string? Time
 
 /// <param name="Code">The authenticator app's code or a recovery code, for an account with two-factor authentication.
 /// Without it (or with a wrong one) the answer is 401 with the type <c>urn:stroopwafelcast:two-factor-code</c>.</param>
-public sealed record LoginRequest(string Username, string Password, bool RememberMe, string? Code = null);
+/// <param name="LinkProvider">Also link the provider's account that was just refused (<c>GET /api/auth/provider/pending</c>).
+/// 409 when it is no longer there.</param>
+public sealed record LoginRequest(string Username, string Password, bool RememberMe, string? Code = null, bool LinkProvider = false);
 
 /// <param name="DeviceName">What the app calls the device ("Pixel 8"), for the log; at most 64 characters are kept.</param>
 /// <param name="Code">As in <see cref="LoginRequest"/>.</param>

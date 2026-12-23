@@ -1220,6 +1220,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/provider/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PendingLinkResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/me/provider": {
         parameters: {
             query?: never;
@@ -10368,6 +10420,8 @@ export interface components {
             password: string;
             rememberMe: boolean;
             code?: null | string;
+            /** @default false */
+            linkProvider: boolean;
         };
         LogPage: {
             name: string;
@@ -10481,6 +10535,9 @@ export interface components {
             until: string;
             /** Format: int32 */
             pauses: number;
+        };
+        PendingLinkResponse: {
+            name: null | string;
         };
         PersonCredit: {
             item: components["schemas"]["ItemSummary"];

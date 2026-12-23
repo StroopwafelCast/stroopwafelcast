@@ -8,7 +8,10 @@
 
 - `User.OidcIssuer` and `OidcSubject` hold who someone is at the provider: its issuer, and their id there, which never changes. A unique index keeps one person at one account.
 - **The first time** (`OidcEndpoints.FindAsync`), an account with the same username is linked. After that only the id counts. Thus someone who is renamed keeps their account, and a new person with an old name does not get it.
-- **An administrator is never matched by username.** At some providers people choose their own username or register themselves, and "admin" would take the server over. An administrator links in Account → Password, with their password. Anyone can link this way.
+- **An administrator is never matched by username.** At some providers people choose their own username or register themselves, and "admin" would take the server over. An administrator links with their password. Anyone can link this way, in one of three places:
+  - **The sign-in page,** after the provider's button refused them. The callback keeps who it was in an encrypted cookie for 10 minutes (`GET` and `DELETE /api/auth/provider/pending`). The page names that account, and the password sign-in with `linkProvider` links it. A sign-in without `linkProvider` links nobody and forgets it, because on a shared computer it can be someone else's.
+  - **Administration → Sign-in,** under the provider, while one's own account is not linked.
+  - **Account → Password.**
 - A link to another issuer does not count, so another provider matches again.
 - **Accounts without a password:** an administrator leaves the password empty in Add user. `PasswordHash` is empty then, and every password check needs `User.HasPassword`. Such an account cannot be an administrator before it is linked. Its Account window has no Two-factor tab.
 - **Unlinking:** one's own in Account, with a password only. An administrator does it for others in Users, which also signs them out.

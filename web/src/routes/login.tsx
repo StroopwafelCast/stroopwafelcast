@@ -1,7 +1,7 @@
 import { useId, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router"
-import { ApiError, fetchClient, unwrap, type Me } from "@/api/client"
+import { $api, ApiError, fetchClient, unwrap, type Me } from "@/api/client"
 import { meQuery, setSession, setupStatusQuery } from "@/api/session"
 import {
   OpenInApp,
@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
+import { toast } from "sonner"
 import { signInProblem } from "@/lib/sign-in-provider"
 import { codeOfRedirect } from "@/lib/sign-in-code"
 import { cleanCode, needsCode } from "@/lib/two-factor"
@@ -75,9 +76,21 @@ function LoginPage() {
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [rememberMe, setRememberMe] = useState(true)
-  const [error, setError] = useState<string | null>(
-    signInProblem(providerResult, status?.provider ?? "the provider")
+  // Refused at the provider as not linked: signing in with a password links that account, unless they cancel.
+  const notLinked = providerResult === "not-linked"
+  const pendingLink = useQuery(
+    $api.queryOptions("get", "/api/auth/provider/pending", undefined, {
+      enabled: notLinked,
+      staleTime: 0,
+    })
   )
+  const linkName = (notLinked && pendingLink.data?.name) || null
+  const [ownError, setError] = useState<string | null>(null)
+  const error =
+    ownError ??
+    (linkName || pendingLink.isLoading
+      ? null
+      : signInProblem(providerResult, status?.provider ?? "the provider"))
   const [pending, setPending] = useState(false)
   // The password was right, and the account has two-factor authentication: its code comes next.
   const [codeStep, setCodeStep] = useState(false)
@@ -99,9 +112,16 @@ function LoginPage() {
     try {
       const me = await unwrap(
         fetchClient.POST("/api/auth/login", {
-          body: { username, password, rememberMe, code: twoFactorCode },
+          body: {
+            username,
+            password,
+            rememberMe,
+            code: twoFactorCode,
+            linkProvider: !!linkName,
+          },
         })
       )
+      if (linkName) toast.success(`${linkName} linked`)
       await signedIn(me)
     } catch (err) {
       setPending(false)
@@ -119,6 +139,16 @@ function LoginPage() {
             : "Sign-in failed."
       )
     }
+  }
+
+  const cancelLink = async () => {
+    await fetchClient.DELETE("/api/auth/provider/pending").catch(() => {})
+    setError(null)
+    await navigate({
+      to: "/login",
+      search: { redirect: redirectTo },
+      replace: true,
+    })
   }
 
   const signInWithProvider = async () => {
@@ -190,9 +220,13 @@ function LoginPage() {
     <AuthLayout>
       <Card>
         <CardHeader>
-          <CardTitle>Sign in</CardTitle>
+          <CardTitle className="break-words">
+            {linkName ? `Link ${linkName} to your account` : "Sign in"}
+          </CardTitle>
           <CardDescription>
-            Welcome back to {branding.name ?? PRODUCT_NAME}.
+            {linkName
+              ? "Sign in with your password once."
+              : `Welcome back to ${branding.name ?? PRODUCT_NAME}.`}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -256,9 +290,20 @@ function LoginPage() {
                 className="w-full"
               >
                 {pending && <Spinner data-icon="inline-start" />}
-                Sign in
+                {linkName ? "Link and sign in" : "Sign in"}
               </Button>
-              {provider && (
+              {linkName && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={pending}
+                  onClick={() => void cancelLink()}
+                  className="w-full"
+                >
+                  Cancel
+                </Button>
+              )}
+              {provider && !linkName && (
                 <Button
                   type="button"
                   size="lg"
@@ -270,7 +315,7 @@ function LoginPage() {
                   Sign in with {provider}
                 </Button>
               )}
-              {codes && (
+              {codes && !linkName && (
                 <Button
                   type="button"
                   variant="ghost"

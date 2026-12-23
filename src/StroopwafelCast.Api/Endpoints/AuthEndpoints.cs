@@ -1,5 +1,7 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.DataProtection;
 using StroopwafelCast.Api.Auth;
+using StroopwafelCast.Api.Auth.Oidc;
 using StroopwafelCast.Api.Infrastructure;
 using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Data;
@@ -172,12 +174,18 @@ public static class AuthEndpoints
     private static async Task<Results<Ok<MeResponse>, ProblemHttpResult>> Login(
         LoginRequest request, StroopwafelCastDbContext db, IPasswordHasher<User> hasher, HttpContext http, HomeNetwork homeNetwork,
         SignInGuard guard, KnownDevices knownDevices, SignInSettingsStore settingsStore, TwoFactor twoFactor, UserSessions sessions,
-        Devices devices, ILoggerFactory loggers, CancellationToken ct)
+        Devices devices, OidcSettingsStore provider, IDataProtectionProvider protection, ILoggerFactory loggers, CancellationToken ct)
     {
         var log = SignInLog.Of(loggers);
+        var link = request.LinkProvider ? await OidcEndpoints.PendingAsync(http, provider, protection, ct) : null;
+        if (request.LinkProvider && link is null)
+            return TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, title: "That took too long. Sign in with the provider again.");
         var check = await CheckPasswordAsync(request.Username, request.Password, request.Code, db, hasher, http, homeNetwork, guard,
             knownDevices, settingsStore, twoFactor, sessions, log, ct);
         if (check.User is not { } user) return check.Problem!;
+        if (link is not null && !await OidcEndpoints.LinkPersonAsync(db, user, link, log, ct))
+            return TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, title: "That account is linked to someone else here.");
+        OidcEndpoints.ForgetPending(http);
 
         // Signing in again on a device that is signed in: the old session ends with its cookie.
         if (Devices.Of(http.User) is { } before) await devices.EndAsync(http.User.GetUserId(), before, ct);

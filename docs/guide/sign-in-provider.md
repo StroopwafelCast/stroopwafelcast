@@ -61,11 +61,12 @@ their watch history.
 
 ## Administrators
 
-An administrator links their account themselves:
+An administrator links their account themselves, once. Right after you save the provider, select **Link…** next to
+**Your account** and type your password.
 
-1. Sign in with your password.
-2. Select your name at the top right, and go to **Account** → **Password**.
-3. Select **Link…** and type your password.
+Did you skip that? Then use the button of your provider on the sign-in page. It asks for your StroopwafelCast username
+and password once, and links the accounts. This also works for people with another username at your provider. You can
+also link in **Account** → **Password**.
 
 Keep your password. You need it when your provider doesn't work.
 

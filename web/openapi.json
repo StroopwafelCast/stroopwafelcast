@@ -861,6 +861,35 @@
         }
       }
     },
+    "/api/auth/provider/pending": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingLinkResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/auth/me/provider": {
       "get": {
         "tags": [
@@ -12905,6 +12934,10 @@
               "null",
               "string"
             ]
+          },
+          "linkProvider": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -13346,6 +13379,20 @@
           "pauses": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "PendingLinkResponse": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

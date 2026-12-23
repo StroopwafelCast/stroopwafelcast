@@ -32,6 +32,9 @@ public sealed record ProviderSignInResponse(string Url);
 /// <param name="LinkedAs">One's name there; null when the account isn't linked to it.</param>
 public sealed record MyProviderResponse(string? Provider, string? LinkedAs, bool HasPassword);
 
+/// <param name="Name">Who the provider signed in and nobody here is linked to, or null.</param>
+public sealed record PendingLinkResponse(string? Name);
+
 /// <param name="HasSecret">The secret itself is never given.</param>
 public sealed record ProviderSettingsResponse(string Preset, string Name, string Issuer, string ClientId, bool HasSecret);
 
@@ -49,6 +52,10 @@ public static class OidcEndpoints
     private const string CookieName = "stroopwafelcast.provider";
     private const string CookiePath = "/api/auth/provider";
     private static readonly TimeSpan AttemptLifetime = TimeSpan.FromMinutes(15);
+    // Someone refused as not linked, until they sign in with their password. All of /api/auth: signing in reads it.
+    private const string PendingCookieName = "stroopwafelcast.provider-link";
+    private const string PendingCookiePath = "/api/auth";
+    private static readonly TimeSpan PendingLifetime = TimeSpan.FromMinutes(10);
 
     private sealed record Kept(OidcAttempt Attempt, string Redirect, bool RememberMe, Guid? Link);
 
@@ -56,6 +63,16 @@ public static class OidcEndpoints
     {
         auth.MapPost("/provider", StartAsync).AllowAnonymous().RequireRateLimiting(AuthEndpoints.LoginRateLimitPolicy);
         auth.MapGet("/provider/callback", CallbackAsync).AllowAnonymous().ExcludeFromDescription();
+        auth.MapGet("/provider/pending", async (HttpContext http, OidcSettingsStore store, IDataProtectionProvider protection, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            return new PendingLinkResponse(await PendingAsync(http, store, protection, ct) is { } person ? NameOf(person) : null);
+        }).AllowAnonymous();
+        auth.MapDelete("/provider/pending", (HttpContext http) =>
+        {
+            ForgetPending(http);
+            return TypedResults.NoContent();
+        }).AllowAnonymous();
         auth.MapGet("/me/provider", MineAsync).RequireAuthorization();
         auth.MapPost("/me/provider", LinkAsync).RequireAuthorization().RequireRateLimiting(AuthEndpoints.LoginRateLimitPolicy);
         auth.MapDelete("/me/provider", UnlinkAsync).RequireAuthorization();
@@ -134,6 +151,7 @@ public static class OidcEndpoints
             var (url, attempt) = await client.StartAsync(settings, $"{http.Request.Scheme}://{http.Request.Host}{CallbackPath}", ct);
             var kept = Protector(protection).Protect(JsonSerializer.Serialize(new Kept(attempt, redirect, rememberMe, link)), AttemptLifetime);
             http.Response.Cookies.Append(CookieName, kept, CookieOptions(http, AttemptLifetime));
+            ForgetPending(http);
             return TypedResults.Ok(new ProviderSignInResponse(url));
         }
         catch (OidcException ex)
@@ -176,9 +194,7 @@ public static class OidcEndpoints
             // The one who started linking, still signed in here.
             if (http.User.Identity?.IsAuthenticated != true || http.User.GetUserId() != link || await db.Users.FindAsync([link], ct) is not { } mine)
                 return Back(kept, "expired");
-            if (!await StoreLinkAsync(db, mine, person, ct)) return Back(kept, "taken");
-            log.LogInformation("Linked {Username} to {Person} at {Provider}", mine.Username, SignInLog.Name(person.Username ?? person.Subject), settings.Name);
-            return Back(kept, "linked");
+            return Back(kept, await LinkPersonAsync(db, mine, person, log, ct) ? "linked" : "taken");
         }
 
         var atHome = homeNetwork.IsHome(http);
@@ -188,6 +204,8 @@ public static class OidcEndpoints
         {
             log.LogWarning("Refused {Person} of {Provider} from {Address} ({Where}): not linked to an account", SignInLog.Name(person.Username ?? person.Subject),
                 settings.Name, address, SignInLog.Where(atHome));
+            http.Response.Cookies.Append(PendingCookieName, PendingProtector(protection).Protect(JsonSerializer.Serialize(person), PendingLifetime),
+                PendingCookieOptions(http, PendingLifetime));
             return Back(kept, "not-linked");
         }
         if (user.IsAdmin && !atHome && !(await signIn.GetAsync(ct)).AdminsFromAnywhere)
@@ -222,6 +240,38 @@ public static class OidcEndpoints
         // A link to a provider this server had before doesn't count.
         var user = await db.Users.SingleOrDefaultAsync(u => u.NormalizedUsername == normalized && !u.IsAdmin && (u.OidcIssuer == null || u.OidcIssuer != person.Issuer), ct);
         return user is not null && await StoreLinkAsync(db, user, person, ct) ? user : null;
+    }
+
+    /// <summary>
+    /// Who the provider just signed in in this browser without an account here. Only a request that asks for it links
+    /// them: on a shared computer it can be someone else than the one who types a password.
+    /// </summary>
+    internal static async Task<OidcPerson?> PendingAsync(HttpContext http, OidcSettingsStore store, IDataProtectionProvider protection, CancellationToken ct)
+    {
+        if (http.Request.Cookies[PendingCookieName] is not { Length: > 0 } value || await store.GetAsync(ct) is not { } settings) return null;
+        try
+        {
+            var person = JsonSerializer.Deserialize<OidcPerson>(PendingProtector(protection).Unprotect(value));
+            return person?.Issuer == settings.Issuer ? person : null;
+        }
+        catch (Exception ex) when (ex is CryptographicException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    internal static void ForgetPending(HttpContext http)
+    {
+        if (http.Request.Cookies.ContainsKey(PendingCookieName))
+            http.Response.Cookies.Append(PendingCookieName, "", PendingCookieOptions(http, TimeSpan.Zero));
+    }
+
+    /// <summary>False when another account is linked to this person.</summary>
+    internal static async Task<bool> LinkPersonAsync(StroopwafelCastDbContext db, User user, OidcPerson person, ILogger log, CancellationToken ct)
+    {
+        if (!await StoreLinkAsync(db, user, person, ct)) return false;
+        log.LogInformation("Linked {Username} to {Person} at the sign-in provider", user.Username, NameOf(person));
+        return true;
     }
 
     /// <summary>False when another account is linked to this person.</summary>
@@ -282,6 +332,14 @@ public static class OidcEndpoints
 
     private static ITimeLimitedDataProtector Protector(IDataProtectionProvider protection) =>
         protection.CreateProtector("StroopwafelCast.ProviderSignIn.v1").ToTimeLimitedDataProtector();
+
+    private static ITimeLimitedDataProtector PendingProtector(IDataProtectionProvider protection) =>
+        protection.CreateProtector("StroopwafelCast.ProviderPendingLink.v1").ToTimeLimitedDataProtector();
+
+    private static CookieOptions PendingCookieOptions(HttpContext http, TimeSpan age) => new()
+    {
+        HttpOnly = true, SameSite = SameSiteMode.Strict, Secure = http.Request.IsHttps, IsEssential = true, Path = PendingCookiePath, MaxAge = age,
+    };
 
     private static Kept? Read(HttpContext http, IDataProtectionProvider protection)
     {

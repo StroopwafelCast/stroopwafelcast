@@ -18,8 +18,10 @@ export const myProviderQuery = () =>
 /** One's own link to the sign-in provider (docs/sign-in-provider.md), under the password. */
 export function ProviderLink({
   mine,
+  title,
 }: {
   mine: Schemas["MyProviderResponse"]
+  title?: string
 }) {
   const id = useId()
   const queryClient = useQueryClient()
@@ -91,7 +93,7 @@ export function ProviderLink({
   return (
     <div className="flex items-center justify-between gap-3">
       <div className="min-w-0 text-xs" data-testid="provider-link">
-        <p className="font-medium">{mine.provider}</p>
+        <p className="font-medium">{title ?? mine.provider}</p>
         <p className="truncate text-muted-foreground">
           {mine.linkedAs ? `Linked as ${mine.linkedAs}` : "Not linked"}
         </p>
