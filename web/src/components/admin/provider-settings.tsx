@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { $api, ApiError, fetchClient, unwrap, type Schemas } from "@/api/client"
 import { setupStatusQuery } from "@/api/session"
-import { CopyButton } from "@/components/copy-text"
+import { CopyText } from "@/components/copy-text"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -67,7 +67,6 @@ export function ProviderSettings() {
 }
 
 function ProviderForm({ saved }: { saved: Saved | null }) {
-  const id = useId()
   const queryClient = useQueryClient()
   const [presetId, setPresetId] = useState(saved ? saved.preset : NONE)
   const preset = presetOf(presetId)
@@ -151,25 +150,7 @@ function ProviderForm({ saved }: { saved: Saved | null }) {
         </Select>
         {presetId !== NONE && (
           <>
-            <Field>
-              <FieldLabel htmlFor={`${id}-redirect`}>Redirect URL</FieldLabel>
-              <div className="flex gap-1">
-                <Input
-                  id={`${id}-redirect`}
-                  readOnly
-                  value={redirectUrl()}
-                  className="font-mono"
-                  onFocus={(e) => e.target.select()}
-                />
-                <CopyButton
-                  label="Redirect URL"
-                  value={redirectUrl()}
-                  select={() =>
-                    document.getElementById(`${id}-redirect`)?.focus()
-                  }
-                />
-              </div>
-            </Field>
+            <CopyText label="Redirect URL" value={redirectUrl()} />
             <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
               <TextField
                 label="Address"
