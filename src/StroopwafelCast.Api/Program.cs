@@ -357,6 +357,13 @@ builder.Services.AddSingleton<SignInGuard>();
 builder.Services.AddSingleton<KnownDevices>();
 builder.Services.AddSingleton<SetupCode>();
 builder.Services.AddSingleton<SignInSettingsStore>();
+builder.Services.AddSingleton<StroopwafelCast.Api.Auth.Oidc.OidcSettingsStore>();
+builder.Services.AddSingleton<StroopwafelCast.Api.Auth.Oidc.OidcClient>();
+builder.Services.AddHttpClient(StroopwafelCast.Api.Auth.Oidc.OidcClient.HttpClientName, c =>
+{
+    c.Timeout = TimeSpan.FromSeconds(15);
+    c.MaxResponseContentBufferSize = 1024 * 1024;
+}).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton<TwoFactor>();
 builder.Services.AddSingleton<AppTokens>();
 builder.Services.AddSingleton<Devices>();

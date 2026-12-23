@@ -6,7 +6,7 @@
   - With each code a secret (32 random bytes, Base64Url) only the device that asked has: it polls with it, so seeing the code on a screen isn't enough to take the session.
   - A code lasts **10 minutes** and is **used once**: a poll that hears Approved, Denied or Expired removes it.
   - At most **100** wait at a time (503 after that), at most **50** of them from away from home; new codes are rate-limited **10 a minute per address** (policy `sign-in-codes`, apart from `login` so password sign-ins don't use it up).
-  - **At home only** by default (2026-12-03, [Sign-in security](sign-in-security.md)): away from the home network a new code needs Administration → Sign-in's "From anywhere" and HTTPS (403 otherwise), so bots can't fill the waiting codes or start one to send someone to approve.
+  - **At home only** by default (2026-12-03, [Sign-in security](sign-in-security.md)): away from the home network a new code needs Administration → Users → Security's "From anywhere" and HTTPS (403 otherwise), so bots can't fill the waiting codes or start one to send someone to approve.
   - Someone who looks up or approves **10 wrong codes in 10 minutes** is stopped for the rest of those 10 minutes (429), per person; a code is 31⁶ ≈ 887 million.
   - The device (`DeviceName.Of` its user agent: "StroopwafelCast app on Xbox", "Edge on Windows"), its IP address and its network (`ClientNetwork.Of`, its /24 or /64) are kept to show the approver.
 - **API** (`Endpoints/CodeSignInEndpoints.cs`, under `/api/auth`):

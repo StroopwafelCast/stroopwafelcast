@@ -14,7 +14,19 @@ public sealed class User
     /// </summary>
     public string DisplayName { get; set; } = "";
 
+    /// <summary>Empty: they sign in through the sign-in provider only (docs/sign-in-provider.md).</summary>
     public string PasswordHash { get; set; } = "";
+
+    public bool HasPassword => PasswordHash.Length > 0;
+
+    /// <summary>
+    /// Who they are at the sign-in provider: its issuer and their id there, which never changes. Null: not linked.
+    /// </summary>
+    public string? OidcIssuer { get; set; }
+    public string? OidcSubject { get; set; }
+
+    /// <summary>Their name there at the last sign-in, to show.</summary>
+    public string? OidcName { get; set; }
 
     /// <summary>
     /// Changes with the password, so signing in elsewhere stops working once it's reset (the cookie carries the stamp

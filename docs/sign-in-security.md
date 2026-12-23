@@ -1,7 +1,7 @@
 # Sign-in security (servers on the internet)
 
 - **What** (the user's ask, 2026-12-03, for a demo server the Xbox Store's reviewer signs in to: a fresh VPS, the image behind Caddy with HTTPS): bots try passwords on anything open to the internet. Before this, password sign-in was 10 tries a minute per address (the `login` rate limit), so a botnet over many addresses wasn't limited at all, nothing was logged, setup was open until the first account, and anyone could start sign-in codes.
-- **The user's choices:** sign-in codes and administrators' passwords at home only by default, each with a setting in Administration → **Sign-in**, shown as radio buttons with a line under each option (the user's ask); passwords of at least 12 characters (the user's call, 2026-12-03; 8 before) and common ones refused (a list in the app, offline); away from home, signing in needs HTTPS. A VPS has no home network, so setup away from home takes a code from the log, `HomeNetworks=none` makes no one home, and devices that signed in before are never paused.
+- **The user's choices:** sign-in codes and administrators' passwords at home only by default, each with a setting in Administration → **Users** → **Security**, shown as radio buttons with a line under each option (the user's ask); passwords of at least 12 characters (the user's call, 2026-12-03; 8 before) and common ones refused (a list in the app, offline); away from home, signing in needs HTTPS. A VPS has no home network, so setup away from home takes a code from the log, `HomeNetworks=none` makes no one home, and devices that signed in before are never paused.
 
 ## The home network
 
@@ -17,6 +17,7 @@
 | First-run setup (`POST /api/setup`) | as before | HTTPS and the setup code (`SetupCode`), else 403 / 400 on `setupCode` |
 | Password sign-in (`POST /api/auth/login`) | as before | HTTPS (403 "Away from home, sign in over HTTPS."), the account not paused, administrators only with "From anywhere" |
 | The phone app's token (`POST /api/auth/token`, [Phone app](phone-app.md)) | as before | the same as password sign-in (the checks are shared) |
+| Sign-in through a provider (`POST /api/auth/provider`, [Signing in through a provider](sign-in-provider.md)) | as before | HTTPS, administrators only with "From anywhere" |
 | New sign-in code (`POST /api/auth/codes`) | as before | HTTPS and "From anywhere" (403 "Signing in with a code only works at home. Use a password."); at most 50 of the 100 waiting codes |
 | Approving a code, music apps, sessions | unchanged | unchanged |
 
@@ -26,7 +27,7 @@
 ## Administrators away from home
 
 - Two-factor authentication, who must have it, and the choice **From anywhere with two-factor authentication** for administrators: [Two-factor authentication](two-factor.md).
-- `SignInSettings.AdminsFromAnywhere` (default off). The password is checked first, then a right password for an administrator away from home is treated as a wrong one: the same 401, counted towards the pause, so a bot can't tell it guessed right. The log says `Refused administrator {Username} from {Address}: administrators sign in at home only (Administration → Sign-in)`. Away from home with the setting off, every 401 reads "Invalid username or password. Administrators can only sign in at home." (the rule isn't secret; which accounts are administrators is).
+- `SignInSettings.AdminsFromAnywhere` (default off). The password is checked first, then a right password for an administrator away from home is treated as a wrong one: the same 401, counted towards the pause, so a bot can't tell it guessed right. The log says `Refused administrator {Username} from {Address}: administrators sign in at home only (Administration → Users → Security)`. Away from home with the setting off, every 401 reads "Invalid username or password. Administrators can only sign in at home." (the rule isn't secret; which accounts are administrators is).
 
 ## The pause (`Api/Auth/SignInGuard.cs`, in memory)
 
@@ -64,15 +65,19 @@ Lines that stay the same, for fail2ban or CrowdSec (the guide's filter matches `
 - `Sign-in failed for {Username} from {Address} (outside|home|outside, paused)` (Warning)
 - `Music app sign-in failed for {Username|(API key)} from {Address} (outside|home)` (Warning; only when a password or key was checked, not while `SubsonicThrottle` blocks the address, so at most 10 a minute per address)
 - `Setup refused from {Address}: wrong setup code` (Warning)
+- `Refused {Person} of {Provider} from {Address} ({Where}): not linked to an account`, `Sign-in through {Provider} doesn't work: {Problem}` (Warning)
 - `Paused password sign-in for {Username} from outside until {Until}: too many wrong passwords` (Warning)
 - `Signed {Username} in from {Address} ({Where})`, `Signed {Username} in on {Device} from {Address} with a code`, `Signed {Username} in on {Device} from {Address} ({Where}) in the app`, `Set up by {Username} from {Address}` (Information)
 
 Typed usernames are logged with control characters replaced (no forged lines) and cut at 64 (`SignInLog.Name`); the address is the client's, IPv4 unwrapped.
 
-## Administration → Sign-in
+## Administration → Users → Security
 
 - `GET /api/admin/sign-in` (admins): `settings`, `you` (address, atHome), `paused` (key, username, until, pauses), `failures` (newest first). `PUT /api/admin/sign-in` the settings (`ServerSetting` `signIn`, `SignInSettingsStore`, cached). `POST /api/admin/sign-in/unpause {key}`: 204, 404 when it isn't paused.
-- `components/admin/sign-in-panel.tsx`, under People: This device, three radio groups (shadcn `radio-group`, added for this) saved as picked, Paused accounts with Unpause (when any), Failed sign-ins (When, Name, Address, Where, With); refetched every 10 s.
+- `components/admin/sign-in-panel.tsx`, and `users-tabs.tsx` (on `panel-tabs.tsx`, the row of tabs inside a panel, also for Live TV's Recording), which has the four tabs of Administration → Users (the user's ask): Users, Security, Authentication provider and Failed sign-ins. The address keeps the tab as `?part=`, so linking comes back to Authentication provider. The old `?tab=sign-in` opens Security. Refetched every 10 s.
+  - **Security** (`?part=security`): This device, and three radio groups (shadcn `radio-group`, added for this) saved as picked.
+  - **Authentication provider** (`?part=provider`): [Signing in through a provider](sign-in-provider.md). Saving **StroopwafelCast authentication** removes the provider, after a question.
+  - **Failed sign-ins** (`?part=failed`): Paused accounts with Unpause (when any), and the list (When, Name, Address, Where, With). The tab shows how many accounts are paused.
 
 ## Other hardening
 

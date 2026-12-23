@@ -39,7 +39,7 @@ The rest of this guidance lives in `docs/`, one file per subject. Read the "Star
 | [api-conventions.md](docs/api-conventions.md) | Generated API types, build-time side effects, JSON, status codes and validation, CSRF, UTC times, read-only media folders. |
 | [ui-rules.md](docs/ui-rules.md) | Density, motion, shadcn components, ScrollRow, the home-screen app, safe areas, text fields on touch screens, icons, data fetching. |
 | [plan.md](docs/plan.md) | The plan: context, the stack and its versions, the data model, and every milestone (M0–M20) with the user's choices. |
-| [guide/](docs/guide/README.md) | The user guide people get (not for Claude), published on stroopwafelcast.org: installing, Windows, updating, TrueNAS, Synology, video conversion, away from home, libraries and file names, watching, DVDs, music, music apps, live TV, recording, radio, the sticks, the TV, people, name and logo, open-source parts. |
+| [guide/](docs/guide/README.md) | The user guide people get (not for Claude), published on stroopwafelcast.org: installing, Windows, updating, TrueNAS, Synology, video conversion, away from home, libraries and file names, watching, DVDs, music, music apps, live TV, recording, radio, the sticks, the TV, people, signing in with Authentik and others, name and logo, open-source parts. |
 
 ### Libraries
 
@@ -93,8 +93,9 @@ The rest of this guidance lives in `docs/`, one file per subject. Read the "Star
 |---|---|
 | [tv-layout.md](docs/tv-layout.md) | The 10-foot layout: telling an Xbox, controller input, spatial navigation, toolbars, sounds, layout scale, button glyphs, the players, the controller test page. |
 | [sign-in-with-a-code.md](docs/sign-in-with-a-code.md) | Signing a TV in with a code a signed-in phone approves: the codes, their limits, the API, the sign-in page and `/link`, phishing. |
-| [sign-in-security.md](docs/sign-in-security.md) | Servers on the internet: the home network (`HomeNetworks`, and when it fails open), what's kept for home (setup with a code from the log, codes, administrators, HTTPS), the per-account pause and known devices, common passwords, the sign-in log lines for fail2ban, Administration → Sign-in, the security headers. |
+| [sign-in-security.md](docs/sign-in-security.md) | Servers on the internet: the home network (`HomeNetworks`, and when it fails open), what's kept for home (setup with a code from the log, codes, administrators, HTTPS), the per-account pause and known devices, common passwords, the sign-in log lines for fail2ban, Administration → Users → Security, the security headers. |
 | [two-factor.md](docs/two-factor.md) | Two-factor authentication: authenticator codes and recovery codes, who must have it, the API, the pause after wrong codes, the command for a locked-out administrator. |
+| [sign-in-provider.md](docs/sign-in-provider.md) | Signing in through OpenID Connect (Authentik, Authelia, Keycloak, Pocket ID): matching and linking accounts, accounts without a password, the flow and the ID token, what differs between providers, the tests. |
 | [devices.md](docs/devices.md) | The devices people are signed in on: what is kept, signing one out, sessions from before, Sign out everywhere, the notice of a new sign-in for administrators. |
 | [third-party-licenses.md](docs/third-party-licenses.md) | About → Open-source licenses: the web app's list from the build (Vite plugin), the server's from its deps.json and the notices the build copies, the programs in the image, the fallback texts and the fail-on-missing rule, the page and its TV scrolling. |
 | [discovery.md](docs/discovery.md) | Finding the server on the network: why Docker's bridge needs a scan, the server's id, the UDP answer, the Xbox app's broadcast and scan. |
