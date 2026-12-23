@@ -6,9 +6,8 @@ namespace StroopwafelCast.Core.Trickplay;
 
 /// <summary>
 /// Seek previews (trickplay), pure: which moments of a video get a thumbnail, their size, and the ffmpeg that grabs
-/// one. One ffmpeg per thumbnail, on the CPU: it seeks to the keyframe at or before the moment and decodes only that
-/// (~0.1 s for an episode, ~0.4 s for a 47 GB film on the NAS); reading a whole file took longer, and starting CUDA costs
-/// more than one keyframe.
+/// one, on the CPU: the keyframe at or before the moment, decoded alone. Reading a whole file took longer, and starting
+/// CUDA costs more than one keyframe.
 /// </summary>
 public static class TrickplayPlan
 {
@@ -73,7 +72,8 @@ public static class TrickplayPlan
 
     /// <summary>
     /// ffmpeg's arguments for the thumbnail at <paramref name="at"/> (file-relative seconds): raw RGBA on stdout.
-    /// <paramref name="quick"/>: open without reading into the file (<see cref="QuickOpen"/>).
+    /// <paramref name="quick"/>: open without reading into the file (<see cref="QuickOpen"/>). <c>passthrough</c> keeps a
+    /// keyframe from before the moment, which ffmpeg otherwise drops for the next one; <c>low_delay</c> gives it at once.
     /// </summary>
     public static List<string> Arguments(string path, ProbeStream video, double at, string filters, bool quick = false)
     {
@@ -81,15 +81,44 @@ public static class TrickplayPlan
         [
             "-nostdin", "-hide_banner", "-v", "error",
             "-noaccurate_seek", "-ss", at.ToString("0.###", CultureInfo.InvariantCulture), "-skip_frame", "nokey",
+            "-threads", "1", "-flags", "low_delay",
         ];
         if (quick) args.AddRange(["-probesize", "32768", "-analyzeduration", "0"]);
         args.AddRange([
             "-i", $"file:{path}",
-            "-map", $"0:{video.Index}", "-frames:v", "1", "-an", "-sn", "-dn",
+            "-map", $"0:{video.Index}", "-frames:v", "1", "-an", "-sn", "-dn", "-fps_mode", "passthrough",
             "-vf", filters, "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1",
         ]);
         return args;
     }
+
+    /// <summary>
+    /// Whether a thumbnail is made from its keyframe alone: one ffmpeg copies it out (<see cref="CopyArguments"/>), another
+    /// decodes it (<see cref="FrameArguments"/>). A decoder that reads the file itself holds its first picture back until
+    /// it has more of the film (2–25 MB read instead of about 1), and with some HEVC gives a later keyframe first. Not for
+    /// a turned picture: the copy may lose the turn.
+    /// </summary>
+    public static bool OneFrame(string? container, ProbeStream video) => QuickOpen(container) && (video.Rotation ?? 0) == 0;
+
+    /// <summary>ffmpeg's arguments to copy the keyframe at or before <paramref name="at"/> to stdout, as Matroska: it keeps the
+    /// colours' and Dolby Vision's descriptions, which the file may have only in its header.</summary>
+    public static List<string> CopyArguments(string path, ProbeStream video, double at) =>
+    [
+        "-nostdin", "-hide_banner", "-v", "error",
+        "-noaccurate_seek", "-ss", at.ToString("0.###", CultureInfo.InvariantCulture), "-probesize", "32768", "-analyzeduration", "0",
+        "-i", $"file:{path}",
+        "-map", $"0:{video.Index}", "-c", "copy", "-frames:v", "1", "-an", "-sn", "-dn", "-f", "matroska", "pipe:1",
+    ];
+
+    /// <summary>ffmpeg's arguments to make a thumbnail of the keyframe on stdin (<see cref="CopyArguments"/>): raw RGBA on stdout.</summary>
+    public static List<string> FrameArguments(string filters) =>
+    [
+        "-hide_banner", "-v", "error", "-threads", "1", "-f", "matroska", "-i", "pipe:0",
+        "-map", "0:v:0", "-frames:v", "1", "-vf", filters, "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1",
+    ];
+
+    /// <summary>How many thumbnails are made at the same time while nobody watches: half the processor's cores, at most 4.</summary>
+    public static int AtOnce(int cores) => Math.Clamp(cores / 2, 1, 4);
 
     /// <summary>
     /// ffmpeg's arguments for a disc title's thumbnail: the title from the VOBU at or before the moment on stdin
