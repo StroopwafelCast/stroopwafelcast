@@ -272,7 +272,12 @@ public sealed class MigrationTests : IDisposable
             var playlist = new M3uSource { Name = "List", Location = "http://iptv.test/tv.m3u" };
             var server = new M3uSource { Name = "Server", Location = "http://tvh.test", Kind = PlaylistKind.Tvheadend };
             var tuner = new TunerSource { Name = "Stick", DeviceKey = "sim:t", DeviceName = "Made-up stick", ChannelCount = 2 };
-            var radio = new RadioTunerSource { Name = "Radio stick", DeviceKey = "sim:r", DeviceName = "Made-up stick", StationCount = 2 };
+            // In SQL: today's RadioTunerSource has columns that came later.
+            var radio = Guid.CreateVersion7();
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO RadioTunerSources (Id, Name, DeviceKey, DeviceName, ScanFm, ScanDab, CreatedAt, StationCount)
+                VALUES ({radio}, 'Radio stick', 'sim:r', 'Made-up stick', 1, 1, {start}, 2)
+                """);
             TvChannel Channel(string name, bool hidden, M3uSource? list = null) =>
                 new() { Name = name, StreamUrl = name, Hidden = hidden, M3uSourceId = list?.Id, TunerSourceId = list is null ? tuner.Id : null };
             var gone = Channel("Stick deleted", true);
@@ -282,9 +287,9 @@ public sealed class MigrationTests : IDisposable
                 ChannelId = channel.Id, ChannelName = channel.Name, Title = "Show", TitleKey = "show", Status = status,
                 ProgrammeStartUtc = start, ProgrammeEndUtc = start.AddHours(1),
             };
-            db.AddRange(playlist, server, tuner, radio, gone, kept, Channel("List deleted", true, playlist), Channel("Server deleted", true, server),
-                new RadioStation { RadioTunerSourceId = radio.Id, Name = "Station", StreamUrl = "pi:4001" },
-                new RadioStation { RadioTunerSourceId = radio.Id, Name = "Station deleted", StreamUrl = "pi:4002", Hidden = true },
+            db.AddRange(playlist, server, tuner, gone, kept, Channel("List deleted", true, playlist), Channel("Server deleted", true, server),
+                new RadioStation { RadioTunerSourceId = radio, Name = "Station", StreamUrl = "pi:4001" },
+                new RadioStation { RadioTunerSourceId = radio, Name = "Station deleted", StreamUrl = "pi:4002", Hidden = true },
                 Planned(gone, RecordingStatus.Scheduled), Planned(gone, RecordingStatus.Done), Planned(kept, RecordingStatus.Scheduled),
                 new RecordingRule { Title = "Show", TitleKey = "show", ChannelId = gone.Id, ChannelName = gone.Name },
                 new RecordingRule { Title = "Other", TitleKey = "other", ChannelId = gone.Id, ChannelName = gone.Name, AnyChannel = true });
