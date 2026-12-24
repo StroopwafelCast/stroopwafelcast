@@ -16,6 +16,7 @@ import {
 import {
   RADIO_PATHS,
   radioAdminStationsQuery,
+  radioScanQuery,
   radioSourcesQuery,
   radioStreamsQuery,
 } from "@/api/queries"
@@ -77,6 +78,7 @@ import {
   RadioIcon,
   SystemIcon,
 } from "@/lib/icons"
+import { forgetScan, openScan } from "@/lib/open-scan"
 import { usePlatform } from "@/lib/use-platform"
 import { cn } from "@/lib/utils"
 
@@ -114,9 +116,25 @@ export function RadioPanel() {
   } | null>(null)
   const [tunerDialog, setTunerDialog] = useState<{
     tuner?: RadioTuner
-    antenna?: boolean
+    step?: "antenna" | "scan"
     server?: boolean
   } | null>(null)
+  // A scan this tab had open before it was loaded again.
+  const [resume, setResume] = useState(() => openScan("radio")?.id ?? null)
+  const resumed = useQuery({
+    ...radioScanQuery(resume ?? ""),
+    enabled: !!resume && !tunerDialog,
+  })
+  useEffect(() => {
+    if (resumed.isError) forgetScan("radio")
+  }, [resumed.isError])
+  const resumedTuner =
+    resume && resumed.data
+      ? sources.data?.tuners.find((t) => t.id === resume)
+      : undefined
+  const shownTuner =
+    tunerDialog ??
+    (resumedTuner ? { tuner: resumedTuner, step: "scan" as const } : null)
 
   const refresh = useMutation({
     mutationFn: ({ kind, id }: { kind: "Playlist" | "Tuner"; id: string }) =>
@@ -131,12 +149,21 @@ export function RadioPanel() {
               params: { path: { id } },
             })
           ),
-    onSuccess: () => {
+    onSuccess: (_, { kind, id }) => {
       for (const path of ["/api/radio/sources", "/api/system/tasks"])
         void queryClient.invalidateQueries({ queryKey: ["get", path] })
+      const tuner = tuners.find((t) => t.id === id)
+      if (kind === "Tuner" && tuner) setTunerDialog({ tuner, step: "scan" })
     },
-    onError: (e) =>
-      toast.error(problemMessage(e, "Couldn't start the refresh")),
+    onError: (e, { kind }) =>
+      toast.error(
+        problemMessage(
+          e,
+          kind === "Tuner"
+            ? "Couldn't start the scan"
+            : "Couldn't start the refresh"
+        )
+      ),
   })
   const remove = useMutation({
     mutationFn: ({ kind, id }: { kind: "Playlist" | "Tuner"; id: string }) =>
@@ -248,7 +275,7 @@ export function RadioPanel() {
               refreshLabel: `Scan ${t.name} again`,
               onRefresh: () => refresh.mutate({ kind: "Tuner", id: t.id }),
               onAntenna: t.connected
-                ? () => setTunerDialog({ tuner: t, antenna: true })
+                ? () => setTunerDialog({ tuner: t, step: "antenna" })
                 : undefined,
               onEdit: () => setTunerDialog({ tuner: t }),
               onRemove: () =>
@@ -261,12 +288,14 @@ export function RadioPanel() {
       <StationsTable />
 
       <RadioTunerDialog
-        open={!!tunerDialog}
-        tuner={tunerDialog?.tuner}
-        antenna={tunerDialog?.antenna}
-        server={tunerDialog?.server}
+        open={!!shownTuner}
+        tuner={shownTuner?.tuner}
+        step={shownTuner?.step}
+        server={shownTuner?.server}
+        onScan={(tuner) => setTunerDialog({ tuner, step: "scan" })}
         onClose={() => {
           setTunerDialog(null)
+          setResume(null)
           invalidateRadio(queryClient)
         }}
       />

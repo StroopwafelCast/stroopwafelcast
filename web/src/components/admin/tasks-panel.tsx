@@ -235,17 +235,19 @@ export function TasksPanel() {
                       <NextRun task={t} now={tasks.dataUpdatedAt} />
                     </TableCell>
                     <TableCell className="py-0.5 text-right">
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        disabled={
-                          t.state !== "Idle" ||
-                          (run.isPending && run.variables === t.key)
-                        }
-                        onClick={() => run.mutate(t.key)}
-                      >
-                        Run now
-                      </Button>
+                      {t.canRun && (
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          disabled={
+                            t.state !== "Idle" ||
+                            (run.isPending && run.variables === t.key)
+                          }
+                          onClick={() => run.mutate(t.key)}
+                        >
+                          Run now
+                        </Button>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}

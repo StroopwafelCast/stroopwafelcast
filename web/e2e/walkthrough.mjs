@@ -2535,10 +2535,21 @@ await page.waitForTimeout(1500)
 await shot("27-radio-tuner-scanning")
 await tunerAdd.getByTestId("radio-scan-done").waitFor({ timeout: 180000 })
 const scanText = await tunerAdd.getByTestId("radio-scan-done").innerText()
-if (!/Found 5 stations: FM 4, DAB\+ 4 \(3 on both\)/.test(scanText))
+if (!/^5 stations: FM 4, DAB\+ 4 \(3 on both\)/.test(scanText))
   throw new Error(`radio scan summary: ${scanText}`)
+// Nothing is ticked, so nothing is added until someone picks.
+if (!(await tunerAdd.getByRole("button", { name: /^Add/ }).isDisabled()))
+  throw new Error("the scan ticked stations by itself")
+// The list is complete now; the logos come in until the progress is gone.
+await tunerAdd
+  .getByTestId("radio-scan")
+  .waitFor({ state: "detached", timeout: 120000 })
+await tunerAdd.getByRole("button", { name: "Select all of 11C" }).click()
+await tunerAdd.getByRole("button", { name: "Add 3 stations" }).waitFor()
+await tunerAdd.getByRole("button", { name: "Select all", exact: true }).click()
 await shot("28-radio-tuner-done")
-await tunerAdd.getByRole("button", { name: "Done" }).click()
+await tunerAdd.getByRole("button", { name: "Add 5 stations" }).click()
+await tunerAdd.waitFor({ state: "detached" })
 const stationRow = (name) =>
   page.getByTestId("admin-stations").getByRole("row").filter({ hasText: name })
 // 12C comes in weak (SNR 6 dB): two bars on its badge.
@@ -2548,7 +2559,7 @@ await stationRow("NPO Radio 1")
   .waitFor()
 await stationRow("NPO Radio 1").filter({ hasText: "98.9 MHz" }).waitFor()
 step(
-  "radio tuner: antenna placed with a live signal, scanned, FM and DAB+ merged into one station each (5 stations, 3 on both)"
+  "radio tuner: antenna placed with a live signal, scanned, FM and DAB+ merged into one station each (5 stations, 3 on both), and picked"
 )
 
 // The DAB+ stations have the logos their slideshow sent; Regio FM (FM only) has its initials.

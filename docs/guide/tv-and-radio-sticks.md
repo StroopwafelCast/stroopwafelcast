@@ -28,10 +28,13 @@ These are the low-cost, generic radio sticks (RTL2832U).
 3. Run `docker compose up -d`. StroopwafelCast also finds a stick that you connect later.
 4. Go to Administration → **Radio** → **Add** → **RTL-SDR stick**. Choose the stick, the bands and your antenna.
 5. Place the antenna as the drawing shows. Move it until the signal is as strong as possible.
-6. Select **Scan for stations**.
+6. Select **Scan for stations**. The stations appear in a list while the scan runs. Keep the window open.
+7. Select the stations that you want, or **Select all**. Then select **Add**.
+
+A station with **No sound** is too weak to play. Move the antenna, or do not add the station.
 
 If you move the antenna later, select the antenna icon next to the tuner. You see the signal again, and a new scan
-finds the stations. Nobody can listen to the stick during this time.
+finds the stations. Nobody can listen to the stick during this time. A new scan keeps the stations that you have.
 
 While a channel or station of a stick plays, bars next to its name show the signal. Turn the antenna to get more bars.
 

@@ -2,6 +2,7 @@ import { useState } from "react"
 import { useMutation } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { ApiError, fetchClient, unwrap, type RadioTuner } from "@/api/client"
+import { discardRadioScan } from "@/components/admin/radio-scan-view"
 import { RadioTunerWizard } from "@/components/admin/radio-tuner-wizard"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -23,35 +24,57 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
+import { openScan } from "@/lib/open-scan"
 
 /**
  * Administration → Radio → Add ▾ → RTL-SDR stick: the wizard. With `tuner`: rename it or change its bands (a change of
- * bands scans again), or with `antenna` too, the wizard from its antenna on.
+ * bands scans again), or with a `step` too, the wizard from there. A scan runs only while this is open.
  */
 export function RadioTunerDialog({
   open,
   tuner,
-  antenna,
+  step,
   server,
+  onScan,
   onClose,
 }: {
   open: boolean
   tuner?: RadioTuner
-  antenna?: boolean
+  step?: "antenna" | "scan"
   /** Adds an RTL-TCP server, not a stick in this server. */
   server?: boolean
+  /** The tuner scans again: show it. */
+  onScan: (tuner: RadioTuner) => void
   onClose: () => void
 }) {
+  const edit = tuner && !step
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent
-        className={tuner && !antenna ? "sm:max-w-md" : "sm:max-w-xl"}
-      >
-        {tuner && !antenna ? (
-          <EditForm tuner={tuner} onDone={onClose} />
+    <Dialog
+      open={open}
+      // A click beside it must not throw a scan of minutes away.
+      disablePointerDismissal={!edit}
+      onOpenChange={(o) => {
+        if (o) return
+        const scan = openScan("radio")
+        if (scan) void discardRadioScan(scan.id).catch(() => {})
+        onClose()
+      }}
+    >
+      <DialogContent className={edit ? "sm:max-w-md" : "sm:max-w-xl"}>
+        {edit ? (
+          <EditForm
+            tuner={tuner}
+            onDone={(scans) => (scans ? onScan(tuner) : onClose())}
+          />
         ) : (
           open && (
-            <RadioTunerWizard tuner={tuner} server={server} onClose={onClose} />
+            <RadioTunerWizard
+              key={step}
+              tuner={tuner}
+              scan={step === "scan"}
+              server={server}
+              onClose={onClose}
+            />
           )
         )}
       </DialogContent>
@@ -96,7 +119,8 @@ function EditForm({
   onDone,
 }: {
   tuner: RadioTuner
-  onDone: () => void
+  /** With true when it scans again, for its other bands. */
+  onDone: (scans: boolean) => void
 }) {
   const [name, setName] = useState(tuner.name)
   const [fm, setFm] = useState(tuner.fm)
@@ -121,12 +145,8 @@ function EditForm({
       )
     },
     onSuccess: () => {
-      toast.success(
-        fm !== tuner.fm || dab !== tuner.dab
-          ? "Saved; scanning again…"
-          : "Saved"
-      )
-      onDone()
+      toast.success("Saved")
+      onDone(fm !== tuner.fm || dab !== tuner.dab)
     },
   })
   const error = save.error instanceof ApiError ? save.error : null
