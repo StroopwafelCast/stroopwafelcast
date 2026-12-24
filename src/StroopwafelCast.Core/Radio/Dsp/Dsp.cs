@@ -105,6 +105,42 @@ public sealed class Decimator
     }
 }
 
+/// <summary>A real signal at one and a half times its rate (32 to 48 kHz), streaming; blocks of an even length.</summary>
+public sealed class UpThreeHalves
+{
+    private const int Taps = 96;
+
+    // One long low-pass at three times the rate, a third of it for each of the three places between two samples; turned around for Dot.
+    private static readonly float[][] Phases = MakePhases();
+
+    private float[] _buffer = new float[Taps - 1];
+
+    private static float[][] MakePhases()
+    {
+        var whole = Fir.LowPass(3 * Taps, 0.475, 3);
+        var phases = new float[3][];
+        for (var p = 0; p < 3; p++)
+        {
+            phases[p] = new float[Taps];
+            for (var t = 0; t < Taps; t++) phases[p][Taps - 1 - t] = 3 * whole[3 * t + p];
+        }
+        return phases;
+    }
+
+    public void Process(ReadOnlySpan<float> input, Span<float> output)
+    {
+        const int history = Taps - 1;
+        if (_buffer.Length != history + input.Length) Array.Resize(ref _buffer, history + input.Length);
+        input.CopyTo(_buffer.AsSpan(history));
+        for (var n = 0; n < input.Length * 3 / 2; n++)
+        {
+            var (at, phase) = Math.DivRem(2 * n, 3);
+            output[n] = Fir.Dot(_buffer.AsSpan(at, Taps), Phases[phase]);
+        }
+        _buffer.AsSpan(input.Length, history).CopyTo(_buffer);
+    }
+}
+
 /// <summary>A complex signal (separate I and Q) through the same decimating FIR.</summary>
 public sealed class ComplexDecimator(float[] taps, int factor)
 {

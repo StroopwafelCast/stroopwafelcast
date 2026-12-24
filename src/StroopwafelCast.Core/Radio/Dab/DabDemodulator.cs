@@ -7,7 +7,7 @@ namespace StroopwafelCast.Core.Radio.Dab;
 /// <summary>
 /// From a stick's samples to DAB frames: finds the null symbol, then the exact start and frequency from the phase reference
 /// symbol, and gives the 75 data symbols of each frame as soft bits. Each frame is measured on its own (it's all in memory
-/// before it's demodulated), so a jump in time or frequency costs a frame, not a new search.
+/// before it's demodulated), so a jump in time or frequency costs a frame or two.
 /// </summary>
 /// <param name="onFrame">Gets the frame's soft bits (<see cref="DabMode.DataSymbols"/> × <see cref="DabMode.SymbolBits"/>; positive for a 0).</param>
 public sealed class DabDemodulator(Action<sbyte[]> onFrame)
@@ -16,7 +16,8 @@ public sealed class DabDemodulator(Action<sbyte[]> onFrame)
     private const int Margin = DabMode.Guard / 2; // where in the guard interval a window starts, before the paths are known
     private const int Reach = 1024; // samples kept on both sides of a frame, for a start that moved
     private const double PeakOverMean = 4; // of the channel's impulse response, to be a phase reference symbol
-    private const int LostFrames = 3; // bad ones in a row before the search starts again
+    private const double Copied = 0.4; // how much of the usual likeness a guard interval must have to its symbol's end
+    private const double LikeReference = 0.15; // the phase steps between carriers, to be a phase reference symbol
     private const int LevelBlock = 64;
     private const float Smooth = 0.3f; // how much a frame counts in a carrier's strength and noise (measured: a slower one misses changes)
     private const float SoftScale = 20; // puts a bit that is just readable at about the middle of the range
@@ -28,9 +29,9 @@ public sealed class DabDemodulator(Action<sbyte[]> onFrame)
     private int _length;
     private bool _locked;
     private int _start; // of the phase reference symbol (with its guard interval) in the buffer
-    private int _bad;
     private double _hz; // the frequency correction
     private float _meanI, _meanQ;
+    private byte? _half;
 
     // One symbol's, reused.
     private readonly float[] _re = new float[DabMode.Useful];
@@ -52,6 +53,9 @@ public sealed class DabDemodulator(Action<sbyte[]> onFrame)
     private readonly float[] _power = new float[DabMode.Useful];
     private readonly float[] _squares = new float[DabMode.Useful];
 
+    // How much each symbol's guard interval is like the end it was copied from (0-1).
+    private readonly double[] _likeness = new double[DabMode.Symbols];
+
     /// <summary>Whether the last frame was where it was expected.</summary>
     public bool Locked => _locked;
 
@@ -69,7 +73,20 @@ public sealed class DabDemodulator(Action<sbyte[]> onFrame)
     /// <summary>Takes unsigned 8-bit I/Q in any chunk size.</summary>
     public void Process(ReadOnlySpan<byte> iq)
     {
-        while (iq.Length > 1)
+        if (iq.IsEmpty) return;
+        if (_half is { } i)
+        {
+            // Half a sample was left over.
+            _half = null;
+            Process([i, iq[0]]);
+            iq = iq[1..];
+        }
+        if (iq.Length % 2 != 0)
+        {
+            _half = iq[^1];
+            iq = iq[..^1];
+        }
+        while (iq.Length > 0)
         {
             var n = Math.Min(iq.Length / 2, DabMode.Frame);
             Append(iq[..(2 * n)]);
@@ -126,7 +143,6 @@ public sealed class DabDemodulator(Action<sbyte[]> onFrame)
             return true;
         }
         _locked = true;
-        _bad = 0;
         return true;
     }
 
@@ -165,32 +181,27 @@ public sealed class DabDemodulator(Action<sbyte[]> onFrame)
         // Within ±500 Hz from the guard intervals of this symbol and the next, then whole kHz from the reference phases.
         var fraction = Fraction(2);
         var best = 0.0;
-        var second = 0.0;
         var shift = 0;
         Transform(_start + Margin, fraction, _re, _im);
         for (var s = -MaxCarrierShift; s <= MaxCarrierShift; s++)
         {
             var match = ReferenceMatch(s);
-            if (match > best)
-            {
-                second = best;
-                best = match;
-                shift = s;
-            }
-            else second = Math.Max(second, match);
+            if (match <= best) continue;
+            best = match;
+            shift = s;
         }
-        if (best < 2 * second) return false;
+        if (best < LikeReference) return false;
         _hz = fraction + 1000 * shift;
         return Place();
     }
 
     /// <summary>
     /// How well the symbol in <see cref="_re"/> has the reference's steps in phase from carrier to carrier, <paramref name="shift"/>
-    /// carriers up. Steps don't mind a start that is some samples off.
+    /// carriers up (0–1; noise gives a few hundredths). Steps don't mind a start that is some samples off.
     /// </summary>
     private double ReferenceMatch(int shift)
     {
-        double re = 0, im = 0;
+        double re = 0, im = 0, all = 0;
         var reference = DabMode.Reference;
         for (var k = -DabMode.Carriers / 2; k < DabMode.Carriers / 2; k++)
         {
@@ -199,6 +210,7 @@ public sealed class DabDemodulator(Action<sbyte[]> onFrame)
             var b = (a + 1) & (DabMode.Useful - 1);
             var stepRe = _re[b] * _re[a] + _im[b] * _im[a];
             var stepIm = _im[b] * _re[a] - _re[b] * _im[a];
+            all += Math.Sqrt(stepRe * stepRe + stepIm * stepIm);
             switch ((reference[(k + 1) & (DabMode.Useful - 1)] - reference[k & (DabMode.Useful - 1)]) & 3)
             {
                 case 0: re += stepRe; im += stepIm; break;
@@ -207,7 +219,7 @@ public sealed class DabDemodulator(Action<sbyte[]> onFrame)
                 default: re -= stepIm; im += stepRe; break;
             }
         }
-        return Math.Sqrt(re * re + im * im);
+        return all > 0 ? Math.Sqrt(re * re + im * im) / all : 0;
     }
 
     // ---- A frame ----------------------------------------------------------------------------------------------------
@@ -224,11 +236,11 @@ public sealed class DabDemodulator(Action<sbyte[]> onFrame)
         var fraction = Fraction(DabMode.Symbols);
         // The same frequency, whichever side of ±500 Hz the guard intervals give.
         _hz = fraction + 1000 * Math.Round((_hz - fraction) / 1000);
-        if (Place()) _bad = 0;
-        else if (++_bad >= LostFrames)
+        if (!Place())
         {
+            // Samples were lost, or it's another channel now: look for a start from here.
             _locked = false;
-            Drop(Math.Max(0, _start - Reach));
+            Drop(Math.Max(0, _start - Reach - DabMode.Null));
             return true;
         }
         Demodulate();
@@ -248,14 +260,19 @@ public sealed class DabDemodulator(Action<sbyte[]> onFrame)
         double re = 0, im = 0;
         for (var s = 0; s < symbols; s++)
         {
+            double symbolRe = 0, symbolIm = 0;
             var at = _start + s * DabMode.Symbol + Margin / 2;
             const int n = DabMode.Guard - Margin;
             var i0 = _i.AsSpan(at, n);
             var q0 = _q.AsSpan(at, n);
             var i1 = _i.AsSpan(at + DabMode.Useful, n);
             var q1 = _q.AsSpan(at + DabMode.Useful, n);
-            re += Fir.Dot(i0, i1) + Fir.Dot(q0, q1);
-            im += Fir.Dot(i0, q1) - Fir.Dot(q0, i1);
+            symbolRe += Fir.Dot(i0, i1) + Fir.Dot(q0, q1);
+            symbolIm += Fir.Dot(i0, q1) - Fir.Dot(q0, i1);
+            var power = Fir.Dot(i0, i0) + Fir.Dot(q0, q0) + Fir.Dot(i1, i1) + Fir.Dot(q1, q1);
+            _likeness[s] = power > 0 ? 2 * Math.Sqrt(symbolRe * symbolRe + symbolIm * symbolIm) / power : 0;
+            re += symbolRe;
+            im += symbolIm;
         }
         return Math.Atan2(im, re) / (2 * Math.PI) * DabMode.SampleRate / DabMode.Useful;
     }
@@ -376,8 +393,15 @@ public sealed class DabDemodulator(Action<sbyte[]> onFrame)
             var v = Math.Max(_m2[n] - h, _m2[n] * 1e-3f); // no carrier is worth endlessly much
             _weight[n] = v > 0 ? SoftScale * 2 * h / (v * (2 * h + v)) : 0;
         }
+        // Where samples were lost the symbols after it aren't where they should be, and look as sure as the others: they count as unknown.
+        var usual = _likeness.Order().ElementAt(DabMode.Symbols * 3 / 4);
         for (var s = 0; s < DabMode.DataSymbols; s++)
         {
+            if (_likeness[s + 1] < Copied * usual || _likeness[s] < Copied * usual)
+            {
+                _soft.AsSpan(s * DabMode.SymbolBits, DabMode.SymbolBits).Clear();
+                continue;
+            }
             var difRe = _difRe.AsSpan(s * carriers, carriers);
             var difIm = _difIm.AsSpan(s * carriers, carriers);
             var bitsRe = _soft.AsSpan(s * DabMode.SymbolBits, carriers);

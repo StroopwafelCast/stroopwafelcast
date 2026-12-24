@@ -174,6 +174,16 @@ public static class ConvolutionalCode
     /// <summary>Which of the last seven bits each output adds up, the newest in the lowest bit.</summary>
     internal static ReadOnlySpan<byte> Taps => [0b1101101, 0b1001111, 0b1010011, 0b1101101];
 
+    /// <summary>The four outputs for each content of the register.</summary>
+    private static readonly byte[] Outputs = MakeOutputs();
+
+    private static byte[] MakeOutputs()
+    {
+        var outputs = new byte[4 * 128];
+        for (var i = 0; i < outputs.Length; i++) outputs[i] = (byte)(BitOperations.PopCount((uint)(i / 4 & Taps[i % 4])) & 1);
+        return outputs;
+    }
+
     /// <summary>The code's sent bits (one per byte) of <paramref name="data"/>, as many as the protection says.</summary>
     public static byte[] Encode(ReadOnlySpan<byte> data, Protection protection)
     {
@@ -183,9 +193,12 @@ public static class ConvolutionalCode
         {
             var bit = i < protection.DataBits ? data[i / 8] >> (7 - i % 8) & 1 : 0;
             register = register << 1 & 0x7F | bit;
-            for (var p = 0; p < 4; p++) full[4 * i + p] = (byte)(BitOperations.PopCount((uint)(register & Taps[p])) & 1);
+            Outputs.AsSpan(4 * register, 4).CopyTo(full.AsSpan(4 * i, 4));
         }
-        return [.. protection.Positions.Select(at => full[at])];
+        var positions = protection.Positions;
+        var sent = new byte[positions.Length];
+        for (var i = 0; i < sent.Length; i++) sent[i] = full[positions[i]];
+        return sent;
     }
 }
 
