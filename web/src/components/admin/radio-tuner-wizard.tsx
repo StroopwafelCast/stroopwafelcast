@@ -479,6 +479,10 @@ function placing(antenna: Antenna, bands: Bands): [string, string][] {
               "Point one straight up and one straight down",
               "DAB+ is sent upright, so the antenna must be upright too.",
             ],
+            [
+              "Lead the cable away sideways",
+              "Next to the arms, it weakens the signal.",
+            ],
             window,
           ]
     case "whip":
