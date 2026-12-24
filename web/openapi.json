@@ -17466,6 +17466,16 @@
               "null",
               "string"
             ]
+          },
+          "item": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TaskItem"
+              }
+            ]
           }
         }
       },
@@ -17476,6 +17486,27 @@
           "Running",
           "Off"
         ]
+      },
+      "TaskItem": {
+        "required": [
+          "name",
+          "done",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "done": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "TaskResult": {
         "enum": [

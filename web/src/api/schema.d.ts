@@ -11610,9 +11610,17 @@ export interface components {
             /** Format: date-time */
             nextRunAt: null | string;
             next: null | string;
+            item?: null | components["schemas"]["TaskItem"];
         };
         /** @enum {unknown} */
         SystemTaskState: "Idle" | "Queued" | "Running" | "Off";
+        TaskItem: {
+            name: string;
+            /** Format: int32 */
+            done: number;
+            /** Format: int32 */
+            total: number;
+        };
         /** @enum {unknown} */
         TaskResult: "Ok" | "Partial" | "Failed" | null;
         ThirdPartyList: {

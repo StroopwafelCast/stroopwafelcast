@@ -394,18 +394,18 @@ public sealed class DvdMenuPreparer(
 
     private async Task PassAsync(CancellationToken ct)
     {
-        List<(Guid Id, string Path, long Size, DateTime Modified)> discs;
+        List<(Guid Id, string Title, string Path, long Size, DateTime Modified)> discs;
         HashSet<string> live;
         await using (var db = await dbFactory.CreateDbContextAsync(ct))
         {
             var files = await db.MediaFiles.AsNoTracking()
                     .Where(f => (f.Container == "dvd" || f.Container == "bluray") && f.MissingSince == null && f.ProbeError == null)
                     .Join(db.LibraryFolders.Where(l => !l.IsOffline), f => f.LibraryFolderId, l => l.Id,
-                        (f, l) => new { f.Id, f.Container, Folder = l.Path, f.RelativePath, f.Size, f.ModifiedAt })
+                        (f, l) => new { f.Id, f.Container, Folder = l.Path, f.RelativePath, f.Size, f.ModifiedAt, f.Item.Title })
                     .ToListAsync(ct);
             // A Blu-ray has no menus to prepare, only the pictures of its extras (DiscExtras).
             live = files.Select(f => Path.GetFileName(DirOf(f.Id, f.Size, f.ModifiedAt))).ToHashSet(StringComparer.Ordinal);
-            discs = files.Where(f => f.Container == "dvd").Select(f => (f.Id, Path.Combine(f.Folder, f.RelativePath), f.Size, f.ModifiedAt)).ToList();
+            discs = files.Where(f => f.Container == "dvd").Select(f => (f.Id, f.Title, Path.Combine(f.Folder, f.RelativePath), f.Size, f.ModifiedAt)).ToList();
         }
         Sweep(live);
 
@@ -413,7 +413,7 @@ public sealed class DvdMenuPreparer(
         var pages = 0;
         var failed = 0;
         var done = 0;
-        foreach (var (id, fullPath, size, modified) in discs)
+        foreach (var (id, title, fullPath, size, modified) in discs)
         {
             ct.ThrowIfCancellationRequested();
             run?.Report(done++, discs.Count);
@@ -422,9 +422,12 @@ public sealed class DvdMenuPreparer(
             {
                 var (source, disc) = catalog.Get(fullPath, size, modified);
                 var prepared = 0;
-                foreach (var cell in MenuCells(disc))
+                var cells = MenuCells(disc).ToList();
+                for (var i = 0; i < cells.Count; i++)
                 {
                     ct.ThrowIfCancellationRequested();
+                    run?.Item(title, i, cells.Count);
+                    var cell = cells[i];
                     if (File.Exists(Path.Combine(dir, $"cell-{cell.Key}.json"))) continue;
                     await PrepareGatedAsync(source, disc, cell, dir);
                     prepared++;

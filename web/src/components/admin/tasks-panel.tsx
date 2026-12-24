@@ -3,6 +3,7 @@ import { toast } from "sonner"
 import { $api, ApiError, fetchClient, unwrap, type Schemas } from "@/api/client"
 import { refreshScans } from "@/components/library/use-scans"
 import { Button } from "@/components/ui/button"
+import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import {
@@ -33,6 +34,47 @@ function NextRun({ task, now }: { task: Task; now: number }) {
     <span title={new Date(task.nextRunAt).toLocaleString()}>
       {formatRelative(task.nextRunAt)}
     </span>
+  )
+}
+
+/** A bar with what it's about and a percentage above it. */
+function Bar({
+  label,
+  done,
+  total,
+}: {
+  label: string
+  done: number
+  total: number
+}) {
+  const percent = Math.min(100, Math.floor((100 * done) / total))
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="flex justify-between gap-3 text-muted-foreground">
+        <span className="w-0 grow truncate" title={label}>
+          {label}
+        </span>
+        <span className="shrink-0 tabular-nums">{percent}%</span>
+      </p>
+      <Progress aria-label={label} value={percent} />
+    </div>
+  )
+}
+
+/** How far a running job is: the item it works on, when that takes a while, above the whole. */
+function TaskBars({ task }: { task: Task }) {
+  if (task.state !== "Running" || !task.total) return null
+  return (
+    <div className="mt-1.5 mb-1 flex max-w-md min-w-44 flex-col gap-1.5">
+      {!!task.item?.total && (
+        <Bar
+          label={task.item.name}
+          done={task.item.done}
+          total={task.item.total}
+        />
+      )}
+      <Bar label="Total" done={task.done ?? 0} total={task.total} />
+    </div>
   )
 }
 
@@ -104,6 +146,7 @@ export function TasksPanel() {
                           <span className="text-muted-foreground">Queued</span>
                         )}
                       </div>
+                      <TaskBars task={t} />
                     </TableCell>
                     <TableCell className="max-w-72">
                       {t.lastRunAt ? (

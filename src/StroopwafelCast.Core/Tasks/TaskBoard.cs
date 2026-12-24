@@ -16,8 +16,19 @@ public enum TaskResult
 /// <summary>How a background job's last run went.</summary>
 public sealed record TaskLastRun(DateTime StartedAt, DateTime FinishedAt, TaskResult Result, string? Summary);
 
-/// <summary>A run in progress: <c>Done</c> of <c>Total</c> (0 when it doesn't count); <c>Waiting</c> while another job has its turn.</summary>
-public sealed record TaskProgress(DateTime StartedAt, int Done, int Total, bool Waiting = false);
+/// <summary>What a run works on now (a video, a season, a disc), and how far that is: <c>Done</c> of <c>Total</c> steps.</summary>
+public sealed record TaskItem(string Name, int Done, int Total)
+{
+    /// <summary>A film's title, "Series S01E02" for an episode, "Series: Title" for what else a series has.</summary>
+    public static string NameOf(string title, string? series, int? season, int? episode) =>
+        series is null ? title : episode is { } e ? $"{series} S{season ?? 0:00}E{e:00}" : $"{series}: {title}";
+}
+
+/// <summary>
+/// A run in progress: <c>Done</c> of <c>Total</c> (0 when it doesn't count); <c>Waiting</c> while another job has its turn;
+/// <c>Item</c> for a job whose items take long enough to follow.
+/// </summary>
+public sealed record TaskProgress(DateTime StartedAt, int Done, int Total, bool Waiting = false, TaskItem? Item = null);
 
 /// <summary>
 /// What the background jobs without a row of their own (artwork downloads, artist lookups, DVD menus, recording
@@ -67,6 +78,11 @@ public sealed class TaskBoard
 
     internal void Report(string key, DateTime started, int done, int total) => _running[key] = new TaskProgress(started, done, total);
 
+    internal void Report(string key, TaskItem item)
+    {
+        if (_running.TryGetValue(key, out var progress)) _running[key] = progress with { Item = item };
+    }
+
     internal void Wait(string key)
     {
         if (_running.TryGetValue(key, out var progress)) _running[key] = progress with { Waiting = true };
@@ -115,7 +131,10 @@ public sealed class TaskRun(TaskBoard board, string key, DateTime started) : IDi
 {
     public void Report(int done, int total) => board.Report(key, started, done, total);
 
-    /// <summary>Shows it as queued until the next <see cref="Report"/>.</summary>
+    /// <summary>How far the item is that it works on, until the next <see cref="Report(int, int)"/>.</summary>
+    public void Item(string name, int done, int total) => board.Report(key, new TaskItem(name, done, total));
+
+    /// <summary>Shows it as queued until the next <see cref="Report(int, int)"/>.</summary>
     public void Wait() => board.Wait(key);
 
     public void Finish(TaskResult result, string? summary) => board.Finish(key, started, result, summary);

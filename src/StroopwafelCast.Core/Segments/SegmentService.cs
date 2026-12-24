@@ -244,7 +244,7 @@ public sealed class SegmentService(
                 continue;
             }
             run?.Report(done, Math.Max(total, done + next.Episodes.Count));
-            var outcome = await SeasonAsync(next, seasons, preferred, pass, ct);
+            var outcome = await SeasonAsync(next, seasons, preferred, pass, run, ct);
             if (outcome == Outcome.SetAside)
             {
                 todo.AddFirst(next);
@@ -355,15 +355,20 @@ public sealed class SegmentService(
 
     // ---- One season ----------------------------------------------------------------------------
 
-    private async Task<Outcome> SeasonAsync(Season season, List<Season> seasons, bool preferred, Pass pass, CancellationToken ct)
+    private async Task<Outcome> SeasonAsync(Season season, List<Season> seasons, bool preferred, Pass pass, TaskRun? run, CancellationToken ct)
     {
         var started = Stopwatch.GetTimestamp();
         var others = seasons.Where(s => s.SeriesId == season.SeriesId && s.Number != season.Number).ToList();
         var needed = new List<Candidate>(season.Episodes);
         if (season.Episodes.Count < 1 + SeasonSegments.Agreeing) needed.AddRange(Neighbours(season, others));
 
+        // Its sound is read first, then the picture where the intros and credits are, then the dark parts of the credits.
+        var step = 0;
+        var steps = needed.Count + 2 * season.Episodes.Count;
+        var name = season.Number < 0 ? season.Series : $"{season.Series} S{season.Number:00}";
         foreach (var c in needed)
         {
+            run?.Item(name, step++, steps);
             var dir = store.DirOf(c.Id, c.Size, c.Modified);
             if (SegmentStore.FailedLately(dir, DateTime.UtcNow)) continue;
             if (SegmentStore.ReadPrint(dir, "head") is not null && SegmentStore.ReadPrint(dir, "tail") is not null) continue;
@@ -394,6 +399,7 @@ public sealed class SegmentService(
             : cuts[id] = everyone.TryGetValue(id, out var e) ? SegmentStore.ReadCuts(store.DirOf(e.Id, e.Size, e.Modified)) ?? SceneCuts.None : SceneCuts.None;
         foreach (var d in decided)
         {
+            run?.Item(name, step++, steps);
             var c = season.Episodes.First(e => e.Id == d.FileId);
             if (c.Video is not { } video) continue;
             var dir = store.DirOf(c.Id, c.Size, c.Modified);
@@ -413,8 +419,10 @@ public sealed class SegmentService(
             (partners ?? []).Select(p => (CutsOf(p.FileId), p.Offset)).ToList();
 
         var rows = new List<MediaSegment>();
+        step = needed.Count + season.Episodes.Count; // an episode that couldn't be read isn't decided
         foreach (var d in decided)
         {
+            run?.Item(name, step++, steps);
             var c = season.Episodes.First(e => e.Id == d.FileId);
             if (d.Intro is { } intro)
                 rows.Add(Row(c.Id, SegmentKind.Intro, SceneSnap.Snap(intro, CutsOf(c.Id), Partners(d.IntroPartners), end: true,

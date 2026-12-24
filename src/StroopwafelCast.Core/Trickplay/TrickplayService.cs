@@ -275,7 +275,7 @@ public sealed class TrickplayService(
     /// A video to make previews of, in the first round or the second (<see cref="Fine"/>); a disc's <see cref="Title"/> is
     /// one of its own.
     /// </summary>
-    private sealed record Candidate(Guid Id, string FullPath, long Size, DateTime Modified, double Duration, ProbeStream Video, string? Container,
+    private sealed record Candidate(Guid Id, string Name, string FullPath, long Size, DateTime Modified, double Duration, ProbeStream Video, string? Container,
         DateTime Added, DvdTitleRef? Title = null, bool Fine = false)
     {
         public (Guid, DvdTitleRef?) Key => (Id, Title);
@@ -324,9 +324,10 @@ public sealed class TrickplayService(
                 todo.AddFirst(next); // nothing played after all: wait for a turn
                 continue;
             }
-            var total = done + todo.Count + 1;
+            // A video in the first round comes back in the second: counted from the start, so the total does not grow.
+            var total = done + todo.Prepend(next).Sum(c => TwoRounds && !c.Fine ? 2 : 1);
             run?.Report(done, total);
-            var outcome = await MakeAsync(next, preferred, () => StandStillAsync(turn, run, done, total, ct), ct);
+            var outcome = await MakeAsync(next, preferred, run, () => StandStillAsync(turn, run, done, total, ct), ct);
             if (outcome == Outcome.SetAside)
             {
                 todo.AddFirst(next);
@@ -425,6 +426,8 @@ public sealed class TrickplayService(
         return TrickplayStore.FailedLately(dir, now) ? null : c with { Fine = false };
     }
 
+    private bool TwoRounds => options.Value.Trickplay is { FineIntervalSeconds: > 0 } t && t.FineIntervalSeconds < t.IntervalSeconds;
+
     /// <summary>Whether a video whose first round is done still needs the second.</summary>
     private bool WantsFine(string dir, TrickplayManifest first, DateTime now)
     {
@@ -448,18 +451,24 @@ public sealed class TrickplayService(
             where f.MissingSince == null && f.ProbeError == null && !folder.IsOffline &&
                   f.DurationTicks > 0 && f.StreamsJson != null && Kinds.Contains(f.Item.Kind) &&
                   (library.SeekPreviews || library.Type == LibraryType.Recordings)
-            select new { f.Id, Folder = folder.Path, f.RelativePath, f.Size, f.ModifiedAt, f.DurationTicks, f.StreamsJson, f.Container, f.Item.DateAdded };
+            select new
+            {
+                f.Id, Folder = folder.Path, f.RelativePath, f.Size, f.ModifiedAt, f.DurationTicks, f.StreamsJson, f.Container, f.Item.DateAdded,
+                f.Item.Title, f.Item.SeasonNumber, f.Item.EpisodeNumber,
+                Series = db.Items.Where(s => s.Id == f.Item.SeriesId).Select(s => s.Title).FirstOrDefault(),
+            };
         if (only is { } id) query = query.Where(f => f.Id == id);
         var rows = await query.OrderByDescending(f => f.DateAdded).ToListAsync(ct);
         List<Candidate> candidates = [];
         foreach (var f in rows)
         {
             var path = Path.Combine(f.Folder, f.RelativePath);
+            var name = TaskItem.NameOf(f.Title, f.Series, f.SeasonNumber, f.EpisodeNumber);
             if (f.Container == "dvd")
                 candidates.AddRange(DiscTitles(path, f.Size, f.ModifiedAt)
-                    .Select(t => new Candidate(f.Id, path, f.Size, f.ModifiedAt, t.Duration, t.Video, f.Container, f.DateAdded, t.Title)));
+                    .Select(t => new Candidate(f.Id, name, path, f.Size, f.ModifiedAt, t.Duration, t.Video, f.Container, f.DateAdded, t.Title)));
             else if (VideoOf(f.StreamsJson) is { } video)
-                candidates.Add(new Candidate(f.Id, path, f.Size, f.ModifiedAt, f.DurationTicks!.Value / (double)TimeSpan.TicksPerSecond, video, f.Container, f.DateAdded));
+                candidates.Add(new Candidate(f.Id, name, path, f.Size, f.ModifiedAt, f.DurationTicks!.Value / (double)TimeSpan.TicksPerSecond, video, f.Container, f.DateAdded));
         }
         return candidates;
     }
@@ -513,7 +522,7 @@ public sealed class TrickplayService(
 
     // ---- One video -----------------------------------------------------------------------------
 
-    private async Task<Outcome> MakeAsync(Candidate c, bool preferred, Func<Task> standStill, CancellationToken ct)
+    private async Task<Outcome> MakeAsync(Candidate c, bool preferred, TaskRun? run, Func<Task> standStill, CancellationToken ct)
     {
         var trickplay = options.Value.Trickplay;
         var firstDir = store.DirOf(c.Id, c.Size, c.Modified, c.Title);
@@ -551,6 +560,7 @@ public sealed class TrickplayService(
             for (var next = 0; next < tiles;)
             {
                 await standStill();
+                run?.Item(c.Name, sheet * TrickplayPlan.PerSheet + next, total);
                 if (!preferred || c.Fine) await GiveWayAsync(ct);
                 var atOnce = GiveWay.Needed(activity, slots) ? 1 : frames.Length;
                 // The next few to make. The first round's thumbnails between them are read back instead.

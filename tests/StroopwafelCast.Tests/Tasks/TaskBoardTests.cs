@@ -35,6 +35,27 @@ public sealed class TaskBoardTests : IDisposable
     }
 
     [Fact]
+    public void A_run_reports_the_item_it_works_on_until_the_next_one()
+    {
+        var board = Board();
+        using var run = board.Begin("trickplay");
+        run.Report(3, 10);
+        run.Item("Testserie S01E02", 40, 130);
+        Assert.Equal((3, 10, new TaskItem("Testserie S01E02", 40, 130)),
+            (board.Running("trickplay")!.Done, board.Running("trickplay")!.Total, board.Running("trickplay")!.Item));
+
+        run.Report(4, 10);
+        Assert.Null(board.Running("trickplay")!.Item);
+    }
+
+    [Theory]
+    [InlineData("Testfilm", null, null, null, "Testfilm")]
+    [InlineData("Begin", "Testserie", 1, 2, "Testserie S01E02")]
+    [InlineData("Achter de schermen", "Testserie", null, null, "Testserie: Achter de schermen")]
+    public void An_item_is_named_after_what_it_belongs_to(string title, string? series, int? season, int? episode, string expected) =>
+        Assert.Equal(expected, TaskItem.NameOf(title, series, season, episode));
+
+    [Fact]
     public void An_unfinished_run_records_nothing_and_a_broken_file_is_ignored()
     {
         var board = Board();
