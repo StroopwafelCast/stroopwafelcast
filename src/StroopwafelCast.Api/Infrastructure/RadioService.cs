@@ -1,13 +1,12 @@
 using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.LiveTv;
 using StroopwafelCast.Core.Radio;
-using StroopwafelCast.Core.Radio.Dab;
 using Microsoft.EntityFrameworkCore;
 
 namespace StroopwafelCast.Api.Infrastructure;
 
 /// <summary>
-/// Keeps radio going: clears what an earlier run left (HLS folders, welle-cli processes), runs radio scans, looks for
+/// Keeps radio going: clears what an earlier run left (HLS folders), runs radio scans, looks for
 /// sticks every 10 s while a radio tuner exists (and hands the pool the sticks' stored frequency corrections, storing
 /// the ones it learned), and every second ends station streams nobody listens to and closes sticks nobody uses.
 /// </summary>
@@ -16,7 +15,6 @@ public sealed class RadioService(
     RadioPool pool,
     AntennaMeter meter,
     RadioQueue queue,
-    WelleDecoders welle,
     LiveTvQueue writer,
     IDbContextFactory<StroopwafelCastDbContext> dbFactory,
     ILogger<RadioService> logger) : BackgroundService
@@ -24,7 +22,6 @@ public sealed class RadioService(
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
         hub.ClearCache();
-        welle.KillLeftovers();
         return Task.WhenAll(queue.RunAsync(stoppingToken), LoopAsync(stoppingToken));
     }
 

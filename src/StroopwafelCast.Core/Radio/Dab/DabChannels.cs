@@ -22,6 +22,3 @@ public static class DabChannels
             ? hz
             : throw new ArgumentException($"Not a DAB band III channel: {channel}", nameof(channel));
 }
-
-/// <summary>Where the app runs from.</summary>
-public sealed record HostPaths(string ContentRoot) : IHostPaths;

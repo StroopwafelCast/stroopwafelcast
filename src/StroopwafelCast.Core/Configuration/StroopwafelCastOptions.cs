@@ -225,12 +225,6 @@ public sealed class RadioOptions
     /// <summary>The AAC bitrate every station is converted to.</summary>
     public int BitrateKbps { get; set; } = 160;
 
-    /// <summary>The DAB+ decoder (welle-cli). Default: <c>.tools/welle/welle-cli</c>, else <c>welle-cli</c> on the PATH.</summary>
-    public string? WelleCli { get; set; }
-
-    /// <summary>Decode DAB+ with StroopwafelCast's own decoder instead of welle-cli.</summary>
-    public bool OwnDabDecoder { get; set; }
-
     public RadioTunerOptions Tuners { get; set; } = new();
 }
 

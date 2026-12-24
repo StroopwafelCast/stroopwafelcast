@@ -11663,6 +11663,7 @@ export interface components {
             transcoding: components["schemas"]["TranscodingStatus"];
             tmdb: components["schemas"]["TmdbStatusResponse"];
             dab: boolean;
+            dabProblem: null | string;
             welleCliPath: null | string;
             welleCliProblem: null | string;
             hardware: components["schemas"]["TranscodingChoice"];

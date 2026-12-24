@@ -86,6 +86,8 @@ jobs:
 
       # The quick tier: everything but Category=Media (docs/development.md).
       - name: .NET tests
+        env:
+          STROOPWAFELCAST_REQUIRE_TOOLS: "1"
         run: dotnet test --project tests/StroopwafelCast.Tests --no-build --filter-not-trait "Category=Media"
 
       - name: Lint

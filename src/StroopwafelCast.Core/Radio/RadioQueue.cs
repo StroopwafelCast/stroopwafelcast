@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Threading.Channels;
 using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.LiveTv;
+using StroopwafelCast.Core.Radio.Dab;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -125,13 +126,13 @@ public sealed class RadioQueue(
             // Someone may still have the antenna step open: the scan goes first.
             using var hold = await meter.HoldAsync(deviceKey);
             await using var tuner = await pool.TakeForScanAsync(deviceKey, ct);
-            if (dab && pool.Dab.Problem is { } problem)
+            if (dab && DabSound.Problem is { } problem)
             {
                 logger.LogWarning("Radio scan: {Problem}", problem);
                 dab = false;
             }
             result = await scanner.ScanAsync(tuner, fm, dab, haveLogos, p => _progress[sourceId] = p, ct);
-            if (pool.Dab.Problem is { } dabProblem && result.Problem is null && !result.Fm.Any()) result = result with { Problem = dabProblem };
+            if (DabSound.Problem is { } dabProblem && result.Problem is null && !result.Fm.Any()) result = result with { Problem = dabProblem };
         }
         catch (Exception ex) when (ex is StationUnavailableException or RadioTunerBusyException or Sdr.RadioTunerException)
         {

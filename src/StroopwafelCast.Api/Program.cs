@@ -284,7 +284,6 @@ builder.Services.AddSingleton<TunerWorker>();
 builder.Services.AddSingleton<TunerGuideFeed>();
 builder.Services.AddSingleton<TunerHub>();
 // Radio tuners: RTL-SDR sticks through librtlsdr, simulated ones (StroopwafelCast:Radio:Tuners:Simulate), or none (tests).
-builder.Services.AddSingleton<IHostPaths>(new HostPaths(builder.Environment.ContentRootPath));
 builder.Services.AddSingleton<IRadioBackend>(sp =>
 {
     var o = sp.GetRequiredService<IOptions<StroopwafelCastOptions>>().Value.Radio.Tuners;
@@ -299,12 +298,6 @@ builder.Services.AddSingleton<IRadioBackend>(sp =>
     }
     return new NetworkRadioBackend(new LibRtlSdrBackend(loggers), loggers);
 });
-builder.Services.AddSingleton<WelleDecoders>();
-// The simulated sticks' ensembles are for our own decoder too.
-builder.Services.AddSingleton<IDabDecoders>(sp =>
-    sp.GetRequiredService<IRadioBackend>().Simulated || sp.GetRequiredService<IOptions<StroopwafelCastOptions>>().Value.Radio.OwnDabDecoder
-        ? new StickDabDecoders()
-        : sp.GetRequiredService<WelleDecoders>());
 builder.Services.AddSingleton<RadioPool>();
 builder.Services.AddSingleton<IRadioTuners>(sp => sp.GetRequiredService<RadioPool>());
 builder.Services.AddSingleton<RadioScanner>();

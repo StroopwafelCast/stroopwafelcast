@@ -13,17 +13,15 @@ namespace StroopwafelCast.Core.Radio;
 
 /// <summary>
 /// The radio sticks and what each is tuned to. A stick sees ~2 MHz at once: one window, either a DAB+ ensemble (all its
-/// stations, through welle-cli and our rtl_tcp server) or an FM centre with the stations within ±0.8 MHz (each with its
+/// stations, through <see cref="DabDecoder"/>) or an FM centre with the stations within ±0.8 MHz (each with its
 /// own demodulator). Listeners join a window that holds their station; a free stick tunes; otherwise "busy". A stick
 /// is opened only while used and closed <see cref="Linger"/> after its last listener (so other SDR tools can use it).
-/// Each stick's clock error (ppm) is learned from welle-cli and set on the stick before every tune: welle-cli corrects
-/// an offset beyond ±500 Hz only in guessed 1 kHz steps, and on a weak signal it guessed wrong and needed 5–25 s to sync
-/// (this stick, 3 ppm off: 690 Hz at 11C); corrected, it syncs within a second.
+/// Each stick's clock error (ppm) is learned from DAB+ and set on the stick before every tune.
 /// </summary>
-public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvider time, ILoggerFactory loggers) : IRadioTuners, IDisposable
+public sealed class RadioPool(IRadioBackend backend, TimeProvider time, ILoggerFactory loggers) : IRadioTuners, IDisposable
 {
     public static TimeSpan Linger { get; set; } = TimeSpan.FromSeconds(45);
-    public static TimeSpan DabAudioTimeout { get; set; } = TimeSpan.FromSeconds(25);
+    public static TimeSpan DabAudioTimeout { get; set; } = TimeSpan.FromSeconds(10);
     public const int FmRate = 1_920_000;
     public const int DabRate = 2_048_000;
     public const int FmGain = 297; // tenths of a dB: the R820T's AGC overloads on strong local FM
@@ -37,7 +35,6 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
     private IReadOnlyList<RadioDevice> _devices = [];
 
     public IRadioBackend Backend => backend;
-    public IDabDecoders Dab => dab;
     public IReadOnlyList<RadioDevice> Devices => _devices;
 
     /// <summary>A stick on another device counts as connected until it doesn't answer: asking it would take it from other programs.</summary>
@@ -69,7 +66,7 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
     }
 
     /// <summary>
-    /// The correction to use, from what welle-cli corrects (<paramref name="correctionHz"/>) with the stick at
+    /// The correction to use, from what the DAB+ decoder corrects (<paramref name="correctionHz"/>) with the stick at
     /// <paramref name="applied"/> ppm; null to keep it. Whole ppm (what librtlsdr takes), once it's 0.75 ppm or more off.
     /// </summary>
     public static int? Learn(int applied, long frequencyHz, double correctionHz)
@@ -85,7 +82,7 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
     {
         if (Learn(stick.AppliedPpm, frequencyHz, correctionHz) is not { } ppm || CorrectionOf(stick.Device.Key) == ppm) return;
         _corrections[stick.Device.Key] = ppm;
-        _logger.LogInformation("Radio: {Device} is {Ppm} ppm off (welle-cli corrected {Hz:0} Hz at {Mhz} MHz); corrected from its next tune",
+        _logger.LogInformation("Radio: {Device} is {Ppm} ppm off ({Hz:0} Hz at {Mhz} MHz); corrected from its next tune",
             stick.Device.Name, -ppm, correctionHz, (frequencyHz / 1e6).ToString("0.000", CultureInfo.InvariantCulture));
     }
 
@@ -142,12 +139,12 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
             // Tune: the best reception first; DAB+ that gives no sound falls back to FM.
             foreach (var reception in order)
             {
-                await CloseWindowAsync(stick);
+                CloseWindow(stick);
                 try
                 {
                     if (reception.Band == RadioBand.Dab)
                     {
-                        var window = await OpenDabAsync(stick, reception.Label, reception.FrequencyHz, ct);
+                        var window = OpenDab(stick, reception.Label, reception.FrequencyHz);
                         return await DabInputAsync(stick, window, station, reception, now, ct);
                     }
                     var fm = OpenFm(stick, Centre(reception.FrequencyHz, station.FmNeighbours ?? []));
@@ -213,13 +210,14 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
         return new FmInput(stick.Source!, window, reception, now, time, () => Release(stick));
     }
 
-    private async Task<DabWindow> OpenDabAsync(Stick stick, string channel, long frequency, CancellationToken ct)
+    private DabWindow OpenDab(Stick stick, string channel, long frequency)
     {
         var source = OpenSource(stick);
-        source.SetGain(null); // automatic: welle-cli syncs best with it
+        source.SetGain(null); // automatic: weak ensembles come in best with it
         Correct(stick, source);
         source.Tune(frequency, DabRate);
-        var window = new DabWindow(channel, frequency, await dab.StartAsync(channel, source, false, ct));
+        if (DabSound.Problem is { } problem) throw new StationUnavailableException(problem);
+        var window = new DabWindow(channel, frequency, new DabDecoder(source, channel));
         stick.Window = window;
         _logger.LogInformation("Radio: {Device} on DAB+ {Channel}", stick.Device.Name, channel);
         return window;
@@ -263,9 +261,9 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
         }
     }
 
-    private static async Task CloseWindowAsync(Stick stick)
+    private static void CloseWindow(Stick stick)
     {
-        if (stick.Window is DabWindow dab) await dab.Decoder.DisposeAsync();
+        if (stick.Window is DabWindow dab) dab.Decoder.Dispose();
         stick.Window = null;
     }
 
@@ -280,7 +278,7 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
             try
             {
                 if (stick.Leases > 0 || stick.Taken is not null) continue;
-                await CloseWindowAsync(stick);
+                CloseWindow(stick);
                 stick.Source?.Dispose();
                 stick.Source = null;
                 _logger.LogInformation("Radio: {Device} closed (nobody listens)", stick.Device.Name);
@@ -306,7 +304,7 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
         {
             if (stick.Leases > 0) throw new RadioTunerBusyException($"The radio tuner is busy: {stick.Describe()}. Try again when nobody listens.", key);
             if (stick.Taken is { } taken) throw new RadioTunerBusyException($"The radio tuner is {taken}.", key);
-            await CloseWindowAsync(stick);
+            CloseWindow(stick);
             var source = OpenSource(stick);
             stick.Taken = use;
             return new ScanTuner(this, stick, source);
@@ -360,16 +358,16 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
             return buffer;
         }
 
-        /// <summary>A DAB+ decoder on an ensemble through this stick (the scan reads its service list).</summary>
-        public Task<IDabDecoder> DecodeAsync(string channel, long frequency, CancellationToken ct, bool everyService = false)
+        /// <summary>A decoder on an ensemble through this stick, reading every station's pictures.</summary>
+        public DabDecoder Decode(string channel, long frequency)
         {
             source.SetGain(null);
             pool.Correct(stick, source);
             source.Tune(frequency, DabRate);
-            return pool.Dab.StartAsync(channel, source, everyService, ct);
+            return new DabDecoder(source, channel, everyService: true);
         }
 
-        /// <summary>What welle-cli corrects on an ensemble at <paramref name="frequencyHz"/>: the stick's error, for the next tunes.</summary>
+        /// <summary>What the decoder corrects on an ensemble at <paramref name="frequencyHz"/>: the stick's error, for the next tunes.</summary>
         public void Learn(long frequencyHz, double correctionHz) => pool.LearnFrom(stick, frequencyHz, correctionHz);
 
         public ValueTask DisposeAsync()
@@ -384,7 +382,7 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
     {
         foreach (var stick in _sticks.Values)
         {
-            if (stick.Window is DabWindow dab) dab.Decoder.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(4));
+            CloseWindow(stick);
             stick.Source?.Dispose();
         }
     }
@@ -423,7 +421,7 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
         public bool Fits(long frequency) => Math.Abs(frequency - Centre) is var d && d >= FmDcGap && d <= FmReach;
     }
 
-    public sealed record DabWindow(string Channel, long Frequency, IDabDecoder Decoder);
+    public sealed record DabWindow(string Channel, long Frequency, DabDecoder Decoder);
 }
 
 /// <summary>An FM station from a stick's window: our demodulator → 48 kHz stereo PCM; RDS text into now playing.</summary>

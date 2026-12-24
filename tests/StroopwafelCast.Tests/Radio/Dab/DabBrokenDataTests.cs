@@ -62,7 +62,7 @@ public sealed class DabBrokenDataTests
     [MemberData(nameof(Formats))]
     public void Any_sound_data_with_right_checksums_can_be_decoded(int rate, bool sbr, bool stereo, bool parametric)
     {
-        Assert.SkipUnless(DabSound.Problem is null, "libfaad2 isn't here");
+        DabListener.NeedsSound();
         var format = new DabSoundFormat(rate, sbr, stereo, parametric);
         long bytes = 0;
         using var station = new DabStation(pcm => bytes += pcm.Length);
@@ -77,7 +77,7 @@ public sealed class DabBrokenDataTests
     [Fact]
     public void Real_sound_data_with_wrong_bits_can_be_decoded()
     {
-        Assert.SkipUnless(DabSound.Problem is null, "libfaad2 isn't here");
+        DabListener.NeedsSound();
         var random = new Random(5);
         var tone = new AacTone(new(48000, false, true, false), (440, 880));
         using var sound = new DabSound();

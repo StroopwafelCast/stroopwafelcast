@@ -21,7 +21,7 @@ public sealed class DabReceiverTests
     [Fact]
     public void Every_station_is_found_and_plays()
     {
-        Assert.SkipUnless(DabSound.Problem is null, "libfaad2 isn't here");
+        DabListener.NeedsSound();
         using var listener = new DabListener();
         listener.Process(new DabAir(Transmitter()).Seconds(4));
 
@@ -91,7 +91,7 @@ public sealed class DabReceiverTests
     [Fact]
     public void A_station_that_changes_its_format_and_place_plays_on()
     {
-        Assert.SkipUnless(DabSound.Problem is null, "libfaad2 isn't here");
+        DabListener.NeedsSound();
         var transmitter = Transmitter();
         var air = new DabAir(transmitter) { SnrDb = 20 };
         using var listener = new DabListener();

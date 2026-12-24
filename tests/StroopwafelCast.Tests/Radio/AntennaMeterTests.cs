@@ -24,7 +24,7 @@ public sealed class AntennaMeterTests : IDisposable
             Dab = [new() { Channel = "6B", Label = "Clear", Snr = 14 }, new() { Channel = "9D", Label = "Faint", Snr = 6 }],
         };
         _backend = new SimulatedRadioBackend(setup, NullLoggerFactory.Instance);
-        _pool = new RadioPool(_backend, new StickDabDecoders(), TimeProvider.System, NullLoggerFactory.Instance);
+        _pool = new RadioPool(_backend, TimeProvider.System, NullLoggerFactory.Instance);
         _meter = new AntennaMeter(_pool, NullLogger<AntennaMeter>.Instance);
     }
 

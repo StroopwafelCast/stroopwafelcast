@@ -54,7 +54,3 @@ enough. A scan takes longer than with a stick in the server.
 
 StroopwafelCast opens a stick only while a person uses it. Other programs can use the stick at all other times.
 StroopwafelCast never uses an RTL-SDR stick as a TV tuner.
-
-> [!NOTE]
-> In `compose.yaml`, use the normal (bridge) network, not `network_mode: host`. The DAB+ decoder has a small web server
-> that must stay in the container.

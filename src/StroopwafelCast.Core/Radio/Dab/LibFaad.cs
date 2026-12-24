@@ -10,18 +10,6 @@ internal static unsafe partial class LibFaad
 {
     private const string Lib = "libfaad.so.2";
 
-    static LibFaad() => NativeLibrary.SetDllImportResolver(typeof(LibFaad).Assembly, Resolve);
-
-    /// <summary>In development the library is in .tools/welle/lib when the system has none.</summary>
-    private static nint Resolve(string name, System.Reflection.Assembly assembly, DllImportSearchPath? path)
-    {
-        if (name != Lib || NativeLibrary.TryLoad(name, assembly, path, out _)) return 0; // 0: as usual
-        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
-            if (NativeLibrary.TryLoad(Path.Combine(folder.FullName, ".tools", "welle", "lib", Lib), out var library))
-                return library;
-        return 0;
-    }
-
     private static readonly Lazy<bool> Found = new(() =>
     {
         try

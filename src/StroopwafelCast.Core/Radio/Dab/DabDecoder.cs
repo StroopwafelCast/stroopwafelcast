@@ -1,63 +1,49 @@
-using System.IO.Pipelines;
+using System.Threading.Channels;
 using StroopwafelCast.Core.Radio.Sdr;
 
 namespace StroopwafelCast.Core.Radio.Dab;
 
-/// <summary>A DAB+ service in an ensemble (a station). <paramref name="SlideChanged"/>: 0 without a picture, another number with each new one.</summary>
-public sealed record DabService(int Sid, string Label, bool Audio, string? Dls, long SlideChanged, int Bitrate, string? Pty = null);
+/// <summary>A service in an ensemble (a station). <paramref name="Slides"/>: how many different pictures it sent.</summary>
+public sealed record DabService(int Sid, string Label, bool Audio, string? Dls, int Slides, int Bitrate, string? Pty = null);
 
 /// <summary>
 /// An ensemble as the decoder sees it now. <paramref name="CorrectionHz"/>: how far off the stick's frequency is (what the
-/// decoder corrects).
+/// decoder corrects), once it's sure.
 /// </summary>
 public sealed record DabEnsemble(int Id, string Label, double Snr, IReadOnlyList<DabService> Services, double? CorrectionHz = null);
 
-/// <summary>A station's sound, and how ffmpeg reads it from its standard input.</summary>
-public sealed record DabAudio(Stream Stream, IReadOnlyList<string> InputArgs);
-
-/// <summary>A DAB+ decoder on one ensemble: what's in it, a station's sound, its slideshow.</summary>
-public interface IDabDecoder : IAsyncDisposable
-{
-    Task<DabEnsemble?> EnsembleAsync(CancellationToken ct);
-    Task<DabAudio?> AudioAsync(int sid, CancellationToken ct);
-    Task<(byte[] Bytes, string ContentType)?> SlideAsync(int sid, CancellationToken ct);
-
-    /// <summary>Cancelled when the decoder stopped.</summary>
-    CancellationToken Exited { get; }
-
-    /// <summary>What it can say about how it goes, for the log.</summary>
-    string Log { get; }
-}
-
-/// <summary>Starts DAB+ decoders: our own, or welle-cli.</summary>
-public interface IDabDecoders
-{
-    /// <summary>Why DAB+ can't be decoded, or null.</summary>
-    string? Problem { get; }
-
-    /// <summary>
-    /// A decoder on the ensemble the stick is tuned to. <paramref name="everyService"/>: read every station at once (the scan, for
-    /// their slideshow logos), not only the ones asked for.
-    /// </summary>
-    Task<IDabDecoder> StartAsync(string channel, IIqSource source, bool everyService, CancellationToken ct);
-}
-
-/// <summary>Our own decoder (<see cref="DabReceiver"/>), on the stick's samples in this process.</summary>
-public sealed class StickDabDecoders : IDabDecoders
-{
-    public string? Problem => DabSound.Problem;
-
-    public Task<IDabDecoder> StartAsync(string channel, IIqSource source, bool everyService, CancellationToken ct) =>
-        Problem is { } problem ? throw new StationUnavailableException(problem) : Task.FromResult<IDabDecoder>(new StickDabDecoder(source, channel, everyService));
-}
-
-/// <summary>
-/// An ensemble decoded on the stick's own thread for it. DAB+ comes out as 48 kHz stereo samples, classic DAB as the MP2 it is.
-/// </summary>
-public sealed class StickDabDecoder : IDabDecoder
+/// <summary>A station's sound, and how ffmpeg reads it from its standard input. Dispose it to stop listening.</summary>
+public sealed class DabSoundStream : IDisposable
 {
     private static readonly string[] Samples = ["-f", "s16le", "-ar", "48000", "-ac", "2", "-i", "pipe:0"];
     private static readonly string[] Mp2 = ["-f", "mp3", "-i", "pipe:0"]; // ffmpeg's reader for every layer
+
+    // 24 ms or 120 ms each: at least ten seconds.
+    private readonly Channel<byte[]> _sound = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(500) { SingleReader = true, FullMode = BoundedChannelFullMode.DropWrite });
+
+    internal DabSoundStream(bool plus) => InputArgs = plus ? Samples : Mp2;
+
+    public IReadOnlyList<string> InputArgs { get; }
+    public ChannelReader<byte[]> Data => _sound.Reader;
+    internal bool Stopped { get; private set; }
+
+    internal void Send(byte[] sound) => _sound.Writer.TryWrite(sound);
+
+    public void Dispose()
+    {
+        Stopped = true;
+        _sound.Writer.TryComplete();
+    }
+}
+
+/// <summary>
+/// One ensemble on a stick that is tuned to it: what's in it, and the sound, texts and pictures of its stations. The samples are
+/// decoded on the stick's own thread for it (<see cref="DabReceiver"/>).
+/// </summary>
+public sealed class DabDecoder : IDisposable
+{
+    /// <summary>What <see cref="DabDemodulator.SnrDb"/> reads above <see cref="NullSymbols.SnrDb"/>, the scale of the antenna's meter and the bars.</summary>
+    private const double AboveNullSymbols = 2.5;
 
     private readonly Lock _gate = new();
     private readonly DabReceiver _receiver = new();
@@ -65,40 +51,30 @@ public sealed class StickDabDecoder : IDabDecoder
     private readonly CancellationTokenSource _exited;
     private readonly IDisposable _subscription;
     private readonly bool _everyService;
-    private bool _disposed;
+    private bool _closed;
 
-    private sealed class Station : IDisposable
+    private sealed class Station(bool plus, bool sound) : IDisposable
     {
-        public readonly List<Pipe> Listeners = [];
-        public readonly DabStation Decoder;
-        public readonly bool HasSound;
+        public bool Plus => plus;
+        public bool HasSound => sound;
+        public List<DabSoundStream> Listeners { get; } = [];
+        public DabStation Decoder { get; private set; } = null!;
 
-        public Station(bool sound)
+        public Station Start()
         {
-            HasSound = sound;
-            Decoder = new DabStation(sound ? Send : null);
-        }
-
-        private void Send(byte[] sound)
-        {
-            // Nothing waits here: the pipes have no limit, and what reads them never stops for long.
-            for (var i = Listeners.Count - 1; i >= 0; i--)
-                if (Listeners[i].Writer.WriteAsync(sound).AsTask().GetAwaiter().GetResult().IsCompleted)
-                {
-                    Listeners[i].Writer.Complete();
-                    Listeners.RemoveAt(i);
-                }
+            Decoder = new DabStation(sound ? pcm => Listeners.ForEach(l => l.Send(pcm)) : null);
+            return this;
         }
 
         public void Dispose()
         {
-            foreach (var pipe in Listeners) pipe.Writer.Complete();
-            Listeners.Clear();
+            foreach (var listener in Listeners) listener.Dispose();
             Decoder.Dispose();
         }
     }
 
-    public StickDabDecoder(IIqSource source, string channel, bool everyService)
+    /// <param name="everyService">Read the texts and pictures of every station (the scan, for their logos), not only of the ones listened to.</param>
+    public DabDecoder(IIqSource source, string channel, bool everyService = false)
     {
         _everyService = everyService;
         _exited = CancellationTokenSource.CreateLinkedTokenSource(source.Lost);
@@ -106,18 +82,17 @@ public sealed class StickDabDecoder : IDabDecoder
         _subscription = source.Subscribe(Process, "DAB+ " + channel);
     }
 
+    /// <summary>Cancelled when the stick is gone or the decoder stopped.</summary>
     public CancellationToken Exited => _exited.Token;
 
-    public string Log
+    /// <summary>How it goes, for the log.</summary>
+    public override string ToString()
     {
-        get
+        lock (_gate)
         {
-            lock (_gate)
-            {
-                var d = _receiver.Demodulator;
-                return FormattableString.Invariant(
-                    $"{(d.Locked ? "in sync" : "no sync")} after {d.Searches} tries, {d.Frames} frames, {_receiver.Fibs.Right} of {_receiver.Fibs.Total} FIBs right, {d.OffsetHz:0} Hz off");
-            }
+            var d = _receiver.Demodulator;
+            return FormattableString.Invariant(
+                $"{(d.Locked ? "in sync" : "no sync")} after {d.Searches} tries, {d.Frames} frames, {_receiver.Fibs.Right} of {_receiver.Fibs.Total} FIBs right, {d.OffsetHz:0} Hz off");
         }
     }
 
@@ -125,24 +100,30 @@ public sealed class StickDabDecoder : IDabDecoder
     {
         lock (_gate)
         {
-            if (_disposed) return;
+            if (_closed) return;
             _receiver.Process(iq);
             foreach (var service in _receiver.Multiplex.Services.Values)
             {
-                if (service.Audio is null) continue;
+                if (service.Audio is not { } audio) continue;
                 var sid = (int)service.Id;
-                if (_stations.TryGetValue(sid, out var station)) station.Decoder.SlideshowType = service.SlideshowType;
-                else if (_everyService) Add(sid, sound: false);
+                // Another kind of sound: whoever listens has to start again.
+                if (_stations.TryGetValue(sid, out var station) && station.Plus != audio.Plus)
+                {
+                    Remove(sid, station);
+                    station = null;
+                }
+                if (station is null && _everyService) station = Add(sid, audio.Plus, sound: false);
+                if (station is not null) station.Decoder.SlideshowType = service.SlideshowType;
             }
             foreach (var (sid, station) in _stations)
-                if (station.HasSound && station.Listeners.Count == 0) Remove(sid, station);
+                if (station.HasSound && station.Listeners.RemoveAll(l => l.Stopped) > 0 && station.Listeners.Count == 0) Remove(sid, station);
         }
     }
 
-    private Station Add(int sid, bool sound)
+    private Station Add(int sid, bool plus, bool sound)
     {
-        var station = _stations[sid] = new Station(sound);
-        _receiver.Listen((uint)sid, (_, plus, data) => station.Decoder.Add(plus, data));
+        var station = _stations[sid] = new Station(plus, sound).Start();
+        _receiver.Listen((uint)sid, (_, isPlus, data) => station.Decoder.Add(isPlus, data));
         return station;
     }
 
@@ -153,74 +134,67 @@ public sealed class StickDabDecoder : IDabDecoder
         station.Dispose();
     }
 
-    public Task<DabEnsemble?> EnsembleAsync(CancellationToken ct)
+    /// <summary>What's in the ensemble as known now; null before anything is.</summary>
+    public DabEnsemble? Ensemble
     {
-        lock (_gate)
+        get
         {
-            var (multiplex, demodulator) = (_receiver.Multiplex, _receiver.Demodulator);
-            if (multiplex.Services.Count == 0) return Task.FromResult<DabEnsemble?>(null);
-            var services = multiplex.Services.Values.Select(s =>
+            lock (_gate)
             {
-                var station = _stations.GetValueOrDefault((int)s.Id)?.Decoder;
-                var bitrate = s.Audio is { } audio ? multiplex.Subchannels.GetValueOrDefault(audio.Subchannel)?.Bitrate ?? 0 : 0;
-                return new DabService((int)s.Id, s.Label, s.Audio is not null, string.IsNullOrWhiteSpace(station?.Text) ? null : station.Text, station?.Slides ?? 0,
-                    bitrate, s.ProgrammeType);
-            }).ToList();
-            return Task.FromResult<DabEnsemble?>(new DabEnsemble(multiplex.Id, multiplex.Label, demodulator.Locked ? Math.Round(demodulator.SnrDb, 1) : 0, services,
-                demodulator.Locked ? demodulator.OffsetHz : null));
+                var (multiplex, demodulator) = (_receiver.Multiplex, _receiver.Demodulator);
+                if (multiplex.Services.Count == 0) return null;
+                var services = multiplex.Services.Values.Select(s =>
+                {
+                    var station = _stations.GetValueOrDefault((int)s.Id)?.Decoder;
+                    var bitrate = s.Audio is { } audio ? multiplex.Subchannels.GetValueOrDefault(audio.Subchannel)?.Bitrate ?? 0 : 0;
+                    return new DabService((int)s.Id, s.Label, s.Audio is not null, string.IsNullOrWhiteSpace(station?.Text) ? null : station.Text,
+                        station?.Slides ?? 0, bitrate, s.ProgrammeType);
+                }).ToList();
+                return new DabEnsemble(multiplex.Id, multiplex.Label, demodulator.Locked ? Math.Round(demodulator.SnrDb - AboveNullSymbols, 1) : 0, services,
+                    demodulator is { Locked: true, Frames: >= 10 } ? demodulator.OffsetHz : null);
+            }
         }
     }
 
-    public Task<DabAudio?> AudioAsync(int sid, CancellationToken ct)
+    /// <summary>A station's sound from now on; null while the ensemble doesn't have it (yet).</summary>
+    public DabSoundStream? Listen(int sid)
     {
         lock (_gate)
         {
-            if (_disposed || _receiver.Multiplex.Services.GetValueOrDefault((uint)sid)?.Audio is not { } audio) return Task.FromResult<DabAudio?>(null);
-            if (_stations.TryGetValue(sid, out var station) && !station.HasSound) Remove(sid, station);
-            if (station is not { HasSound: true }) station = Add(sid, sound: true);
-            var pipe = new Pipe(new PipeOptions(pauseWriterThreshold: 0, resumeWriterThreshold: 0, useSynchronizationContext: false));
-            station.Listeners.Add(pipe);
-            return Task.FromResult<DabAudio?>(new DabAudio(pipe.Reader.AsStream(), audio.Plus ? Samples : Mp2));
+            if (_closed || _receiver.Multiplex.Services.GetValueOrDefault((uint)sid)?.Audio is not { } audio) return null;
+            if (_stations.TryGetValue(sid, out var station) && !station.HasSound)
+            {
+                Remove(sid, station);
+                station = null;
+            }
+            station ??= Add(sid, audio.Plus, sound: true);
+            var stream = new DabSoundStream(audio.Plus);
+            station.Listeners.Add(stream);
+            return stream;
         }
     }
 
-    public Task<(byte[] Bytes, string ContentType)?> SlideAsync(int sid, CancellationToken ct)
+    /// <summary>The last picture of a station's slideshow.</summary>
+    public (byte[] Bytes, string ContentType)? Slide(int sid)
     {
-        lock (_gate) return Task.FromResult(_stations.GetValueOrDefault(sid)?.Decoder.Slide);
+        lock (_gate) return _stations.GetValueOrDefault(sid)?.Decoder.Slide;
     }
 
     private void Close()
     {
         lock (_gate)
         {
-            if (_disposed) return;
-            _disposed = true;
+            if (_closed) return;
+            _closed = true;
             foreach (var station in _stations.Values) station.Dispose();
             _stations.Clear();
         }
     }
 
-    public async ValueTask DisposeAsync()
+    public void Dispose()
     {
         _subscription.Dispose();
-        await _exited.CancelAsync();
+        _exited.Cancel();
         Close();
-    }
-}
-
-/// <summary>
-/// The decoder's frequency correction once it has settled. While welle-cli syncs it jumps around (−21 kHz, 10 kHz, then
-/// 690 Hz), so a reading counts once the stations are known and it's within 30 Hz of the one before.
-/// </summary>
-public sealed class SettledCorrection
-{
-    private double? _last;
-
-    public double? Next(DabEnsemble? ensemble)
-    {
-        var previous = _last;
-        _last = ensemble?.CorrectionHz;
-        if (ensemble is not { CorrectionHz: { } now } || previous is not { } before || ensemble.Services.Count == 0 || ensemble.Snr < 5) return null;
-        return Math.Abs(now - before) <= 30 ? now : null;
     }
 }

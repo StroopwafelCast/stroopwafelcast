@@ -44,7 +44,7 @@ public sealed class RadioTunerSource
 
     /// <summary>
     /// How far the stick's clock is off, in ppm, as learned from the DAB+ decoder (this one: −3). Set on the stick when it
-    /// opens: DAB+ then syncs at once instead of after 5–25 s of welle-cli guessing the offset.
+    /// opens.
     /// </summary>
     public int? FrequencyCorrectionPpm { get; set; }
 }

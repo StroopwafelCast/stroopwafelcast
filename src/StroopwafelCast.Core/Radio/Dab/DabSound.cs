@@ -12,7 +12,9 @@ public sealed class DabSound : IDisposable
     public const int Rate = 48000;
 
     /// <summary>Why DAB+ can't be decoded here, or null.</summary>
-    public static string? Problem => LibFaad.Available ? null : "DAB+ needs libfaad2 on the server.";
+    public static string? Problem => LibFaad.Available ? null
+        : OperatingSystem.IsWindows() ? "DAB+ doesn't work with StroopwafelCast on Windows yet."
+        : "DAB+ needs libfaad2 on the server.";
 
     private const int Fade = 480; // samples of 10 ms
 

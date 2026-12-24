@@ -9,6 +9,7 @@ using StroopwafelCast.Core.LiveTv;
 using StroopwafelCast.Core.LiveTv.Hls;
 using StroopwafelCast.Core.LiveTv.Tuners;
 using StroopwafelCast.Core.Radio;
+using StroopwafelCast.Core.Radio.Dab;
 using StroopwafelCast.Core.Radio.Sdr;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
@@ -80,7 +81,7 @@ public static class RadioEndpoints
             var added = await db.RadioTunerSources.Select(t => t.DeviceKey).ToListAsync(ct);
             var devices = pool.Discover();
             return new RadioDevicesResponse(devices.Select(d => new RadioDeviceResponse(d.Key, d.Name, added.Contains(d.Key))).ToList(),
-                devices.Count == 0 ? pool.Backend.Problem : null, pool.Dab.Problem);
+                devices.Count == 0 ? pool.Backend.Problem : null, DabSound.Problem);
         });
         admin.MapPost("/tuners/network", CheckNetworkStick);
         admin.MapPost("/tuners/antenna", Results<Ok<AntennaReading>, ValidationProblem> (AntennaRequest request, AntennaMeter meter) =>

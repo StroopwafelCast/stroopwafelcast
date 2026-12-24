@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace StroopwafelCast.Tests.Radio.Dab;
 
 /// <summary>The decoder on a (simulated) stick: scanning, listening, and what happens when things end.</summary>
-public sealed class StickDabDecoderTests : IDisposable
+public sealed class DabDecoderTests : IDisposable
 {
     private const string Stick = "sim:one";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -20,9 +20,9 @@ public sealed class StickDabDecoderTests : IDisposable
     private readonly SimulatedRadioBackend _backend;
     private readonly RadioPool _pool;
 
-    public StickDabDecoderTests()
+    public DabDecoderTests()
     {
-        Assert.SkipUnless(DabSound.Problem is null, "libfaad2 isn't here");
+        DabListener.NeedsSound();
         File.WriteAllBytes(Path.Combine(_folder, "one.png"), _slide);
         var setup = new SimulatedRadioSetup
         {
@@ -42,7 +42,7 @@ public sealed class StickDabDecoderTests : IDisposable
             ],
         };
         _backend = new SimulatedRadioBackend(setup, NullLoggerFactory.Instance);
-        _pool = new RadioPool(_backend, new StickDabDecoders(), TimeProvider.System, NullLoggerFactory.Instance);
+        _pool = new RadioPool(_backend, TimeProvider.System, NullLoggerFactory.Instance);
     }
 
     public void Dispose()

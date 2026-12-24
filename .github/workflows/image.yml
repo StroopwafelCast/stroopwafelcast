@@ -76,9 +76,10 @@ jobs:
           grep -q "\"version\":\"$VERSION\"" <<< "$health"
           curl -fsS http://localhost:8097/ | grep -q '<div id="root">'
           docker exec smoke /usr/lib/jellyfin-ffmpeg/ffprobe -version | head -1
-          docker exec smoke sh -c '/usr/lib/welle/welle-cli -h 2>&1 | head -1'
+          # Radio sticks and DAB+ sound.
+          for l in librtlsdr.so.0 libfaad.so.2; do docker exec smoke sh -c "ldconfig -p | grep -q $l" || { echo "missing $l"; exit 1; }; done
           # The licenses of what the image ships (docs/docker.md).
-          for f in jellyfin-ffmpeg/README jellyfin-ffmpeg/COPYING.GPLv3 jellyfin-ffmpeg/copyright welle.io/copyright librtlsdr0/copyright \
+          for f in jellyfin-ffmpeg/README jellyfin-ffmpeg/COPYING.GPLv3 jellyfin-ffmpeg/copyright libfaad2/copyright librtlsdr0/copyright \
             jellyfin-ffmpeg/bundled-media-driver-LICENSE.md jellyfin-ffmpeg/bundled-mesa-license.rst libx264-165/copyright; do
             docker exec smoke test -s "/usr/share/doc/$f" || { echo "missing /usr/share/doc/$f"; exit 1; }
           done

@@ -1,3 +1,4 @@
+using StroopwafelCast.Tests.Support;
 using StroopwafelCast.Core.Radio.Dab;
 
 namespace StroopwafelCast.Tests.Radio.Dab;
@@ -5,6 +6,14 @@ namespace StroopwafelCast.Tests.Radio.Dab;
 /// <summary>A receiver with a <see cref="DabStation"/> for every station it finds, and what they gave.</summary>
 internal sealed class DabListener : IDisposable
 {
+    /// <summary>For tests that hear the sound: without libfaad2 they skip, and in CI they fail.</summary>
+    public static void NeedsSound()
+    {
+        if (DabSound.Problem is null) return;
+        Assert.SkipUnless(TestEnvironment.ToolsRequired, "libfaad2 isn't here");
+        Assert.Fail("libfaad2 isn't here");
+    }
+
     public DabReceiver Receiver { get; } = new();
     public Dictionary<uint, DabStation> Stations { get; } = [];
     public Dictionary<uint, List<byte>> Sound { get; } = [];

@@ -30,7 +30,7 @@ public sealed class DabTestStation
 
 /// <summary>
 /// A made-up DAB+ ensemble on the air, for the tests and the radio simulator: everything <see cref="DabReceiver"/> reads, the other way
-/// around, as samples at 2.048 MHz. welle-cli plays it too, so it's not only our own idea of DAB.
+/// around, as samples at 2.048 MHz. welle-cli (welle.io) plays it too, so it's not only our own idea of DAB.
 /// </summary>
 public sealed class DabTransmitter
 {

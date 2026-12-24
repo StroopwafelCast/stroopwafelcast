@@ -3,8 +3,8 @@ using System.Threading.Channels;
 namespace StroopwafelCast.Core.Radio;
 
 /// <summary>
-/// Where a station's sound comes from while it streams: an internet stream, FM from our demodulator (PCM), or DAB+ from
-/// welle-cli. ffmpeg either reads <see cref="Data"/> on stdin (with <see cref="InputArgs"/> describing it) or opens the
+/// Where a station's sound comes from while it streams: an internet stream, FM or DAB+ from our
+/// own decoders (PCM). ffmpeg either reads <see cref="Data"/> on stdin (with <see cref="InputArgs"/> describing it) or opens the
 /// input itself. Disposing it lets go of the tuner (or the connection).
 /// </summary>
 public interface IRadioInput : IAsyncDisposable

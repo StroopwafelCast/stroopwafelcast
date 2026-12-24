@@ -66,7 +66,7 @@ public sealed record NavigationResponse(bool LiveTv, bool Radio, bool MusicApps,
 
 public sealed record RadioDeviceResponse(string Key, string Name, bool Added);
 
-/// <summary>Sticks found now, and why none can be used or DAB+ can't be decoded (missing librtlsdr or welle-cli).</summary>
+/// <summary>Sticks found now, and why none can be used or DAB+ can't be decoded (missing librtlsdr or libfaad2).</summary>
 public sealed record RadioDevicesResponse(IReadOnlyList<RadioDeviceResponse> Devices, string? Problem, string? DabProblem);
 
 /// <summary>Where rtl_tcp runs with a stick: "192.168.1.20" or with a port.</summary>

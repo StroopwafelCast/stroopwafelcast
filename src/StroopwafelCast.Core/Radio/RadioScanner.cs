@@ -25,15 +25,15 @@ public sealed record RadioScanProgress(int Done, int Total, string? Current, int
 /// Finds the stations a stick receives. FM: the band in 1.6 MHz windows, measured (FFT power on the 100 kHz raster);
 /// carriers 8 dB over the floor are then demodulated together per window until each has its RDS code and name, at most
 /// 15 s (pilot, RDS PI/PS/PTY). DAB+:
-/// each band III channel listened to for 0.3 s for the null symbol every 96 ms; those ensembles get welle-cli for up
-/// to 20 s to read their name, services and SNR, decoding every station meanwhile, and then for up to a minute more
+/// each band III channel listened to for 0.3 s for the null symbol every 96 ms; those ensembles are decoded for up
+/// to 8 s to read their name, services and SNR, every station meanwhile, and then for up to a minute more
 /// until each station without a logo sent its slideshow picture (on 11C 12 of 14 came within a minute; a weak
 /// ensemble sends none, so 25 s without a new picture ends it). A stopped scan returns what it has, marked cancelled.
 /// </summary>
 public sealed class RadioScanner(ILogger<RadioScanner> logger)
 {
     public static double FmListenSeconds { get; set; } = 15;
-    public static TimeSpan DabListen { get; set; } = TimeSpan.FromSeconds(20);
+    public static TimeSpan DabListen { get; set; } = TimeSpan.FromSeconds(8);
     public static TimeSpan DabSlideListen { get; set; } = TimeSpan.FromSeconds(60);
     public static TimeSpan DabSlideQuiet { get; set; } = TimeSpan.FromSeconds(25);
     private const int FftSize = 2048;
@@ -94,7 +94,7 @@ public sealed class RadioScanner(ILogger<RadioScanner> logger)
             }
             if (dab)
             {
-                // DAB+: automatic gain (welle-cli only synced on weak ensembles with it).
+                // DAB+: automatic gain (weak ensembles come in best with it).
                 tuner.Source.SetGain(null);
                 for (var i = 0; i < DabChannels.All.Count; i++)
                 {
@@ -105,10 +105,7 @@ public sealed class RadioScanner(ILogger<RadioScanner> logger)
                     if (!NullSymbols.Detect(iq)) continue;
                     void Found(IReadOnlyList<DabService> stations, string? more) => progress(new RadioScanProgress(fmSteps + i, steps,
                         $"DAB+ {channel} · {stations.Count} stations{more}", found + stations.Count(s => !codes.Contains(s.Sid & 0xFFFF))));
-                    var (ensemble, snr) = await ReadEnsembleAsync(tuner, channel, hz, haveLogos, Found, ct);
-                    // A marginal ensemble (SNR 8–9 here) doesn't always sync on the first go: once more with a fresh decoder.
-                    if (ensemble is null && snr >= 6) (ensemble, _) = await ReadEnsembleAsync(tuner, channel, hz, haveLogos, Found, ct);
-                    if (ensemble is not null)
+                    if (await ReadEnsembleAsync(tuner, channel, hz, haveLogos, Found, ct) is { } ensemble)
                     {
                         ensembles.Add(ensemble);
                         found += ensemble.Services.Count(s => codes.Add(s.Sid & 0xFFFF));
@@ -229,59 +226,59 @@ public sealed class RadioScanner(ILogger<RadioScanner> logger)
             .ToList();
     }
 
-    private async Task<(ScannedEnsemble? Ensemble, double Snr)> ReadEnsembleAsync(RadioPool.ScanTuner tuner, string channel, long hz,
-        IReadOnlySet<int> haveLogos, Action<IReadOnlyList<DabService>, string?> found, CancellationToken ct)
+    private async Task<ScannedEnsemble?> ReadEnsembleAsync(RadioPool.ScanTuner tuner, string channel, long hz, IReadOnlySet<int> haveLogos,
+        Action<IReadOnlyList<DabService>, string?> found, CancellationToken ct)
     {
-        var decoder = await tuner.DecodeAsync(channel, hz, ct, everyService: true);
-        await using (decoder)
+        using var decoder = tuner.Decode(channel, hz);
+        var stations = new List<DabService>();
+        var snr = 0.0;
+        // The stick's clock error, from what the decoder corrects: set on the stick for the next ensembles (and kept).
+        DabEnsemble? Read()
         {
-            DabEnsemble? best = null;
-            var stableSince = Stopwatch.StartNew();
-            var clock = Stopwatch.StartNew();
-            // The stick's clock error, from what the decoder corrects: set on the stick for the next ensembles (and kept).
-            var correction = new SettledCorrection();
-            async Task<DabEnsemble?> ReadAsync()
-            {
-                var e = await decoder.EnsembleAsync(ct);
-                if (correction.Next(e) is { } c) tuner.Learn(hz, c);
-                return e;
-            }
-            while (clock.Elapsed < DabListen)
-            {
-                await Task.Delay(1000, ct);
-                if (await ReadAsync() is not { } ensemble) continue;
-                var audio = ensemble.Services.Where(s => s.Audio && s.Label.Length > 0).ToList();
-                if (best is null || audio.Count > best.Services.Count(s => s.Audio && s.Label.Length > 0))
-                {
-                    best = ensemble;
-                    stableSince.Restart();
-                    found(audio, null);
-                }
-                else best = best with { Snr = Math.Max(best.Snr, ensemble.Snr) };
-                // Complete once the list hasn't grown for 4 s.
-                if (audio.Count > 0 && stableSince.Elapsed > TimeSpan.FromSeconds(4)) break;
-            }
-            if (best is null || best.Services.Count == 0)
-                logger.LogInformation("Radio scan: DAB+ {Channel} gave no stations (SNR {Snr}); decoder: {Log}", channel, best?.Snr, decoder.Log);
-            if (best is null) return (null, 0);
-            var stations = best.Services.Where(s => s.Audio && s.Label.Length > 0).ToList();
-            var slides = await SlidesAsync(ReadAsync, decoder, stations, haveLogos, n => found(stations, n), ct);
-            var services = stations.Select(s => new ScannedDabService(s.Sid, s.Label, s.Pty, s.Bitrate, slides.GetValueOrDefault(s.Sid))).ToList();
-            logger.LogInformation("Radio scan: DAB+ {Channel} '{Label}' SNR {Snr} dB, {Count} stations, {Slides} with a slideshow picture",
-                channel, best.Label, best.Snr, services.Count, slides.Count);
-            return (services.Count == 0 ? null : new ScannedEnsemble(channel, hz, best.Id, best.Label, best.Snr, services), best.Snr);
+            var e = decoder.Ensemble;
+            if (e?.CorrectionHz is { } c) tuner.Learn(hz, c);
+            snr = Math.Max(snr, e?.Snr ?? 0);
+            return e;
         }
+        DabEnsemble? ensemble = null;
+        var stable = Stopwatch.StartNew();
+        var clock = Stopwatch.StartNew();
+        while (clock.Elapsed < DabListen)
+        {
+            await Task.Delay(250, ct);
+            if (Read() is not { } now) continue;
+            ensemble = now;
+            var named = now.Services.Where(s => s.Audio && s.Label.Length > 0).ToList();
+            if (named.Count > stations.Count)
+            {
+                stable.Restart();
+                found(named, null);
+            }
+            if (named.Count >= stations.Count) stations = named;
+            // Complete once every station has its name, or the list hasn't grown for 4 s.
+            if (stations.Count > 0 && stable.Elapsed > TimeSpan.FromSeconds(now.Label.Length > 0 && now.Services.All(s => !s.Audio || s.Label.Length > 0) ? 1.5 : 4)) break;
+        }
+        if (ensemble is null || stations.Count == 0)
+        {
+            logger.LogInformation("Radio scan: DAB+ {Channel} gave no stations (SNR {Snr}); decoder: {State}", channel, snr, decoder);
+            return null;
+        }
+        var slides = await SlidesAsync(Read, decoder, stations, haveLogos, n => found(stations, n), ct);
+        var services = stations.Select(s => new ScannedDabService(s.Sid, s.Label, s.Pty, s.Bitrate, slides.GetValueOrDefault(s.Sid))).ToList();
+        logger.LogInformation("Radio scan: DAB+ {Channel} '{Label}' SNR {Snr} dB, {Count} stations, {Slides} with a slideshow picture",
+            channel, ensemble.Label, snr, services.Count, slides.Count);
+        return new ScannedEnsemble(channel, hz, ensemble.Id, ensemble.Label, snr, services);
     }
 
     /// <summary>
     /// The slideshow pictures the stations send (their logos, mostly), until each station without a logo sent one, at
     /// most <see cref="DabSlideListen"/>, or <see cref="DabSlideQuiet"/> without a new one. A stopped scan keeps what came.
     /// </summary>
-    private static async Task<Dictionary<int, List<RadioSlide>>> SlidesAsync(Func<Task<DabEnsemble?>> ensembleAsync, IDabDecoder decoder,
+    private static async Task<Dictionary<int, List<RadioSlide>>> SlidesAsync(Func<DabEnsemble?> read, DabDecoder decoder,
         List<DabService> stations, IReadOnlySet<int> haveLogos, Action<string> progress, CancellationToken ct)
     {
         var slides = new Dictionary<int, List<RadioSlide>>();
-        var changed = new Dictionary<int, long>();
+        var changed = new Dictionary<int, int>();
         var wanted = stations.Select(s => s.Sid).Where(sid => !haveLogos.Contains(sid & 0xFFFF)).ToHashSet();
         var clock = Stopwatch.StartNew();
         var quiet = Stopwatch.StartNew();
@@ -292,13 +289,12 @@ public sealed class RadioScanner(ILogger<RadioScanner> logger)
                 progress($" · logos {wanted.Count(slides.ContainsKey)} of {wanted.Count}");
                 if (wanted.All(slides.ContainsKey)) break;
                 await Task.Delay(1000, ct);
-                if (await ensembleAsync() is not { } ensemble) continue;
+                if (read() is not { } ensemble) continue;
                 foreach (var service in ensemble.Services)
                 {
-                    if (service.SlideChanged == 0 || changed.GetValueOrDefault(service.Sid) == service.SlideChanged
-                        || !stations.Any(s => s.Sid == service.Sid)) continue;
-                    if (await decoder.SlideAsync(service.Sid, ct) is not { } picture) continue;
-                    changed[service.Sid] = service.SlideChanged;
+                    if (changed.GetValueOrDefault(service.Sid) == service.Slides || !stations.Any(s => s.Sid == service.Sid)) continue;
+                    if (decoder.Slide(service.Sid) is not { } picture) continue;
+                    changed[service.Sid] = service.Slides;
                     var slide = RadioSlide.Of(picture.Bytes, picture.ContentType, DateTime.UtcNow);
                     if (!slides.TryGetValue(service.Sid, out var list)) slides[service.Sid] = list = [];
                     if (list.All(s => s.Hash != slide.Hash)) list.Add(slide);

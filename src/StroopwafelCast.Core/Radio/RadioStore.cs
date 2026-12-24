@@ -40,8 +40,8 @@ public sealed class RadioStore(
     TimeProvider time,
     ILogger<RadioStore> logger)
 {
-    /// <summary>DAB+ this clean plays well (11C at 9–10 dB did; 12C at 7 dB broke up).</summary>
-    public const double GoodSnr = 8;
+    /// <summary>DAB+ this clean plays well: the sound breaks up under about 5.5 dB, and reception varies.</summary>
+    public const double GoodSnr = 7;
 
     public const string Stopped = "The scan was stopped; the previous stations were kept.";
 

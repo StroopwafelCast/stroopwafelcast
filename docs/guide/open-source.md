@@ -21,11 +21,11 @@ The image includes these programs, unchanged. Their licenses are in `/usr/share/
     for that version.
   - One of those libraries is fdk-aac-stripped (AAC-LC only, under the Fraunhofer FDK AAC license), as in the ffmpeg of
     Fedora. StroopwafelCast does not use it.
-- welle-cli from [welle.io](https://github.com/AlbrechtL/welle.io) 2.7 (GPL-2.0-or-later).
+- [libfaad2](https://github.com/knik0/faad2) 2.11 (GPL-2.0-or-later), for the sound of DAB+.
 - [librtlsdr](https://gitea.osmocom.org/sdr/rtl-sdr) 2.0 (GPL-2.0-or-later).
 
 The last two programs, and the system libraries, are Ubuntu 26.04 packages. Their sources are in the archive of Ubuntu
-(`apt-get source welle.io rtl-sdr`).
+(`apt-get source faad2 rtl-sdr`).
 
 ## Online services
 
