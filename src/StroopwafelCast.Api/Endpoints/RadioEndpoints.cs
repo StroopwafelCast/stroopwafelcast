@@ -175,19 +175,18 @@ public static class RadioEndpoints
         await SummariesAsync(db, hub, db.RadioStations.Where(s => !s.Hidden), principal.GetUserId(), ct);
 
     private static async Task<Results<Ok<RadioPlayInfo>, NotFound, ProblemHttpResult>> Play(
-        Guid id, string? viewer, StroopwafelCastDbContext db, RadioHub hub, LiveProxyTokens tokens, HttpContext http, CancellationToken ct,
-        RadioBuffer buffer = RadioBuffer.Normal)
+        Guid id, string? viewer, StroopwafelCastDbContext db, RadioHub hub, LiveProxyTokens tokens, HttpContext http, CancellationToken ct)
     {
         if (await StationInfoAsync(db, id, ct) is not { } found) return TypedResults.NotFound();
         try
         {
-            await hub.StartOrJoinAsync(found.Info, LiveTvProxyEndpoint.Viewer(http, viewer), ct, buffer);
+            await hub.StartOrJoinAsync(found.Info, LiveTvProxyEndpoint.Viewer(http, viewer), ct);
         }
         catch (Exception ex) when (Problem(ex) is { } problem)
         {
             return problem;
         }
-        var playlist = tokens.UrlFor(id, new Uri($"radio://{id:N}/{RadioPieces.PlaylistName(buffer)}"))!;
+        var playlist = tokens.UrlFor(id, new Uri($"radio://{id:N}/{HlsFfmpeg.PlaylistName}"))!;
         if (LiveTvProxyEndpoint.IsPlayerId(viewer)) playlist += $"?viewer={viewer}";
         return TypedResults.Ok(new RadioPlayInfo(Summary(found.Station, found.Receptions, hub), playlist));
     }

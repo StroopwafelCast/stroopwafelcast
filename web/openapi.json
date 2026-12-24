@@ -6215,14 +6215,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "buffer",
-            "in": "query",
-            "schema": {
-              "default": "Normal",
-              "$ref": "#/components/schemas/RadioBuffer"
-            }
           }
         ],
         "responses": {
@@ -15507,12 +15499,6 @@
         "enum": [
           "Fm",
           "Dab"
-        ]
-      },
-      "RadioBuffer": {
-        "enum": [
-          "Normal",
-          "Small"
         ]
       },
       "RadioDeviceResponse": {

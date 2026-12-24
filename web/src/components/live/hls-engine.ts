@@ -180,7 +180,7 @@ function hlsEngine(
         workerPath: workerUrl,
         enableWorker: true,
         liveSyncDurationCount: options?.liveSyncSegments ?? 3,
-        lowLatencyMode: false, // for playlists with parts, through the proxy; our small radio playlist needs no parts
+        lowLatencyMode: false, // no blocking playlist reloads (they'd go through the proxy too)
         enableInterstitialPlayback: false,
         renderTextTracksNatively: false, // cues come to us; the player draws them
         backBufferLength: 60,
@@ -323,9 +323,7 @@ function nativeEngine(video: HTMLMediaElement, events: EngineEvents): Engine {
         video as unknown as { getStartDate?: () => Date }
       ).getStartDate?.()
       const ms = start?.getTime()
-      return ms != null && Number.isFinite(ms)
-        ? ms + video.currentTime * 1000
-        : null
+      return ms != null && Number.isFinite(ms) ? ms + video.currentTime * 1000 : null
     },
     destroy() {
       video.removeEventListener("error", onError)

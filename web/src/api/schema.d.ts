@@ -7711,7 +7711,6 @@ export interface paths {
             parameters: {
                 query?: {
                     viewer?: string;
-                    buffer?: components["schemas"]["RadioBuffer"];
                 };
                 header?: never;
                 path: {
@@ -11256,8 +11255,6 @@ export interface components {
         };
         /** @enum {unknown} */
         RadioBand: "Fm" | "Dab";
-        /** @enum {unknown} */
-        RadioBuffer: "Normal" | "Small";
         RadioDeviceResponse: {
             key: string;
             name: string;
