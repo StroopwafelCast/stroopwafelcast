@@ -162,6 +162,8 @@ export type Feed = {
     start: number,
     options?: { seekTo?: number; splice?: boolean; mime?: string }
   ) => void
+  /** Ends the current stream here and on the server, ahead of the one that replaces it. What's buffered stays. */
+  drop: () => void
   /** Ends the request (the server then ends its ffmpeg). The element keeps its source; the caller resets it. */
   stop: () => void
   /** What the current stream needs: bits per second of film, once a second of it is in; else null. */
@@ -418,6 +420,9 @@ export function createFeed(
           if (!signal.aborted) onError(e)
         })
       )
+    },
+    drop() {
+      request?.abort()
     },
     get bitrate() {
       return bitrate
