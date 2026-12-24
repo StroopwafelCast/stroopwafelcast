@@ -407,6 +407,12 @@ builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
 });
 builder.Services.AddProblemDetails();
+// Live playlists: with half an hour to rewind they are 120 KB, sent again every 2 s, more than a radio station's sound.
+builder.Services.AddResponseCompression(o =>
+{
+    o.EnableForHttps = true; // nothing a visitor sends comes back in them
+    o.MimeTypes = ["application/vnd.apple.mpegurl"];
+});
 builder.Services.AddOpenApi("v1");
 
 // Behind a reverse proxy (Caddy, Nginx, Traefik with HTTPS): the client's scheme and address come from the proxy's
@@ -478,6 +484,7 @@ app.UseAuthorization();
 app.UseMiddleware<TwoFactorSetupMiddleware>();
 app.UseRateLimiter();
 app.UseMiddleware<CsrfHeaderMiddleware>();
+app.UseWhen(c => c.Request.Path.StartsWithSegments("/api/livetv/proxy"), live => live.UseResponseCompression());
 
 if (app.Environment.IsDevelopment())
 {
