@@ -37,6 +37,10 @@ These are the low-cost, generic radio sticks (RTL2832U).
 
 A station with **No sound** is too weak to play. Move the antenna, or do not add the station.
 
+> [!TIP]
+> Look at the cable too. Let it leave the antenna sideways, and only then go down. A cable that hangs next to an upright
+> antenna can weaken the signal so much that DAB+ stops.
+
 If you move the antenna later, select the antenna icon next to the tuner. You see the signal again, and a new scan
 finds the stations. Nobody can listen to the stick during this time. A new scan keeps the stations that you have.
 
