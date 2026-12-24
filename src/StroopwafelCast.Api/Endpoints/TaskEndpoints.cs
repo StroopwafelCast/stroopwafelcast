@@ -33,10 +33,10 @@ public enum SystemTaskState
 /// A background job for Administration → System → Tasks. <c>Group</c>: "Media" or "Live TV &amp; radio".
 /// <c>Description</c>: what it's for, in a sentence or two. <c>Done</c>
 /// of <c>Total</c> and <c>Progress</c> while it runs, and <c>Item</c>: what it works on now. <c>NextRunAt</c> when it's scheduled, else <c>Next</c> says when
-/// ("After the next scan", "Every 15 minutes").
+/// ("After the next scan", "Every 15 minutes"). <c>CanRun</c>: it can be started here.
 /// </summary>
 public sealed record SystemTask(string Key, string Group, string Name, string Description, SystemTaskState State, int? Done, int? Total, string? Progress,
-    DateTime? LastRunAt, TaskResult? LastResult, string? LastSummary, DateTime? NextRunAt, string? Next, TaskItem? Item = null);
+    DateTime? LastRunAt, TaskResult? LastResult, string? LastSummary, DateTime? NextRunAt, string? Next, TaskItem? Item = null, bool CanRun = true);
 
 public static class TaskEndpoints
 {
@@ -160,7 +160,9 @@ public static class TaskEndpoints
             progress?.Done, progress?.Total,
             // Where it is, until there is something to count: FM is measured whole before the first station.
             progress?.Found switch { null => null, 0 => progress.Current, 1 => "1 station found", var n => $"{n} stations found" },
-            t.LastScanAt, last, t.LastScanAt is null ? null : t.LastError ?? $"{t.StationCount} stations", null, "When you start it");
+            t.LastScanAt, last, t.LastScanAt is null ? null : t.LastError ?? $"{t.StationCount} stations", null, "When you start it",
+            // Someone has to be there to pick stations: Administration → Radio starts it.
+            CanRun: false);
     }
 
     private static string ScanDescription(LibraryType type, bool online) => type switch
@@ -215,7 +217,7 @@ public static class TaskEndpoints
 
     private static async Task<Results<Accepted, NotFound, Conflict<string>>> RunAsync(string key, StroopwafelCastDbContext db, ScanQueue scans,
         ArtworkPrefetcher artwork, MusicInfoService music, DvdMenuPreparer discs, TrickplayService trickplay, SegmentService segments,
-        LoudnessService loudness, LiveTvQueue liveTv, TunerQueue tunerQueue, RadioQueue radioQueue, CancellationToken ct)
+        LoudnessService loudness, LiveTvQueue liveTv, TunerQueue tunerQueue, CancellationToken ct)
     {
         var colon = key.IndexOf(':');
         var (kind, idText) = colon < 0 ? (key, null) : (key[..colon], key[(colon + 1)..]);
@@ -258,9 +260,6 @@ public static class TaskEndpoints
                                   && await db.EpgSources.Where(s => s.Id == air && s.Kind == EpgSourceKind.OverTheAir).Select(s => s.TunerSourceId)
                                       .FirstOrDefaultAsync(ct) is { } tuner:
                 tunerQueue.Enqueue(new TunerJob(TunerJobKind.Grab, tuner));
-                break;
-            case "radio-scan" when id is { } radio && await db.RadioTunerSources.AnyAsync(t => t.Id == radio, ct):
-                radioQueue.Enqueue(radio);
                 break;
             case "plan-recordings":
                 liveTv.Enqueue(new LiveTvJob(LiveTvJobKind.PlanRecordings));

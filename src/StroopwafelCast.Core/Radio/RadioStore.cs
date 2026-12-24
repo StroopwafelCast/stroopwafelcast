@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Globalization;
 using System.Text.Json;
 using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.Entities;
@@ -27,14 +26,14 @@ public sealed class RadioInbox
 }
 
 /// <summary>
-/// Writes a radio scan: FM and DAB+ merged into stations by their code (RDS PI = DAB SId; the DAB+ label wins over a
-/// scrolling FM name), each with its receptions. Stations keep their id across rescans (by code, then frequency or
-/// service, then name), so Hidden, Prefer FM, an admin's name and the logo stay. Slideshow pictures go to <see cref="RadioLogos"/>. Only what the scan could judge goes: an ensemble
-/// (or FM) that didn't come in this time keeps its stations. Nothing found keeps everything.
+/// What a radio scan does with a tuner's stations (<see cref="FoundStation"/>). It updates the ones the tuner has: they keep their
+/// id across rescans (by code, then frequency or service, then name), so an admin's edits and logo stay. New ones wait in
+/// <see cref="RadioFinds"/> until an admin adds them. A scan never removes a station. Slideshow pictures go to <see cref="RadioLogos"/>.
 /// </summary>
 public sealed class RadioStore(
     IDbContextFactory<StroopwafelCastDbContext> dbFactory,
     RadioInbox inbox,
+    RadioFinds finds,
     RadioLogos logos,
     RadioPool pool,
     TimeProvider time,
@@ -43,29 +42,10 @@ public sealed class RadioStore(
     /// <summary>DAB+ this clean plays well: the sound breaks up under about 5.5 dB, and reception varies.</summary>
     public const double GoodSnr = 7;
 
-    public const string Stopped = "The scan was stopped; the previous stations were kept.";
+    public const string Stopped = "The scan was stopped before it found a station.";
 
     public const string NothingFound =
         "No stations found. Check that the antenna is connected, or try it in another place.";
-
-    private static readonly string[] Pty =
-    [
-        "", "News", "Current Affairs", "Information", "Sport", "Education", "Drama", "Culture", "Science", "Varied", "Pop Music",
-        "Rock Music", "Easy Listening", "Light Classical", "Serious Classical", "Other Music", "Weather", "Finance", "Children's", "Social Affairs",
-        "Religion", "Phone-in", "Travel", "Leisure", "Jazz", "Country", "National Music", "Oldies", "Folk", "Documentary", "", "",
-    ];
-
-    private sealed class Found
-    {
-        public int? ServiceId;
-        public string? DabName;
-        public string? FmName;
-        public string? Group;
-        public long? FmFrequency;
-        public readonly List<RadioReception> Receptions = [];
-        public readonly List<RadioSlide> Slides = [];
-        public string Identity => ServiceId is { } sid ? $"pi:{sid:X4}" : $"fm:{FmFrequency}";
-    }
 
     public async Task ApplyScanAsync(Guid sourceId, CancellationToken ct)
     {
@@ -76,103 +56,43 @@ public sealed class RadioStore(
         var now = time.GetUtcNow().UtcDateTime;
         if (result.CorrectionPpm is { } ppm) source.FrequencyCorrectionPpm = ppm;
 
-        var found = new Dictionary<string, Found>();
-        foreach (var ensemble in result.Dab)
-        {
-            var quality = ensemble.Snr >= GoodSnr ? ReceptionQuality.Good : ReceptionQuality.Weak;
-            foreach (var service in ensemble.Services)
-            {
-                var key = $"pi:{service.Sid & 0xFFFF:X4}";
-                var entry = found.TryGetValue(key, out var e) ? e : found[key] = new Found { ServiceId = service.Sid & 0xFFFF };
-                entry.DabName ??= service.Label;
-                entry.Group ??= service.Pty;
-                entry.Slides.AddRange(service.Slides ?? []);
-                entry.Receptions.Add(new RadioReception
-                {
-                    Band = RadioBand.Dab, FrequencyHz = ensemble.FrequencyHz, Label = ensemble.Channel, EnsembleId = ensemble.Id,
-                    EnsembleLabel = Limit(ensemble.Label, 64), SignalDb = ensemble.Snr, Quality = quality, LastSeenAt = now,
-                });
-            }
-        }
-        foreach (var fm in result.Fm)
-        {
-            var key = fm.Pi is { } pi ? $"pi:{pi:X4}" : $"fm:{fm.FrequencyHz}";
-            var entry = found.TryGetValue(key, out var e) ? e : found[key] = new Found { ServiceId = fm.Pi, FmFrequency = fm.FrequencyHz };
-            entry.FmFrequency ??= fm.FrequencyHz;
-            if (!fm.DynamicName) entry.FmName ??= fm.Name;
-            if (fm.Pty is { } pty and > 0 and < 30) entry.Group ??= Pty[pty];
-            // The same station on two FM frequencies (two masts): the stronger one.
-            var earlier = entry.Receptions.FirstOrDefault(r => r.Band == RadioBand.Fm);
-            if (earlier is not null && (earlier.SignalDb ?? 0) >= fm.SignalDb) continue;
-            if (earlier is not null) entry.Receptions.Remove(earlier);
-            entry.Receptions.Add(new RadioReception
-            {
-                Band = RadioBand.Fm, FrequencyHz = fm.FrequencyHz, Label = (fm.FrequencyHz / 1e6).ToString("0.0#", CultureInfo.InvariantCulture) + " MHz",
-                SignalDb = fm.SignalDb, Quality = ReceptionQuality.Good, LastSeenAt = now,
-            });
-        }
-
-        if (found.Count == 0)
+        var entries = FoundStation.Of(result);
+        if (entries.Count == 0)
         {
             // Nothing (a stopped scan, no antenna): the stations stay.
             source.LastScanAt = now;
             source.LastError = result.Problem ?? (result.Cancelled ? Stopped : NothingFound);
             await db.SaveChangesAsync(ct);
+            finds.Update(sourceId, new RadioFound([], true, source.LastError));
             return;
         }
 
         var existing = await db.RadioStations.Where(s => s.RadioTunerSourceId == sourceId).ToListAsync(ct);
-        var entries = found.Values.ToList();
-        var matches = ChannelMatcher.Match(
-            existing.Select(s => (s.Id, new ChannelIdentity(s.TvgId, s.StreamUrl, s.SourceName ?? s.Name))).ToList(),
-            entries.Select(e => new ChannelIdentity(e.ServiceId is null ? null : e.Identity, e.Identity, Name(e))).ToList());
+        var matches = Match(existing, entries);
         var byId = existing.ToDictionary(s => s.Id);
-        var kept = new HashSet<Guid>();
-        var slides = new List<(Guid Station, RadioSlide Slide)>();
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var known = new List<(RadioStation Station, FoundStation Found)>();
         for (var i = 0; i < entries.Count; i++)
-        {
-            var entry = entries[i];
-            RadioStation station;
-            if (matches[i] is { } id) station = byId[id];
-            else
-            {
-                station = new RadioStation { RadioTunerSourceId = sourceId, Name = Name(entry), StreamUrl = entry.Identity };
-                db.RadioStations.Add(station);
-            }
-            kept.Add(station.Id);
-            station.SourceName = Limit(Name(entry), 256)!;
-            if (!station.NameLocked) station.Name = station.SourceName;
-            station.StreamUrl = entry.Identity;
-            station.TvgId = entry.ServiceId is null ? null : entry.Identity;
-            station.ServiceId = entry.ServiceId;
-            station.SourceGroup = Limit(entry.Group, 256);
-            if (!station.GroupLocked) station.Group = station.SourceGroup;
-            station.LastSeenAt = now;
-            foreach (var r in entry.Receptions) r.StationId = station.Id;
-            slides.AddRange(entry.Slides.Select(s => (station.Id, s)));
-        }
-        await db.SaveChangesAsync(ct);
+            if (matches[i] is { } id) known.Add((byId[id], entries[i]));
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        foreach (var (station, entry) in known) Fill(station, entry, now);
 
         // Only what this scan could judge is replaced: receptions on an ensemble it decoded (or FM, if it heard any).
-        // An ensemble that didn't come in this time (reception varies) keeps its stations and their receptions.
         var decoded = result.Dab.Select(d => d.Channel).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var heardFm = result.Fm.Count > 0;
         bool Judged(RadioReception r) => !result.Cancelled && (r.Band == RadioBand.Dab ? decoded.Contains(r.Label) : heardFm);
         var existingIds = existing.Select(e => e.Id).ToList();
-        var old = await db.RadioReceptions.Where(r => existingIds.Contains(r.StationId)).ToListAsync(ct);
-        var replaced = old.Where(r => kept.Contains(r.StationId) && (Judged(r) || entries.Any(e => e.Receptions.Any(n => n.StationId == r.StationId
-            && n.Band == r.Band && (n.Band == RadioBand.Fm || n.Label == r.Label))))).ToList();
-        db.RadioReceptions.RemoveRange(replaced);
-        db.RadioReceptions.AddRange(entries.SelectMany(e => e.Receptions));
-        var gone = existing.Where(s => !kept.Contains(s.Id)).ToList();
-        var missed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var station in gone)
+        var old = (await db.RadioReceptions.Where(r => existingIds.Contains(r.StationId)).ToListAsync(ct)).ToLookup(r => r.StationId);
+        foreach (var (station, entry) in known)
         {
-            var receptions = old.Where(r => r.StationId == station.Id).ToList();
-            if (receptions.Count > 0 && receptions.All(Judged)) db.RadioStations.Remove(station);
-            else foreach (var r in receptions.Where(r => !Judged(r))) missed.Add(r.Band == RadioBand.Dab ? "DAB+ " + r.Label : "FM");
+            db.RadioReceptions.RemoveRange(old[station.Id].Where(r => Judged(r)
+                || entry.Receptions.Any(n => n.Band == r.Band && (n.Band == RadioBand.Fm || n.Label == r.Label))));
+            db.RadioReceptions.AddRange(entry.Receptions.Select(r => r.ToEntity(station.Id, now)));
         }
+
+        // A station it didn't hear stays: someone chose it, and reception varies.
+        var missed = existing.Except(known.Select(k => k.Station)).ToList();
+        var missedOn = missed.SelectMany(s => old[s.Id]).Where(r => !Judged(r)).Select(r => r.Band == RadioBand.Dab ? "DAB+ " + r.Label : "FM").Distinct().Order().ToList();
+        var missedNames = missed.Where(s => old[s.Id].All(Judged)).Select(s => s.Name).Order().ToList();
 
         var both = entries.Count(e => e.Receptions.Any(r => r.Band == RadioBand.Fm) && e.Receptions.Any(r => r.Band == RadioBand.Dab));
         var summary = new RadioScanSummary(now, entries.Count, entries.Count(e => e.Receptions.Any(r => r.Band == RadioBand.Fm)),
@@ -181,18 +101,81 @@ public sealed class RadioStore(
                 d.Services.Count)).ToList());
         source.ScanSummaryJson = JsonSerializer.Serialize(summary);
         source.LastScanAt = now;
-        source.LastError = result.Problem ?? (result.Cancelled ? "The scan was stopped; what it found so far was added."
-            : missed.Count > 0 ? $"{string.Join(", ", missed.Order())} didn't come in this time; its stations were kept." : null);
+        source.LastError = result.Problem ?? (result.Cancelled ? "The scan was stopped before it was done."
+            : missedOn.Count > 0 ? $"{string.Join(", ", missedOn)} didn't come in at the last scan."
+            : missedNames.Count > 0 ? $"Not heard at the last scan: {string.Join(", ", missedNames.Take(3))}{(missedNames.Count > 3 ? $" and {missedNames.Count - 3} more" : "")}."
+            : null);
         await db.SaveChangesAsync(ct);
         source.StationCount = await db.RadioStations.CountAsync(s => s.RadioTunerSourceId == sourceId, ct);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+        finds.Update(sourceId, new RadioFound(entries, true, result.Problem));
         logger.LogInformation("Radio scan of {Tuner}: {Stations} stations (FM {Fm}, DAB+ {Dab}, both {Both})",
             source.Name, entries.Count, summary.Fm, summary.Dab, both);
 
         // Logos from the slideshow pictures the scan saw (we are the writer: applied now).
-        foreach (var (station, slide) in slides) logos.Saw(station, slide, queue: false);
-        if (slides.Count > 0) await logos.ApplyAsync(ct);
+        foreach (var (station, entry) in known)
+            foreach (var slide in entry.Slides) logos.Saw(station.Id, slide, queue: false);
+        await logos.ApplyAsync(ct);
+    }
+
+    /// <summary>Which of the tuner's stations each found one is; null for a new one.</summary>
+    public static IReadOnlyList<Guid?> Match(IReadOnlyList<RadioStation> existing, IReadOnlyList<FoundStation> found) => ChannelMatcher.Match(
+        existing.Select(s => (s.Id, new ChannelIdentity(s.TvgId, s.StreamUrl, s.SourceName ?? s.Name))).ToList(), found.Select(f => f.Identity).ToList());
+
+    private static void Fill(RadioStation station, FoundStation found, DateTime now)
+    {
+        station.SourceName = found.Name;
+        if (!station.NameLocked) station.Name = found.Name;
+        station.StreamUrl = found.Key;
+        station.TvgId = found.ServiceId is null ? null : found.Key;
+        station.ServiceId = found.ServiceId;
+        station.SourceGroup = found.Group;
+        if (!station.GroupLocked) station.Group = found.Group;
+        station.LastSeenAt = now;
+    }
+
+    /// <summary>
+    /// Adds the stations an admin picked from the last scan's list (<see cref="RadioFinds"/>), with their logos; ones the tuner
+    /// has already are left alone. False when there is no list any more.
+    /// </summary>
+    public async Task<bool> AddAsync(Guid sourceId, IReadOnlyCollection<string> keys, CancellationToken ct)
+    {
+        if (finds.Look(sourceId) is not { } list) return false;
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        if (await db.RadioTunerSources.FirstOrDefaultAsync(s => s.Id == sourceId, ct) is not { } source) return false;
+        var existing = await db.RadioStations.Where(s => s.RadioTunerSourceId == sourceId).ToListAsync(ct);
+        var matches = Match(existing, list.Stations);
+        var now = time.GetUtcNow().UtcDateTime;
+        var added = new List<(RadioStation Station, FoundStation Found)>();
+        for (var i = 0; i < list.Stations.Count; i++)
+        {
+            var found = list.Stations[i];
+            if (matches[i] is not null || !keys.Contains(found.Key)) continue;
+            var station = new RadioStation { RadioTunerSourceId = sourceId, Name = found.Name, StreamUrl = found.Key };
+            Fill(station, found, now);
+            db.RadioStations.Add(station);
+            db.RadioReceptions.AddRange(found.Receptions.Select(r => r.ToEntity(station.Id, now)));
+            added.Add((station, found));
+        }
+        source.StationCount = existing.Count + added.Count;
+        await db.SaveChangesAsync(ct);
+        logger.LogInformation("Radio: {Count} stations of {Tuner} added", added.Count, source.Name);
+        foreach (var (station, found) in added)
+            foreach (var slide in found.Slides) logos.Saw(station.Id, slide);
+        return true;
+    }
+
+    /// <summary>Removes a tuner's station for good; the next scan lists it again.</summary>
+    public async Task DeleteAsync(Guid stationId, CancellationToken ct)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        if (await db.RadioStations.FirstOrDefaultAsync(s => s.Id == stationId && s.RadioTunerSourceId != null, ct) is not { } station) return;
+        // Its receptions, hearts and logo go with it through database cascades.
+        db.RadioStations.Remove(station);
+        await db.SaveChangesAsync(ct);
+        await db.RadioTunerSources.Where(t => t.Id == station.RadioTunerSourceId).ExecuteUpdateAsync(t => t.SetProperty(x => x.StationCount,
+            x => db.RadioStations.Count(s => s.RadioTunerSourceId == x.Id)), ct);
     }
 
     /// <summary>Stores the frequency corrections the sticks learned while listening (the writer runs this).</summary>
@@ -204,10 +187,6 @@ public sealed class RadioStore(
                 source.FrequencyCorrectionPpm = ppm;
         await db.SaveChangesAsync(ct);
     }
-
-    /// <summary>The DAB+ label (16 characters, steady), else the FM name, else "FM 98.9".</summary>
-    private static string Name(Found e) =>
-        e.DabName ?? e.FmName ?? (e.FmFrequency is { } f ? "FM " + (f / 1e6).ToString("0.0#", CultureInfo.InvariantCulture) : $"Station {e.ServiceId:X4}");
 
     public static RadioScanSummary? Summary(string? json)
     {
@@ -221,6 +200,4 @@ public sealed class RadioStore(
             return null;
         }
     }
-
-    private static string? Limit(string? value, int max) => value is null || value.Length <= max ? value : value[..max];
 }

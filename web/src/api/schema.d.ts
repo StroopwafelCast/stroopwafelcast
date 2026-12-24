@@ -8437,7 +8437,35 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RadioScanResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         put?: never;
         post: {
             parameters: {
@@ -8466,7 +8494,26 @@ export interface paths {
                 };
             };
         };
-        delete?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -8494,6 +8541,61 @@ export interface paths {
             responses: {
                 /** @description No Content */
                 204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/radio/tuners/{id}/scan/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AddStationsRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -9174,6 +9276,9 @@ export interface components {
             start: string;
             /** Format: date-time */
             end: string;
+        };
+        AddStationsRequest: {
+            stations: null | string[];
         };
         AdminChannel: {
             /** Format: uuid */
@@ -11052,6 +11157,14 @@ export interface components {
             problem: null | string;
             dabProblem: null | string;
         };
+        RadioFoundStation: {
+            key: string;
+            name: string;
+            group: null | string;
+            receptions: components["schemas"]["RadioReceptionResponse"][];
+            noSound: boolean;
+            added: boolean;
+        };
         RadioNowResponse: {
             entries: components["schemas"]["NowPlayingItem"][];
             slide: null | string;
@@ -11088,6 +11201,13 @@ export interface components {
             current: null | string;
             /** Format: int32 */
             found: number;
+        };
+        RadioScanResponse: {
+            scanning: boolean;
+            complete: boolean;
+            progress: null | components["schemas"]["RadioScanProgress"];
+            stations: components["schemas"]["RadioFoundStation"][];
+            problem: null | string;
         };
         RadioScanSummary: {
             /** Format: date-time */
@@ -11611,6 +11731,8 @@ export interface components {
             nextRunAt: null | string;
             next: null | string;
             item?: null | components["schemas"]["TaskItem"];
+            /** @default true */
+            canRun: boolean;
         };
         /** @enum {unknown} */
         SystemTaskState: "Idle" | "Queued" | "Running" | "Off";

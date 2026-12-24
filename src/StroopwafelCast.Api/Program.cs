@@ -303,6 +303,7 @@ builder.Services.AddSingleton<IRadioTuners>(sp => sp.GetRequiredService<RadioPoo
 builder.Services.AddSingleton<RadioScanner>();
 builder.Services.AddSingleton<AntennaMeter>();
 builder.Services.AddSingleton<RadioInbox>();
+builder.Services.AddSingleton<RadioFinds>();
 builder.Services.AddSingleton<RadioStore>();
 builder.Services.AddSingleton<RadioLogos>();
 builder.Services.AddSingleton<RadioQueue>();

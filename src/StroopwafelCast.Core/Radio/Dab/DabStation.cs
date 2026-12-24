@@ -30,12 +30,28 @@ public sealed class DabStation(Action<byte[]>? onSound) : IDisposable
     /// <summary>Access units (or MP2 frames) that were right and that were damaged.</summary>
     public (long Good, long Bad) Units => _frames is { } f ? (f.UnitsGood, f.UnitsBad) : (_good, _bad);
 
-    private long _good, _bad;
+    /// <summary>
+    /// How much of the sound so far was right (0 to 1), damaged or never found; null in its first 0.6 s, when there is too
+    /// little to say.
+    /// </summary>
+    public double? SoundRight
+    {
+        get
+        {
+            if (_pieces < 25) return null;
+            // A super frame is five pieces of 24 ms; one that can't even be found isn't counted as damaged.
+            if (_frames is { } f) return f.Format is { } format ? Math.Min(1, (double)f.UnitsGood / format.Units / (_pieces / 5.0)) : 0;
+            return (double)_good / (_good + _bad);
+        }
+    }
+
+    private long _pieces, _good, _bad;
     private bool _halfRate, _secondHalf;
 
     public void Add(bool plus, ReadOnlyMemory<byte> data)
     {
         _plus = plus;
+        _pieces++;
         if (!plus)
         {
             AddFrame(data.Span);

@@ -131,4 +131,36 @@ public sealed class DabDecoderTests : IDisposable
         Assert.Equal(_slide, Assert.Single(ensemble.Services.Single(s => s.Sid == 0x4001).Slides!).Bytes);
         Assert.Equal(-3, _pool.CorrectionOf(Stick));
     }
+
+    [Fact]
+    public async Task The_list_is_complete_before_the_pictures_and_a_stop_then_loses_nothing()
+    {
+        await using var tuner = await _pool.TakeForScanAsync(Stick, Ct);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var told = new List<(int Stations, bool Complete)>();
+        var result = await new RadioScanner(NullLogger<RadioScanner>.Instance).ScanAsync(tuner, fm: false, dab: true, new HashSet<int>(), _ => { }, stop.Token,
+            (soFar, complete) =>
+            {
+                told.Add((soFar.Dab.Sum(e => e.Services.Count), complete));
+                if (complete) stop.CancelAfter(500);
+            });
+        Assert.False(result.Cancelled);
+        Assert.Equal((2, true), told[^1]);
+        Assert.Contains(told, t => t is { Stations: > 0, Complete: false });
+        Assert.Equal([("First", false), ("Second", false)], Assert.Single(result.Dab).Services.OrderBy(s => s.Label).Select(s => (s.Label, s.NoSound)));
+    }
+
+    [Fact]
+    public void Sound_that_never_comes_through_counts_as_none()
+    {
+        using var station = new DabStation(null);
+        var random = new Random(1);
+        var piece = new byte[192]; // 24 ms at 64 kbit/s
+        for (var n = 0; n < 40; n++)
+        {
+            Assert.Equal(n < 25 ? null : 0, station.SoundRight);
+            random.NextBytes(piece);
+            station.Add(plus: true, piece);
+        }
+    }
 }

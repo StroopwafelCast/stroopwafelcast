@@ -174,21 +174,24 @@ public sealed class ChannelEditsTests : IAsyncLifetime
         var simulated = new SimulatedRadioBackend(new SimulatedRadioSetup { Devices = [], Fm = [] }, loggers);
         using var pool = new RadioPool(simulated, TimeProvider.System, loggers);
         var inbox = new RadioInbox();
+        var finds = new RadioFinds(TimeProvider.System);
         var logos = new RadioLogos(_db, _paths, new LiveTvQueue(NullLogger<LiveTvQueue>.Instance), NullLogger<RadioLogos>.Instance);
-        var store = new RadioStore(_db, inbox, logos, pool, TimeProvider.System, NullLogger<RadioStore>.Instance);
+        var store = new RadioStore(_db, inbox, finds, logos, pool, TimeProvider.System, NullLogger<RadioStore>.Instance);
         async Task ScanAsync(string name)
         {
+            finds.Start(tuner.Id);
             inbox.Put(tuner.Id, new RadioScanResult([new ScannedFmStation(101_300_000, 0x2345, name, false, 10, 30, true)], [], false, null));
             await store.ApplyScanAsync(tuner.Id, Ct);
         }
 
         await ScanAsync("INVENTED");
+        Assert.True(await store.AddAsync(tuner.Id, ["pi:2345"], Ct));
         Guid id, chosen;
         await using (var db = _db.CreateDbContext())
         {
             var station = await db.RadioStations.SingleAsync(Ct);
             id = station.Id;
-            (station.Name, station.NameLocked, station.Group, station.GroupLocked, station.Hidden) = ("Mine", true, "News", true, true);
+            (station.Name, station.NameLocked, station.Group, station.GroupLocked) = ("Mine", true, "News", true);
             var logo = Chosen(SKColors.Red);
             logo.RadioStationId = id;
             db.Add(logo);
@@ -204,7 +207,6 @@ public sealed class ChannelEditsTests : IAsyncLifetime
         await using (var db = _db.CreateDbContext())
         {
             var station = await db.RadioStations.SingleAsync(Ct);
-            Assert.True(station.Hidden);
             Assert.Equal(("Mine", "INVENTED 2"), (station.Name, station.SourceName));
             Assert.Equal(("News", "Pop Music"), (station.Group, station.SourceGroup));
             Assert.Equal(chosen, station.LogoImageId);

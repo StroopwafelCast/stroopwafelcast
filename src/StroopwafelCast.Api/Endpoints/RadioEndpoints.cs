@@ -108,6 +108,15 @@ public static class RadioEndpoints
             queue.Stop(id);
             return TypedResults.NoContent();
         });
+        admin.MapGet("/tuners/{id:guid}/scan", Scan);
+        admin.MapPost("/tuners/{id:guid}/scan/add", AddStations);
+        // Closes the list: a running scan stops, and what it found is gone.
+        admin.MapDelete("/tuners/{id:guid}/scan", async (Guid id, RadioQueue queue, RadioFinds finds) =>
+        {
+            finds.Drop(id);
+            await queue.CancelAsync(id);
+            return TypedResults.NoContent();
+        });
     }
 
     /// <summary>
@@ -316,9 +325,37 @@ public static class RadioEndpoints
         return TypedResults.Ok(TunerResponse(source, queue, pool));
     }
 
-    private static async Task<Results<NoContent, NotFound>> DeleteTuner(
-        Guid id, StroopwafelCastDbContext db, RadioQueue queue, LiveTvQueue writer, RadioHub hub, CancellationToken ct)
+    /// <summary>What a tuner's scan found (so far), to pick from; not found once some were added or the list was closed.</summary>
+    private static async Task<Results<Ok<RadioScanResponse>, NotFound>> Scan(
+        Guid id, StroopwafelCastDbContext db, RadioQueue queue, RadioFinds finds, CancellationToken ct)
     {
+        var scanning = queue.IsScanning(id);
+        if (finds.Look(id, scanning) is not { } found) return TypedResults.NotFound();
+        var existing = await db.RadioStations.AsNoTracking().Where(s => s.RadioTunerSourceId == id).ToListAsync(ct);
+        var matches = RadioStore.Match(existing, found.Stations);
+        return TypedResults.Ok(new RadioScanResponse(scanning, found.Complete || !scanning, queue.Progress(id),
+            found.Stations.Select((s, i) => new RadioFoundStation(s.Key, s.Name, s.Group,
+                s.Receptions.OrderBy(r => r.Band).Select(r => new RadioReceptionResponse(r.Band, r.Label, r.FrequencyHz, r.EnsembleLabel,
+                    r.Band == RadioBand.Dab ? SignalBars.Dab(r.SignalDb) : SignalBars.Fm(r.SignalDb), r.Quality)).ToList(),
+                s.NoSound, matches[i] is not null)).ToList(),
+            found.Problem));
+    }
+
+    private static async Task<Results<NoContent, NotFound, ValidationProblem>> AddStations(
+        Guid id, AddStationsRequest request, StroopwafelCastDbContext db, RadioQueue queue, RadioFinds finds, RadioStore store, CancellationToken ct)
+    {
+        if (request.Stations is not { Count: > 0 } stations) return Invalid("stations", "Pick at least one station.");
+        if (!await db.RadioTunerSources.AnyAsync(t => t.Id == id, ct)) return TypedResults.NotFound();
+        await queue.FinishAsync(id, ct); // it may still be waiting for logos
+        if (!await store.AddAsync(id, stations.ToHashSet(), ct)) return Invalid("stations", "The scan is too long ago. Scan again.");
+        finds.Drop(id);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<Results<NoContent, NotFound>> DeleteTuner(
+        Guid id, StroopwafelCastDbContext db, RadioQueue queue, RadioFinds finds, LiveTvQueue writer, RadioHub hub, CancellationToken ct)
+    {
+        finds.Drop(id);
         await queue.CancelAsync(id);
         await writer.CancelAsync(id);
         await hub.StopAsync(await db.RadioStations.Where(s => s.RadioTunerSourceId == id).Select(s => s.Id).ToListAsync(ct), "its tuner was removed");
@@ -360,10 +397,17 @@ public static class RadioEndpoints
     }
 
     private static async Task<Results<NoContent, NotFound, ValidationProblem>> UpdateStation(
-        Guid id, UpdateRadioStationRequest request, StroopwafelCastDbContext db, RadioHub hub, CancellationToken ct)
+        Guid id, UpdateRadioStationRequest request, StroopwafelCastDbContext db, RadioHub hub, RadioStore store, CancellationToken ct)
     {
         var station = await db.RadioStations.FirstOrDefaultAsync(s => s.Id == id, ct);
         if (station is null) return TypedResults.NotFound();
+        if (request.Hidden is true && station.RadioTunerSourceId is not null)
+        {
+            // A tuner's station goes for good: a scan finds it again. A playlist's has to stay deleted over refreshes.
+            await hub.StopAsync([id], "it was deleted");
+            await store.DeleteAsync(id, ct);
+            return TypedResults.NoContent();
+        }
         if (request.Name is { } name)
         {
             if (name.Trim().Length > 256) return Invalid("name", "At most 256 characters.");

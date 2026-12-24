@@ -3,8 +3,11 @@ using StroopwafelCast.Core.Radio.Sdr;
 
 namespace StroopwafelCast.Core.Radio.Dab;
 
-/// <summary>A service in an ensemble (a station). <paramref name="Slides"/>: how many different pictures it sent.</summary>
-public sealed record DabService(int Sid, string Label, bool Audio, string? Dls, int Slides, int Bitrate, string? Pty = null);
+/// <summary>
+/// A service in an ensemble (a station). <paramref name="Slides"/>: how many different pictures it sent.
+/// <paramref name="SoundRight"/>: how much of its sound came in right (0 to 1), when the decoder reads it.
+/// </summary>
+public sealed record DabService(int Sid, string Label, bool Audio, string? Dls, int Slides, int Bitrate, string? Pty = null, double? SoundRight = null);
 
 /// <summary>
 /// An ensemble as the decoder sees it now. <paramref name="CorrectionHz"/>: how far off the stick's frequency is (what the
@@ -161,7 +164,7 @@ public sealed class DabDecoder : IDisposable
                     var station = _stations.GetValueOrDefault((int)s.Id)?.Decoder;
                     var bitrate = s.Audio is { } audio ? multiplex.Subchannels.GetValueOrDefault(audio.Subchannel)?.Bitrate ?? 0 : 0;
                     return new DabService((int)s.Id, s.Label, s.Audio is not null, string.IsNullOrWhiteSpace(station?.Text) ? null : station.Text,
-                        station?.Slides ?? 0, bitrate, s.ProgrammeType);
+                        station?.Slides ?? 0, bitrate, s.ProgrammeType, station?.SoundRight);
                 }).ToList();
                 return new DabEnsemble(multiplex.Id, multiplex.Label, demodulator.Locked ? Math.Round(demodulator.SnrDb - AboveNullSymbols, 1) : 0, services,
                     demodulator is { Locked: true, Frames: >= 10 } ? demodulator.OffsetHz : null);
