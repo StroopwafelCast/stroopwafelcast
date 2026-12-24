@@ -157,12 +157,12 @@ public sealed class RadioHub(
     public ValueTask DisposeAsync() => _streams.DisposeAsync();
 
     /// <summary>ffmpeg: the input (one audio stream) to AAC-LC stereo, as HLS with a sliding window.</summary>
-    public static List<string> Arguments(IReadOnlyList<string> input, int bitrateKbps, string folder, string prefix, int windowSegments, bool append)
+    public static List<string> Arguments(IReadOnlyList<string> input, string encoder, int bitrateKbps, string folder, string prefix, int windowSegments, bool append)
     {
         var args = new List<string> { "-hide_banner", "-nostats", "-loglevel", "warning", "-fflags", "+genpts+discardcorrupt" };
         args.AddRange(input);
         args.AddRange(["-map", "0:a:0", "-vn", "-sn", "-dn", "-map_metadata", "-1",
-            "-c:a", "aac", "-b:a", bitrateKbps.ToString(CultureInfo.InvariantCulture) + "k", "-ac", "2", "-ar", "48000",
+            "-c:a", encoder, "-b:a", bitrateKbps.ToString(CultureInfo.InvariantCulture) + "k", "-ac", "2", "-ar", "48000",
             "-af", "aresample=async=1000"]);
         var flags = "delete_segments+independent_segments+program_date_time+temp_file";
         if (append) flags += "+append_list";
@@ -245,7 +245,7 @@ public sealed class RadioHub(
         private async Task LaunchAsync(string ffmpeg, bool append, CancellationToken ct)
         {
             var window = Math.Max(30, hub.Options.PauseMinutes * 60 / SegmentSeconds);
-            var args = Arguments(_input!.InputArgs, hub.Options.BitrateKbps, Folder, Prefix, window, append);
+            var args = Arguments(_input!.InputArgs, hub.AacEncoder, hub.Options.BitrateKbps, Folder, Prefix, window, append);
             _ffmpeg = HlsFfmpeg.Start(ffmpeg, args, _input.Data);
             if (append) return;
             await _ffmpeg.WaitForFirstSegmentAsync(Folder, FirstSegmentTimeout, "The station took too long to start.", ct, FirstSegments);
@@ -331,6 +331,7 @@ public sealed class RadioHub(
     }
 
     private string? FfmpegPath => locator.FfmpegPath;
+    private string AacEncoder => locator.AacEncoder;
     private IRadioTuners Tuners => tuners;
     private TimeProvider Time => time;
     private IHttpClientFactory HttpFactory => http;

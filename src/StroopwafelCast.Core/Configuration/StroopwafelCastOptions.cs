@@ -222,8 +222,8 @@ public sealed class RadioOptions
     /// <summary>How far back a station can be rewound, in minutes (the HLS window).</summary>
     public int PauseMinutes { get; set; } = 30;
 
-    /// <summary>The AAC bitrate every station is converted to.</summary>
-    public int BitrateKbps { get; set; } = 160;
+    /// <summary>The AAC bitrate every station is converted to. Stations send compressed sound: at 160 a second round is audible.</summary>
+    public int BitrateKbps { get; set; } = 256;
 
     public RadioTunerOptions Tuners { get; set; } = new();
 }
