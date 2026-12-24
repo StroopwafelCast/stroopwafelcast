@@ -31,6 +31,9 @@ You can also change the list that everyone sees:
   lock screen.
 - The bar shows the current song (from the station or RDS) and the pictures of a DAB+ station.
 - You can pause and rewind up to half an hour.
+- Does a station start too slowly? Click the gear in the bar and select **Small**. Each device keeps its own choice. On a
+  bad network the sound can stop for a moment, so select **Normal** there. The gear is not there for internet stations, in
+  Safari, and on an iPhone or iPad.
 - Hearts make favourites. The last row on Home is **Radio**, with your favourites first.
 - [Music apps](music-apps.md) also play your stations.
 

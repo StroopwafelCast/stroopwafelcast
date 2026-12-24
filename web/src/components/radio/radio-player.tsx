@@ -12,6 +12,11 @@ import { useQuery } from "@tanstack/react-query"
 import { fetchClient, unwrap, type RadioStation } from "@/api/client"
 import { radioNowQuery } from "@/api/queries"
 import {
+  saveBuffer,
+  storedBuffer,
+  type RadioBuffer,
+} from "@/components/radio/buffer"
+import {
   createEngine,
   prefersNativeHls,
   type Engine,
@@ -62,6 +67,10 @@ export type RadioApi = RadioState & {
   sleepLeft: number | null
   /** Stops the radio after this many minutes (null: off). Kept when the station changes. */
   setSleep: (minutes: number | null) => void
+  /** This device's buffer; null where it does nothing (internet stations, Apple's own player). */
+  buffer: RadioBuffer | null
+  /** From the next station on. */
+  setBuffer: (buffer: RadioBuffer) => void
 }
 
 const RadioContext = createContext<RadioApi | null>(null)
@@ -135,6 +144,13 @@ function silence() {
   return silentUrl
 }
 
+/** The buffer a station starts with; null where the setting does nothing. */
+function bufferFor(station: RadioStation): RadioBuffer | null {
+  return station.source === "Internet" || prefersNativeHls()
+    ? null
+    : storedBuffer()
+}
+
 /** Live HLS keeps a few segments back from the edge; within this it counts as live. */
 const LIVE_MARGIN = 8
 
@@ -173,6 +189,7 @@ export function RadioPlayerProvider({
   /** Started in this visit (a station brought back from the last one isn't listening until it's played). */
   const [engaged, setEngaged] = useState(false)
   const [volume, setVolumeState] = useState(storedVolume)
+  const [buffer, setBufferState] = useState(storedBuffer)
   /** The sleep timer's deadline (Date.now() time), or null. */
   const sleepAtRef = useRef<number | null>(null)
   const [sleepLeft, setSleepLeft] = useState<number | null>(null)
@@ -223,7 +240,10 @@ export function RadioPlayerProvider({
       try {
         info = await unwrap(
           fetchClient.GET("/api/radio/stations/{id}/play", {
-            params: { path: { id: target.id }, query: { viewer } },
+            params: {
+              path: { id: target.id },
+              query: { viewer, buffer: bufferFor(target) ?? undefined },
+            },
           })
         )
       } catch (e) {
@@ -251,7 +271,8 @@ export function RadioPlayerProvider({
       if (audio.src !== silentUrl) audio.pause()
       // Tuner stations (FM, DAB+) are made here, segment by segment: two behind the newest is enough cushion, 2 s
       // closer to live than hls.js's three (internet stations keep three for their upstream's hiccups). One isn't:
-      // the sound stops whenever the next segment is seen a moment late.
+      // the sound stops whenever the next segment is seen a moment late. With the small buffer that is 2 s: its
+      // segments are half a second, but the playlist can only say 1 s.
       engineRef.current.load(info.url, {
         liveSyncSegments: info.station.source === "Internet" ? undefined : 2,
       })
@@ -420,6 +441,11 @@ export function RadioPlayerProvider({
     if (!audio || edge == null) return
     audio.currentTime = edge
     if (audio.paused) audio.play().catch(() => {})
+  }, [])
+
+  const setBuffer = useCallback((next: RadioBuffer) => {
+    setBufferState(next)
+    saveBuffer(next)
   }, [])
 
   const setVolume = useCallback((v: number) => {
@@ -599,6 +625,8 @@ export function RadioPlayerProvider({
       setVolume,
       sleepLeft,
       setSleep,
+      buffer: station && bufferFor(station) && buffer,
+      setBuffer,
     }),
     [
       state,
@@ -616,6 +644,9 @@ export function RadioPlayerProvider({
       setVolume,
       sleepLeft,
       setSleep,
+      station,
+      buffer,
+      setBuffer,
     ]
   )
 

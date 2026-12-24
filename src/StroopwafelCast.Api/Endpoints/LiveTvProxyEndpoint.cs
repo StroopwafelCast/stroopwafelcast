@@ -41,7 +41,7 @@ public static class LiveTvProxyEndpoint
                 ? TypedResults.Problem(statusCode: StatusCodes.Status410Gone, title: "This stream link has expired.")
                 : TypedResults.NotFound();
         // A radio station: our own HLS, from its conversion folder.
-        if (target.Url.Scheme == "radio") return await ServeHls(http, radio.FileFor, target.ChannelId, target.Url, radio.IsAsleep);
+        if (target.Url.Scheme == "radio") return await ServeRadio(http, radio, target.ChannelId, target.Url);
         // A converted playlist channel (raw MPEG-TS, HLS browsers can't decode): our own HLS too.
         if (target.Url.Scheme == "live") return await ServeHls(http, playlists.FileFor, target.ChannelId, target.Url);
 
@@ -129,12 +129,36 @@ public static class LiveTvProxyEndpoint
     }
 
     /// <summary>
-    /// HLS we make (a tuner channel, a radio station): the playlist and its segments, from the conversion folder. Gone
-    /// (404) when the stream stopped: the player asks for play info again and gets the reason. A viewer whose sleep
-    /// timer ran out (<paramref name="asleep"/>, radio) gets the playlist as finished, so its player stops at the end.
+    /// A radio station: one of its playlists (from memory, <see cref="RadioPieces"/>) or a segment. Gone (404) when the stream
+    /// stopped, like <see cref="ServeHls"/>. A listener whose sleep timer ran out gets the playlist as finished, so its player stops at
+    /// the end. The small playlist answers once it has the part a player asks for (<c>_HLS_msn</c>), and can leave out what the player has.
     /// </summary>
-    private static async Task<IResult> ServeHls(HttpContext http, Func<Guid, string, string, string?> fileFor, Guid id, Uri target,
-        Func<string, bool>? asleep = null)
+    private static async Task<IResult> ServeRadio(HttpContext http, RadioHub radio, Guid id, Uri target)
+    {
+        var name = Path.GetFileName(target.AbsolutePath);
+        var listener = Viewer(http);
+        SetSafetyHeaders(http.Response);
+        if (RadioPieces.PlaylistOf(name) is not { } buffer)
+        {
+            if (await radio.SegmentAsync(id, name, listener, http.RequestAborted) is not { } bytes) return TypedResults.NotFound();
+            http.Response.Headers.CacheControl = "private, max-age=1800"; // names are unique per stream
+            return TypedResults.Bytes(bytes, "video/mp2t", enableRangeProcessing: true);
+        }
+        http.Response.Headers.CacheControl = "no-store";
+        var query = http.Request.Query;
+        var viewer = query["viewer"].ToString();
+        var asleep = radio.IsAsleep(listener);
+        int? part = buffer == RadioBuffer.Small && !asleep && int.TryParse(query["_HLS_msn"], out var number) ? number : null;
+        if (await radio.PlaylistAsync(id, buffer, listener, http.RequestAborted, part, IsPlayerId(viewer) ? $"?viewer={viewer}" : "",
+                skip: !asleep && query["_HLS_skip"] == "YES") is not { } text) return TypedResults.NotFound();
+        return TypedResults.Text(asleep ? text + "#EXT-X-ENDLIST\n" : text, "application/vnd.apple.mpegurl");
+    }
+
+    /// <summary>
+    /// HLS we make (a tuner channel): the playlist and its segments, from the conversion folder. Gone (404) when the stream
+    /// stopped: the player asks for play info again and gets the reason.
+    /// </summary>
+    private static async Task<IResult> ServeHls(HttpContext http, Func<Guid, string, string, string?> fileFor, Guid id, Uri target)
     {
         var name = Path.GetFileName(target.AbsolutePath);
         if (fileFor(id, name, Viewer(http)) is not { } path) return TypedResults.NotFound();
@@ -158,8 +182,6 @@ public static class LiveTvProxyEndpoint
         var viewer = http.Request.Query["viewer"].ToString();
         if (IsPlayerId(viewer))
             text = string.Join('\n', text.Split('\n').Select(line => line.EndsWith(".ts", StringComparison.Ordinal) ? $"{line}?viewer={viewer}" : line));
-        if (asleep?.Invoke(Viewer(http)) == true && !text.Contains("#EXT-X-ENDLIST", StringComparison.Ordinal))
-            text = text.TrimEnd('\n') + "\n#EXT-X-ENDLIST\n";
         return TypedResults.Text(text, "application/vnd.apple.mpegurl");
     }
 

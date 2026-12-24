@@ -6,6 +6,7 @@ import { ChannelLogo } from "@/components/live/channel-logo"
 import { FavoriteButton, useFavoriteStation } from "@/components/live/favorites"
 import { SignalBars } from "@/components/live/signal-bars"
 import { SleepMenu } from "@/components/audio/sleep-menu"
+import { BufferMenu } from "@/components/radio/buffer-menu"
 import { useRadio } from "@/components/radio/radio-player"
 import { Button } from "@/components/ui/button"
 import { Slider } from "@/components/ui/slider"
@@ -189,6 +190,9 @@ export function RadioBar() {
             }
             testId="radio-sleep"
           />
+          {radio.buffer && (
+            <BufferMenu buffer={radio.buffer} onSet={radio.setBuffer} />
+          )}
           <Button
             variant="ghost"
             size="icon"

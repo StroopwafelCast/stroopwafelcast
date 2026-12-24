@@ -41,8 +41,8 @@ public interface IRadioTuners
 }
 
 /// <summary>
-/// Radio stations as HLS: one conversion per station (ffmpeg → AAC in 2 s TS segments, a 30-minute window in
-/// data/cache/radio/{station}) shared by every listener. A tuner held by streams nobody listens to any more, or whose
+/// Radio stations as HLS: one conversion per station (ffmpeg → AAC in half-second TS pieces, a 30-minute window in
+/// data/cache/radio/{station}, listed by <see cref="RadioPieces"/>) shared by every listener. A tuner held by streams nobody listens to any more, or whose
 /// listeners all paused (only playlist reloads for a minute), goes to whoever wants to listen now; a paused stream
 /// keeps its buffer until then, or for 10 minutes.
 /// </summary>
@@ -61,14 +61,8 @@ public sealed class RadioHub(
     public static TimeSpan FirstSegmentTimeout { get; set; } = TimeSpan.FromSeconds(20);
     public static TimeSpan PausedAfter { get; set; } = TimeSpan.FromSeconds(60);
     public static TimeSpan PausedLimit { get; set; } = TimeSpan.FromMinutes(10);
+    private const string TooLong = "The station took too long to start.";
     private static readonly TimeSpan ListenerWindow = TimeSpan.FromSeconds(30);
-    public const int SegmentSeconds = 2;
-
-    /// <summary>
-    /// Segments ready before a station plays: a player's reserve is what it starts with, as the rest comes in real time.
-    /// With one it ran dry within a minute, for about 0.8 s; with two it keeps more than a second.
-    /// </summary>
-    public const int FirstSegments = 2;
 
     private readonly ILogger _logger = loggers.CreateLogger<RadioHub>();
     private readonly HlsStreams<StationStream> _streams = new(Path.Combine(paths.CacheDir, "radio"), time, loggers.CreateLogger<RadioHub>());
@@ -76,25 +70,35 @@ public sealed class RadioHub(
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> _sleep = new();
 
     public string Root => _streams.Root;
+    private string FolderOf(Guid stationId) => Path.Combine(Root, stationId.ToString("N"));
     private RadioOptions Options => options.Value.Radio;
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
     public void ClearCache() => _streams.ClearCache();
 
     /// <summary>
-    /// Starts the station's stream or joins it, once its first segments are there. Throws <see cref="StationUnavailableException"/>
+    /// Starts the station's stream or joins it, once there is enough for a player with this buffer. Throws <see cref="StationUnavailableException"/>
     /// or <see cref="RadioTunerBusyException"/>; a tuner held only by abandoned or paused streams is taken over first.
     /// </summary>
-    public async Task StartOrJoinAsync(RadioStationInfo station, string viewer, CancellationToken ct)
+    public async Task StartOrJoinAsync(RadioStationInfo station, string viewer, CancellationToken ct, RadioBuffer buffer = RadioBuffer.Normal)
     {
+        StationStream stream;
         try
         {
-            await _streams.StartOrJoinAsync(station.Id, () => new StationStream(this, station), viewer, ct);
+            stream = await _streams.StartOrJoinAsync(station.Id, () => new StationStream(this, station), viewer, ct);
         }
         catch (RadioTunerBusyException busy) when (Idle(busy.DeviceKey, station, viewer) is { Count: > 0 } idle)
         {
-            foreach (var stream in idle) await stream.StopAsync("a listener needed its tuner");
-            await _streams.StartOrJoinAsync(station.Id, () => new StationStream(this, station), viewer, ct);
+            foreach (var other in idle) await other.StopAsync("a listener needed its tuner");
+            stream = await _streams.StartOrJoinAsync(station.Id, () => new StationStream(this, station), viewer, ct);
+        }
+        try
+        {
+            await stream.Pieces.Ready(buffer).WaitAsync(FirstSegmentTimeout, ct);
+        }
+        catch (TimeoutException)
+        {
+            throw new StationUnavailableException(TooLong);
         }
     }
 
@@ -109,7 +113,31 @@ public sealed class RadioHub(
 
     public bool IsStreaming(Guid stationId) => _streams.IsStreaming(stationId);
 
-    public string? FileFor(Guid stationId, string name, string viewer) => _streams.FileFor(stationId, name, viewer);
+    /// <summary>
+    /// The station's playlist, counting the listener; null when it doesn't stream. <paramref name="part"/>: once it has this part (Small);
+    /// <paramref name="query"/> and <paramref name="skip"/>: see <see cref="RadioPieces.Playlist"/>.
+    /// </summary>
+    public async Task<string?> PlaylistAsync(Guid stationId, RadioBuffer buffer, string viewer, CancellationToken ct, int? part = null, string query = "",
+        bool skip = false)
+    {
+        if (_streams.Get(stationId) is not { } stream) return null;
+        stream.Viewers.Touch(viewer, segment: false, Now);
+        if (part is { } number)
+        {
+            await stream.Pieces.WaitForAsync(number, ct);
+            if (stream.IsEnded) return null;
+        }
+        return stream.Pieces.Playlist(buffer, query, skip);
+    }
+
+    /// <summary>A segment of the station's playlists, counting the listener; null when it isn't there.</summary>
+    public async Task<byte[]?> SegmentAsync(Guid stationId, string name, string viewer, CancellationToken ct)
+    {
+        if (_streams.Get(stationId) is not { } stream || await stream.Pieces.ReadAsync(name, ct) is not { } bytes) return null;
+        stream.Viewers.Touch(viewer, segment: true, Now);
+        stream.Served(bytes.Length);
+        return bytes;
+    }
 
     public void Leave(Guid stationId, string viewer) => _streams.Leave(stationId, viewer);
 
@@ -156,22 +184,22 @@ public sealed class RadioHub(
 
     public ValueTask DisposeAsync() => _streams.DisposeAsync();
 
-    /// <summary>ffmpeg: the input (one audio stream) to AAC-LC stereo, as HLS with a sliding window.</summary>
-    public static List<string> Arguments(IReadOnlyList<string> input, string encoder, int bitrateKbps, string folder, string prefix, int windowSegments, bool append)
+    /// <summary>
+    /// ffmpeg: the input (one audio stream) to AAC-LC stereo in TS pieces, each listed on stdout once it's complete. One muxer writes
+    /// them all, so pieces put together are one stream.
+    /// </summary>
+    public static List<string> Arguments(IReadOnlyList<string> input, string encoder, int bitrateKbps, string files, int firstFile)
     {
         var args = new List<string> { "-hide_banner", "-nostats", "-loglevel", "warning", "-fflags", "+genpts+discardcorrupt" };
         args.AddRange(input);
         args.AddRange(["-map", "0:a:0", "-vn", "-sn", "-dn", "-map_metadata", "-1",
             "-c:a", encoder, "-b:a", bitrateKbps.ToString(CultureInfo.InvariantCulture) + "k", "-ac", "2", "-ar", "48000",
             "-af", "aresample=async=1000"]);
-        var flags = "delete_segments+independent_segments+program_date_time+temp_file";
-        if (append) flags += "+append_list";
-        args.AddRange(["-f", "hls", "-hls_time", SegmentSeconds.ToString(CultureInfo.InvariantCulture),
-            "-hls_list_size", windowSegments.ToString(CultureInfo.InvariantCulture), "-hls_delete_threshold", "8",
-            "-hls_flags", flags, "-hls_segment_type", "mpegts",
-            "-hls_segment_filename", Path.Combine(folder, prefix + "-%d.ts"),
-            "-progress", "pipe:2", "-stats_period", "5",
-            Path.Combine(folder, HlsFfmpeg.PlaylistName)]);
+        args.AddRange(["-progress", "pipe:2", "-stats_period", "5",
+            "-f", "segment", "-segment_time", RadioPieces.PieceSeconds.ToString(CultureInfo.InvariantCulture),
+            "-segment_format", "mpegts", "-individual_header_trailer", "0", "-segment_format_options", "flush_packets=1",
+            "-segment_list", "pipe:1", "-segment_list_type", "csv",
+            "-segment_start_number", firstFile.ToString(CultureInfo.InvariantCulture), files]);
         return args;
     }
 
@@ -182,7 +210,6 @@ public sealed class RadioHub(
         private readonly ILogger _logger = hub._logger;
         private readonly Lock _gate = new();
         private readonly CancellationTokenSource _stop = new();
-        private readonly TaskCompletionSource _firstSegment = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly List<DateTime> _failures = [];
         private readonly Stopwatch _clock = Stopwatch.StartNew();
         private IRadioInput? _input;
@@ -192,9 +219,9 @@ public sealed class RadioHub(
         private long _bytesOut;
 
         public RadioStationInfo Info => station;
-        public string Folder { get; } = Path.Combine(hub.Root, station.Id.ToString("N"));
-        public string Prefix { get; } = HlsStreams<StationStream>.NewPrefix();
-        public Task FirstSegment => _firstSegment.Task;
+        public string Folder { get; } = hub.FolderOf(station.Id);
+        public RadioPieces Pieces { get; } = new(hub.FolderOf(station.Id), HlsStreams<StationStream>.NewPrefix(), TimeSpan.FromMinutes(hub.Options.PauseMinutes));
+        public Task FirstSegment => Pieces.Ready(RadioBuffer.Small);
         public bool IsEnded => _stop.IsCancellationRequested;
         public HlsViewers Viewers { get; } = new(Linger, UnusedLinger);
         private NowPlaying NowPlaying => hub._nowPlaying.GetOrAdd(station.Id, _ => hub.NewNowPlaying(station));
@@ -229,7 +256,7 @@ public sealed class RadioHub(
                 else if (ex is StationUnavailableException { Detail: { } detail })
                     _logger.LogInformation("Radio: {Station} couldn't be started: {Message} Decoder: {Detail}", station.Name, message, detail);
                 else if (ex is not OperationCanceledException) _logger.LogInformation("Radio: {Station} couldn't be started: {Message}", station.Name, message);
-                _firstSegment.TrySetException(ex is RadioTunerBusyException ? ex : new StationUnavailableException(message));
+                Pieces.Fail(ex is RadioTunerBusyException ? ex : new StationUnavailableException(message));
 
                 await StopAsync(message);
             }
@@ -244,12 +271,11 @@ public sealed class RadioHub(
 
         private async Task LaunchAsync(string ffmpeg, bool append, CancellationToken ct)
         {
-            var window = Math.Max(30, hub.Options.PauseMinutes * 60 / SegmentSeconds);
-            var args = Arguments(_input!.InputArgs, hub.AacEncoder, hub.Options.BitrateKbps, Folder, Prefix, window, append);
-            _ffmpeg = HlsFfmpeg.Start(ffmpeg, args, _input.Data);
+            var onPiece = Pieces.Begin(hub.Now);
+            var args = Arguments(_input!.InputArgs, hub.AacEncoder, hub.Options.BitrateKbps, Pieces.FilePattern, Pieces.NextFile);
+            _ffmpeg = HlsFfmpeg.Start(ffmpeg, args, _input.Data, onOutput: onPiece);
             if (append) return;
-            await _ffmpeg.WaitForFirstSegmentAsync(Folder, FirstSegmentTimeout, "The station took too long to start.", ct, FirstSegments);
-            _firstSegment.TrySetResult();
+            await _ffmpeg.WaitForAsync(() => FirstSegment.IsCompleted, FirstSegmentTimeout, TooLong, ct);
         }
 
         /// <summary>Starts again (same playlist) when the input ends or ffmpeg exits; gives up after 3 failures a minute.</summary>
@@ -311,8 +337,7 @@ public sealed class RadioHub(
                 _stopping = Task.Run(async () =>
                 {
                     await _stop.CancelAsync();
-                    _firstSegment.TrySetException(new StationUnavailableException("The stream was stopped."));
-                    _ = _firstSegment.Task.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                    Pieces.Fail(new StationUnavailableException("The stream was stopped."));
                     if (_ffmpeg is { } process) await process.StopAsync();
                     var report = _input?.Report;
                     if (_input is { } input) await input.DisposeAsync();

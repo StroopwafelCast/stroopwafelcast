@@ -9,7 +9,7 @@ namespace StroopwafelCast.Core.LiveTv.Hls;
 
 /// <summary>
 /// One ffmpeg writing a live HLS stream into a folder: input from a queue on stdin (TS packets, PCM, compressed audio)
-/// or from its own <c>-i</c>; the last stderr lines and the speed for logs and errors; stdout drained.
+/// or from its own <c>-i</c>; the last stderr lines and the speed for logs and errors; stdout by line, or drained.
 /// </summary>
 public sealed class HlsFfmpeg
 {
@@ -35,8 +35,11 @@ public sealed class HlsFfmpeg
 
     public bool IsGpuBusy => Remuxer.IsGpuBusy(ErrorTail);
 
-    /// <summary>Starts ffmpeg. With <paramref name="input"/>, writes <paramref name="prefill"/> and then the queue to its stdin.</summary>
-    public static HlsFfmpeg Start(string ffmpeg, IEnumerable<string> args, ChannelReader<byte[]>? input, byte[]? prefill = null)
+    /// <summary>
+    /// Starts ffmpeg. With <paramref name="input"/>, writes <paramref name="prefill"/> and then the queue to its stdin. What it says on
+    /// stdout goes to <paramref name="onOutput"/>, line by line.
+    /// </summary>
+    public static HlsFfmpeg Start(string ffmpeg, IEnumerable<string> args, ChannelReader<byte[]>? input, byte[]? prefill = null, Action<string>? onOutput = null)
     {
         var psi = new ProcessStartInfo(ffmpeg)
         {
@@ -47,7 +50,8 @@ public sealed class HlsFfmpeg
         try { process.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception) { }
         var hls = new HlsFfmpeg(process);
         _ = Task.Run(hls.ReadStderrAsync, CancellationToken.None);
-        _ = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, CancellationToken.None);
+        if (onOutput is null) _ = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, CancellationToken.None);
+        else _ = Task.Run(() => hls.ReadStdoutAsync(onOutput), CancellationToken.None);
         if (input is not null)
         {
             var stdin = process.StandardInput.BaseStream;
@@ -67,6 +71,17 @@ public sealed class HlsFfmpeg
             }, CancellationToken.None);
         }
         return hls;
+    }
+
+    private async Task ReadStdoutAsync(Action<string> onOutput)
+    {
+        try
+        {
+            while (await Process.StandardOutput.ReadLineAsync() is { } line) onOutput(line);
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
+        {
+        }
     }
 
     private async Task ReadStderrAsync()
@@ -92,14 +107,14 @@ public sealed class HlsFfmpeg
         }
     }
 
-    /// <summary>The playlist lists <paramref name="count"/> segments or more.</summary>
-    public static bool HasSegments(string folder, int count = 1)
+    /// <summary>The playlist lists a segment.</summary>
+    public static bool HasSegment(string folder)
     {
         var playlist = Path.Combine(folder, PlaylistName);
         if (!File.Exists(playlist)) return false;
         try
         {
-            return SharedFile.ReadAllText(playlist).Split(".ts").Length > count;
+            return SharedFile.ReadAllText(playlist).Contains(".ts", StringComparison.Ordinal);
         }
         catch (IOException)
         {
@@ -107,11 +122,15 @@ public sealed class HlsFfmpeg
         }
     }
 
-    /// <summary>Waits until the first <paramref name="segments"/> are listed; throws <see cref="ChannelUnavailableException"/> when ffmpeg exits or it takes too long.</summary>
-    public async Task WaitForFirstSegmentAsync(string folder, TimeSpan timeout, string tooLong, CancellationToken ct, int segments = 1)
+    /// <summary>Waits until the first segment is listed; throws <see cref="ChannelUnavailableException"/> when ffmpeg exits or it takes too long.</summary>
+    public Task WaitForFirstSegmentAsync(string folder, TimeSpan timeout, string tooLong, CancellationToken ct) =>
+        WaitForAsync(() => HasSegment(folder), timeout, tooLong, ct);
+
+    /// <summary>Waits until <paramref name="there"/>; throws <see cref="ChannelUnavailableException"/> when ffmpeg exits or it takes too long.</summary>
+    public async Task WaitForAsync(Func<bool> there, TimeSpan timeout, string tooLong, CancellationToken ct)
     {
         var clock = Stopwatch.StartNew();
-        while (!HasSegments(folder, segments))
+        while (!there())
         {
             if (Process.HasExited)
                 throw new ChannelUnavailableException(ErrorTail is { Length: > 0 } tail ? tail : $"ffmpeg exited with code {Process.ExitCode}.");

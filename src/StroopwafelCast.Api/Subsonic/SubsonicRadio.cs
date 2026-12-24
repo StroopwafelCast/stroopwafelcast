@@ -160,30 +160,13 @@ public static class SubsonicRadio
             {
                 // The stream stopped (its input ended, or a recording or another listener needed the stick): the
                 // player connects again and hears why.
-                if (hub.FileFor(link.StationId, HlsFfmpeg.PlaylistName, viewer) is not { } playlist) break;
-                string text;
-                try
-                {
-                    text = await SharedFile.ReadAllTextAsync(playlist, ct);
-                }
-                catch (IOException)
-                {
-                    text = "";
-                }
-                var folder = Path.GetDirectoryName(playlist)!;
-                if (follower is null && HlsSegmentFollower.Parse(folder, text).ToList() is { Count: > 0 } listed)
+                if (await hub.PlaylistAsync(link.StationId, RadioBuffer.Normal, viewer, ct) is not { } text) break;
+                if (follower is null && HlsSegmentFollower.Parse("", text).ToList() is { Count: > 0 } listed)
                     follower = new HlsSegmentFollower(listed[Math.Max(0, listed.Count - Burst)].StartUtc, DateTime.MaxValue);
                 var wrote = false;
-                foreach (var segment in follower?.Next(folder, text) ?? [])
+                foreach (var segment in follower?.Next("", text) ?? [])
                 {
-                    byte[] bytes;
-                    try
-                    {
-                        bytes = hub.FileFor(link.StationId, Path.GetFileName(segment.Path), viewer) is { } path
-                            ? await SharedFile.ReadAllBytesAsync(path, ct)
-                            : throw new FileNotFoundException();
-                    }
-                    catch (IOException)
+                    if (await hub.SegmentAsync(link.StationId, segment.Path, viewer, ct) is not { } bytes)
                     {
                         follower!.Lost(segment); // the window moved on
                         continue;
