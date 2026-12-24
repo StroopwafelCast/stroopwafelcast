@@ -2043,16 +2043,29 @@ await page.waitForTimeout(200)
 await shot("40-tuner-add")
 await tunerDialog.getByLabel("Name").fill("Antenne")
 await tunerDialog.getByRole("button", { name: "Add and scan" }).click()
-const scanned = tunerDialog.getByTestId("tuner-scan-done")
+const scanned = tunerDialog.getByTestId("tv-scan-done")
 await scanned.waitFor({ timeout: 60_000 })
-await scanned
-  .getByText(
-    "Found 4 channels on 578 MHz, 626 MHz, 690 MHz · 1 encrypted channel skipped · 1 radio station skipped"
-  )
-  .waitFor()
+const tvScanText = await scanned.innerText()
+if (
+  tvScanText !==
+  "4 channels · 1 encrypted channel skipped · 1 radio station skipped"
+)
+  throw new Error(`TV scan summary: ${tvScanText}`)
+// Nothing is added until someone picks; the picks survive a reload.
+if ((await liveApi("/api/livetv/channels")).some((c) => c.source === "Tuner"))
+  throw new Error("the scan added channels by itself")
+await tunerDialog
+  .getByTestId("scan-item")
+  .filter({ hasText: "Drie" })
+  .click()
+await page.reload()
+await tunerDialog.getByRole("button", { name: "Add 1 channel" }).waitFor()
+await tunerDialog
+  .getByRole("button", { name: "Select all", exact: true })
+  .click()
 await page.waitForTimeout(200)
 await shot("41-tuner-scanned")
-await tunerDialog.getByRole("button", { name: "Done" }).click()
+await tunerDialog.getByRole("button", { name: "Add 4 channels" }).click()
 await tunerDialog.waitFor({ state: "detached" })
 for (let i = 0; ; i++) {
   const sources = await liveApi("/api/livetv/sources")

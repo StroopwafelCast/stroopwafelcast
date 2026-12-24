@@ -33,8 +33,10 @@ their guide from the broadcast.
 - In Administration → Live TV, drag the channels into the order that everyone sees.
 - To change the name, number, group or logo of a channel, click the pencil in its row. The change stays when the playlist
   refreshes. To get the original back, make the field empty, or click **Reset logo**.
-- To delete a channel, click the bin. It does not come back after a refresh or a scan. To get it back, click
-  **Restore** below the table.
+- To delete a channel, click the bin. It does not come back by itself.
+  - A channel from a playlist: to get it back, click **Restore** below the table.
+  - A channel from a TV tuner: to get it back, scan again and choose it.
+  - A channel from tvheadend: change the channels in tvheadend.
 - Each person can give channels a heart. **Favourites** is a separate group, and favourites come first in the **On now**
   row on Home.
 - If a browser cannot play a channel (MPEG-TS links, HEVC or AC-3 sound), StroopwafelCast converts it, as it does for

@@ -13,9 +13,13 @@ card, and StroopwafelCast does not support them.
    `linux-firmware` package of your distribution usually has it. If not, look on the website of the manufacturer.
 2. In `compose.yaml`, remove the `#` in front of `devices:` and in front of the `/dev/dvb` line.
 3. Run `docker compose up -d`.
-4. Go to Administration → **Live TV** → **Add** → **TV tuner**, choose the stick, and select **Scan**.
+4. Go to Administration → **Live TV** → **Add** → **TV tuner**, choose the stick, and select **Add and scan**. The
+   channels appear in a list while the scan runs. Keep the window open.
+5. Select the channels that you want, or **Select all**. Then select **Add**.
 
-The scan finds the available channels with their numbers. The guide comes from the broadcast. A stick with two tuners
+To look for new channels later, select the round arrow next to the tuner. A new scan keeps the channels that you have.
+
+The guide comes from the broadcast. A stick with two tuners
 can show two multiplexes at the same time. All people who watch channels of one multiplex share a tuner.
 
 ## An RTL-SDR stick (FM and DAB+)

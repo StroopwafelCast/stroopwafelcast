@@ -16,7 +16,6 @@ import {
 import {
   RADIO_PATHS,
   radioAdminStationsQuery,
-  radioScanQuery,
   radioSourcesQuery,
   radioStreamsQuery,
 } from "@/api/queries"
@@ -32,6 +31,7 @@ import {
   SortableRow,
   SortableRows,
 } from "@/components/admin/sortable-rows"
+import { useResumedScan } from "@/components/admin/use-resumed-scan"
 import { ChannelLogo } from "@/components/live/channel-logo"
 import { problemMessage } from "@/components/metadata/use-refresh-item"
 import {
@@ -78,7 +78,6 @@ import {
   RadioIcon,
   SystemIcon,
 } from "@/lib/icons"
-import { forgetScan, openScan } from "@/lib/open-scan"
 import { usePlatform } from "@/lib/use-platform"
 import { cn } from "@/lib/utils"
 
@@ -119,19 +118,8 @@ export function RadioPanel() {
     step?: "antenna" | "scan"
     server?: boolean
   } | null>(null)
-  // A scan this tab had open before it was loaded again.
-  const [resume, setResume] = useState(() => openScan("radio")?.id ?? null)
-  const resumed = useQuery({
-    ...radioScanQuery(resume ?? ""),
-    enabled: !!resume && !tunerDialog,
-  })
-  useEffect(() => {
-    if (resumed.isError) forgetScan("radio")
-  }, [resumed.isError])
-  const resumedTuner =
-    resume && resumed.data
-      ? sources.data?.tuners.find((t) => t.id === resume)
-      : undefined
+  const [resumed, endResumed] = useResumedScan("radio", !!tunerDialog)
+  const resumedTuner = sources.data?.tuners.find((t) => t.id === resumed)
   const shownTuner =
     tunerDialog ??
     (resumedTuner ? { tuner: resumedTuner, step: "scan" as const } : null)
@@ -295,7 +283,7 @@ export function RadioPanel() {
         onScan={(tuner) => setTunerDialog({ tuner, step: "scan" })}
         onClose={() => {
           setTunerDialog(null)
-          setResume(null)
+          endResumed()
           invalidateRadio(queryClient)
         }}
       />

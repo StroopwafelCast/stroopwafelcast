@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils"
 export type PickItem = {
   key: string
   name: string
+  /** Before its name: a TV channel's. */
+  number?: string | null
   /** After its name: a second frequency, "No sound". */
   badges?: string[]
   /** It's there already, so it can't be ticked. */
@@ -101,6 +103,11 @@ export function ScanPicker({
                     disabled={i.added}
                     onCheckedChange={(on) => set([i.key], !!on)}
                   />
+                  {i.number && (
+                    <span className="w-6 shrink-0 text-right text-muted-foreground tabular-nums">
+                      {i.number}
+                    </span>
+                  )}
                   <span className="truncate">{i.name}</span>
                   <span className="ml-auto flex shrink-0 gap-1">
                     {i.badges?.map((b) => (

@@ -7,8 +7,15 @@ import {
   unwrap,
   type LiveTuner,
   type TunerDevice,
+  type TunerFoundChannel,
 } from "@/api/client"
-import { liveSourcesQuery, tunerDevicesQuery } from "@/api/queries"
+import {
+  liveSourcesQuery,
+  tunerDevicesQuery,
+  tunerScanQuery,
+} from "@/api/queries"
+import type { PickGroup } from "@/components/admin/scan-picker"
+import { ScanWindow } from "@/components/admin/scan-window"
 import { Icon } from "@/components/icon"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -29,11 +36,10 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Progress } from "@/components/ui/progress"
 import { Spinner } from "@/components/ui/spinner"
-import { SignalBars, type SignalLevel } from "@/components/live/signal-bars"
 import { plural } from "@/lib/format"
 import { TunerIcon } from "@/lib/icons"
+import { closeScan } from "@/lib/open-scan"
 import { cn } from "@/lib/utils"
 
 /** "antenna and cable" from the delivery systems a device supports. */
@@ -54,30 +60,63 @@ function defaultName(device: TunerDevice) {
 
 /**
  * Adds a TV tuner: the devices on the server (looked for every 3 s, so a stick plugged in now shows up), a name, then
- * the scan as it goes (frequency, channels found with their signal) and what it found. Closing early keeps the scan
- * going; the tuner's row shows it. With `tuner`, renames it.
+ * the scan, to pick channels from. With `tuner`, renames it, or with `scan` too, shows a scan of it that was started. A
+ * scan runs only while this is open.
  */
 export function TunerDialog({
   open,
   onOpenChange,
   tuner,
+  scan,
   onChanged,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   tuner?: LiveTuner
+  scan?: boolean
   onChanged: () => void
 }) {
+  const [added, setAdded] = useState<string | null>(null)
+  const scanned = scan ? tuner?.id : added
+  const close = () => {
+    setAdded(null)
+    onOpenChange(false)
+  }
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      // A click beside it must not throw a scan away.
+      disablePointerDismissal={!!scanned}
+      onOpenChange={(o) => {
+        if (o) return
+        closeScan("tv")
+        close()
+      }}
+    >
       <DialogContent className="sm:max-w-lg">
         {open &&
-          (tuner ? (
-            <RenameForm tuner={tuner} onDone={onChanged} />
+          (scanned ? (
+            <ScanView
+              tunerId={scanned}
+              onAdded={() => {
+                onChanged()
+                close()
+              }}
+            />
+          ) : tuner ? (
+            <RenameForm
+              tuner={tuner}
+              onDone={() => {
+                onChanged()
+                close()
+              }}
+            />
           ) : (
-            <AddFlow
-              onChanged={onChanged}
-              onClose={() => onOpenChange(false)}
+            <PickDevice
+              onAdded={(id) => {
+                setAdded(id)
+                onChanged()
+              }}
             />
           ))}
       </DialogContent>
@@ -142,26 +181,6 @@ function RenameForm({
         </Button>
       </DialogFooter>
     </form>
-  )
-}
-
-function AddFlow({
-  onChanged,
-  onClose,
-}: {
-  onChanged: () => void
-  onClose: () => void
-}) {
-  const [added, setAdded] = useState<string | null>(null)
-  return added ? (
-    <ScanView tunerId={added} onClose={onClose} />
-  ) : (
-    <PickDevice
-      onAdded={(id) => {
-        setAdded(id)
-        onChanged()
-      }}
-    />
   )
 }
 
@@ -297,149 +316,78 @@ function PickDevice({ onAdded }: { onAdded: (id: string) => void }) {
   )
 }
 
-/** The scan as it goes, then what it found. */
-function ScanView({
-  tunerId,
-  onClose,
-}: {
-  tunerId: string
-  onClose: () => void
-}) {
-  const sources = useQuery({ ...liveSourcesQuery(), refetchInterval: 1000 })
-  const tuner = sources.data?.tuners.find((t) => t.id === tunerId)
-  const stop = useMutation({
-    mutationFn: () =>
-      unwrap(
-        fetchClient.POST("/api/livetv/tuners/{id}/stop-scan", {
-          params: { path: { id: tunerId } },
-        })
-      ),
-  })
-  const scanning = !tuner || tuner.scanning
-  const progress = tuner?.progress
-  const found = progress?.found ?? []
-  const summary = tuner?.summary
-
-  return (
-    <>
-      <DialogHeader>
-        <DialogTitle>
-          {scanning ? `Scanning ${tuner?.name ?? ""}` : `${tuner?.name}: done`}
-        </DialogTitle>
-        <DialogDescription>
-          {scanning
-            ? "Trying every antenna channel. This takes about a minute; you can close this, the scan goes on."
-            : "The channels are in Live TV, with the guide from the broadcast."}
-        </DialogDescription>
-      </DialogHeader>
-      {scanning ? (
-        <div className="flex flex-col gap-3" data-testid="tuner-scan">
-          <Progress
-            value={
-              progress && progress.total > 0
-                ? (progress.done / progress.total) * 100
-                : null
-            }
-            className="h-1"
-          />
-          <p className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
-            <Spinner className="size-3" />
-            {progress?.current ?? "Getting the tuners ready…"}
-            {progress && progress.total > 0 && (
-              <span className="ml-auto">
-                {progress.done} of {progress.total}
-              </span>
-            )}
-          </p>
-          <FoundList
-            rows={found.map((f) => ({
-              name: f.name,
-              frequency: f.frequency,
-              signal: f.signal,
-            }))}
-          />
-        </div>
-      ) : (
-        <div className="flex flex-col gap-3" data-testid="tuner-scan-done">
-          {summary && summary.channels > 0 ? (
-            <>
-              <p className="text-xs">
-                Found {plural(summary.channels, "channel")} on{" "}
-                {summary.muxes
-                  .map((m) => m.label.replace(/^UHF \d+ · /, ""))
-                  .join(", ")}
-                {summary.encrypted > 0 &&
-                  ` · ${plural(summary.encrypted, "encrypted channel")} skipped`}
-                {summary.radio > 0 &&
-                  ` · ${plural(summary.radio, "radio station")} skipped`}
-              </p>
-              <FoundList
-                rows={summary.muxes.map((m) => ({
-                  name: `${plural(m.channels, "channel")}${m.network ? ` · ${m.network}` : ""}`,
-                  frequency: m.label,
-                  signal: m.signal,
-                }))}
-              />
-            </>
-          ) : (
-            <p
-              className="text-xs text-destructive"
-              data-testid="tuner-scan-error"
-            >
-              {tuner?.lastError ?? "No channels found."}
-            </p>
-          )}
-        </div>
-      )}
-      <DialogFooter>
-        {scanning ? (
-          <>
-            <Button
-              variant="ghost"
-              onClick={() => stop.mutate()}
-              disabled={stop.isPending}
-            >
-              Stop
-            </Button>
-            <Button variant="outline" onClick={onClose}>
-              Hide
-            </Button>
-          </>
-        ) : (
-          <Button onClick={onClose}>Done</Button>
-        )}
-      </DialogFooter>
-    </>
-  )
+/** By multiplex, in the order they were found; the channels by number. */
+function groupsOf(channels: TunerFoundChannel[]): PickGroup[] {
+  const groups = new Map<string, PickGroup>()
+  for (const c of channels) {
+    const group = groups.get(c.frequency) ?? {
+      key: c.frequency,
+      title: c.frequency,
+      signal: c.signal,
+      items: [],
+    }
+    groups.set(c.frequency, group)
+    group.items.push({
+      key: c.key,
+      name: c.name,
+      number: c.number,
+      added: c.added,
+    })
+  }
+  return [...groups.values()]
 }
 
-function FoundList({
-  rows,
+/** A tuner's scan: its channels as they are found, to pick the ones to add. */
+function ScanView({
+  tunerId,
+  onAdded,
 }: {
-  rows: { name: string; frequency: string; signal?: SignalLevel }[]
+  tunerId: string
+  onAdded: () => void
 }) {
-  if (rows.length === 0) return null
+  const tuner = useQuery(liveSourcesQuery()).data?.tuners.find(
+    (t) => t.id === tunerId
+  )
+  const scan = useQuery(tunerScanQuery(tunerId))
+  const path = { params: { path: { id: tunerId } } }
   return (
-    <ul className="flex max-h-48 flex-col overflow-y-auto rounded-md border text-xs">
-      {rows.map((r, i) => (
-        <li
-          key={`${r.frequency}-${r.name}-${i}`}
-          className="flex items-center gap-2 border-b px-3 py-1 last:border-b-0"
-          data-testid="tuner-found"
-        >
-          <span className="min-w-0 flex-1 truncate font-medium">{r.name}</span>
-          <span className="shrink-0 text-muted-foreground tabular-nums">
-            {r.frequency}
-          </span>
-          {r.signal && (
-            <SignalBars
-              level={r.signal}
-              size="sm"
-              className="text-muted-foreground"
-            />
-          )}
-        </li>
-      ))}
-    </ul>
+    <ScanWindow
+      kind="tv"
+      noun="channel"
+      tunerId={tunerId}
+      name={tuner?.name}
+      scan={
+        scan.data && {
+          ...scan.data,
+          groups: groupsOf(scan.data.channels),
+          found: [
+            plural(scan.data.channels.length, "channel"),
+            scan.data.encrypted > 0 &&
+              `${plural(scan.data.encrypted, "encrypted channel")} skipped`,
+            scan.data.radio > 0 &&
+              `${plural(scan.data.radio, "radio station")} skipped`,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        }
+      }
+      error={scan.error}
+      stop={() =>
+        unwrap(fetchClient.POST("/api/livetv/tuners/{id}/stop-scan", path))
+      }
+      again={async () => {
+        await unwrap(fetchClient.POST("/api/livetv/tuners/{id}/scan", path))
+        await scan.refetch()
+      }}
+      add={(channels) =>
+        unwrap(
+          fetchClient.POST("/api/livetv/tuners/{id}/scan/add", {
+            ...path,
+            body: { channels },
+          })
+        )
+      }
+      onAdded={onAdded}
+    />
   )
 }

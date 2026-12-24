@@ -98,7 +98,7 @@ public sealed class TunerStore(
             source.LastError = result.Cancelled ? StoppedMessage : found.Count == 0 ? NoChannelsMessage
                 : missed.Count > 0 ? $"Not found at the last scan: {string.Join(", ", missed.Take(3))}{(missed.Count > 3 ? $" and {missed.Count - 3} more" : "")}."
                 : null;
-            logger.LogInformation("Tuner {Name}: {Count} channels on {Muxes} frequencies. {Message}", source.Name, found.Count, result.Muxes.Count, source.LastError);
+            logger.LogInformation("Tuner {Name}: {Count} channels on {Muxes} frequencies. {Message}", source.Name, found.Count, result.Muxes.Count, source.LastError ?? "All its own were found.");
         }
         if (found.Count == 0 || (result.Cancelled && add.Count == 0))
         {

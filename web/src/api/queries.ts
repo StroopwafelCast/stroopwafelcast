@@ -364,9 +364,25 @@ export function radioDevicesQuery() {
 }
 
 /**
- * What a tuner's scan found so far (admin), an error with status 404 when there is no list. The server forgets a list that
- * nobody asks for, so this goes on asking after the scan, also from a tab in the background.
+ * For what a tuner's scan found so far (admin), an error with status 404 when there is no list. The server forgets a list
+ * that nobody asks for, so this goes on asking after the scan, also from a tab in the background.
  */
+const scanPolling = {
+  refetchInterval: (query: {
+    state: { status: string; data?: { scanning: boolean } }
+  }) =>
+    query.state.status === "error"
+      ? (false as const)
+      : query.state.data?.scanning === false
+        ? 60_000
+        : 1000,
+  refetchIntervalInBackground: true,
+  staleTime: 0,
+  gcTime: 0,
+  retry: (failures: number, error: Error) =>
+    !(error instanceof ApiError && error.status === 404) && failures < 5,
+}
+
 export function radioScanQuery(id: string) {
   return queryOptions({
     queryKey: ["radio-scan", id],
@@ -376,17 +392,20 @@ export function radioScanQuery(id: string) {
           params: { path: { id } },
         })
       ),
-    refetchInterval: (query) =>
-      query.state.status === "error"
-        ? false
-        : query.state.data?.scanning === false
-          ? 60_000
-          : 1000,
-    refetchIntervalInBackground: true,
-    staleTime: 0,
-    gcTime: 0,
-    retry: (failures, error) =>
-      !(error instanceof ApiError && error.status === 404) && failures < 5,
+    ...scanPolling,
+  })
+}
+
+export function tunerScanQuery(id: string) {
+  return queryOptions({
+    queryKey: ["tuner-scan", id],
+    queryFn: () =>
+      unwrap(
+        fetchClient.GET("/api/livetv/tuners/{id}/scan", {
+          params: { path: { id } },
+        })
+      ),
+    ...scanPolling,
   })
 }
 

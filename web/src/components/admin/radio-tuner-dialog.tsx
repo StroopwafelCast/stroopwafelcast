@@ -2,7 +2,6 @@ import { useState } from "react"
 import { useMutation } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { ApiError, fetchClient, unwrap, type RadioTuner } from "@/api/client"
-import { discardRadioScan } from "@/components/admin/radio-scan-view"
 import { RadioTunerWizard } from "@/components/admin/radio-tuner-wizard"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -24,7 +23,7 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
-import { openScan } from "@/lib/open-scan"
+import { closeScan } from "@/lib/open-scan"
 
 /**
  * Administration → Radio → Add ▾ → RTL-SDR stick: the wizard. With `tuner`: rename it or change its bands (a change of
@@ -55,8 +54,7 @@ export function RadioTunerDialog({
       disablePointerDismissal={!edit}
       onOpenChange={(o) => {
         if (o) return
-        const scan = openScan("radio")
-        if (scan) void discardRadioScan(scan.id).catch(() => {})
+        closeScan("radio")
         onClose()
       }}
     >
