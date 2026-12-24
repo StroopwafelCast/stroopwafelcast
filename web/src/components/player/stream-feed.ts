@@ -401,6 +401,13 @@ export function createFeed(
     }
   }
 
+  /**
+   * The page goes away (a reload, a closed tab), and no cleanup runs: the server would count the stream as playing for
+   * a while. A page that comes back from the browser's cache starts a new stream when its next part is refused.
+   */
+  const leave = () => streams.forEach(release)
+  window.addEventListener("pagehide", leave)
+
   return {
     get mime() {
       return mime
@@ -429,6 +436,7 @@ export function createFeed(
     },
     stop() {
       stopped = true
+      window.removeEventListener("pagehide", leave)
       request?.abort()
       streams.forEach(release) // now: the page may be going away
       streams.clear()
