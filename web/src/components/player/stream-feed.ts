@@ -162,6 +162,8 @@ export type Feed = {
     start: number,
     options?: { seekTo?: number; splice?: boolean; mime?: string }
   ) => void
+  /** Ends the current stream here and on the server, ahead of the one that replaces it. What's buffered stays. */
+  drop: () => void
   /** Ends the request (the server then ends its ffmpeg). The element keeps its source; the caller resets it. */
   stop: () => void
   /** What the current stream needs: bits per second of film, once a second of it is in; else null. */
@@ -399,6 +401,13 @@ export function createFeed(
     }
   }
 
+  /**
+   * The page goes away (a reload, a closed tab), and no cleanup runs: the server would count the stream as playing for
+   * a while. A page that comes back from the browser's cache starts a new stream when its next part is refused.
+   */
+  const leave = () => streams.forEach(release)
+  window.addEventListener("pagehide", leave)
+
   return {
     get mime() {
       return mime
@@ -419,11 +428,15 @@ export function createFeed(
         })
       )
     },
+    drop() {
+      request?.abort()
+    },
     get bitrate() {
       return bitrate
     },
     stop() {
       stopped = true
+      window.removeEventListener("pagehide", leave)
       request?.abort()
       streams.forEach(release) // now: the page may be going away
       streams.clear()

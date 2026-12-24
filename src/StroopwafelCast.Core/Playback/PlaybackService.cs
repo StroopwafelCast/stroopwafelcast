@@ -6,6 +6,7 @@ using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.Discs;
 using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.Probing;
+using StroopwafelCast.Core.Trickplay;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using StroopwafelCast.Core.IO;
@@ -241,8 +242,8 @@ public sealed class PlaybackService(
 
     /// <summary>
     /// The last video keyframe at or before <paramref name="t"/> (file-relative seconds): a converted stream with the
-    /// video copied can only start there. Reads packets in a 6 s window first (about 0.5 s over the NAS even for a 35
-    /// Mbps rip), then 30 s; gives up after 8 s and returns <paramref name="t"/>.
+    /// video copied can only start there. MKV and MP4 answer from their index with one packet. Otherwise it reads the packets
+    /// of a 6 s window, then of 30 s. It gives up after 8 s and returns <paramref name="t"/>.
     /// </summary>
     public async Task<double> KeyframeAsync(PlaybackSource source, double t, CancellationToken ct)
     {
@@ -256,22 +257,13 @@ public sealed class PlaybackService(
         var absolute = t + source.StartTime;
         try
         {
-            foreach (var window in new[] { 6.0, 30.0 })
+            // One packet: the container's index leads straight to the keyframe. Then every packet of a window.
+            foreach (var window in new[] { 0.0, 6.0, 30.0 })
             {
-                var interval = string.Create(CultureInfo.InvariantCulture, $"{Math.Max(0, absolute - window):0.###}%{absolute + 0.5:0.###}");
-                var output = await RunAsync(ffprobePath,
-                    ["-v", "error", "-select_streams", video.Index.ToString(CultureInfo.InvariantCulture),
-                     "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0", "-read_intervals", interval, "file:" + source.FullPath],
-                    timeout.Token);
-                double? best = null;
-                foreach (var line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                {
-                    var parts = line.Split(',');
-                    if (parts.Length < 2 || !parts[1].Contains('K', StringComparison.Ordinal)) continue;
-                    if (!double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var pts) || pts > absolute + 0.001) continue;
-                    if (best is null || pts > best) best = pts;
-                }
-                if (best is { } keyframe) return Math.Max(0, keyframe - source.StartTime);
+                var indexed = window == 0;
+                if (indexed && !TrickplayPlan.QuickOpen(source.File.Container)) continue;
+                var output = await RunAsync(ffprobePath, KeyframeArguments(source.FullPath, video.Index, absolute, window), timeout.Token);
+                if (LastKeyframe(output, absolute) is { } keyframe) return Math.Max(0, keyframe - source.StartTime);
             }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
@@ -279,6 +271,37 @@ public sealed class PlaybackService(
             logger.LogDebug("No keyframe found near {Time} in {Path} within {Timeout}", t, source.File.RelativePath, KeyframeTimeout);
         }
         return t;
+    }
+
+    /// <summary>
+    /// ffprobe's arguments to list packets of a video stream: those of the <paramref name="window"/> seconds before
+    /// <paramref name="at"/> (container time), or with no window only the packet that the container's index points to.
+    /// </summary>
+    public static string[] KeyframeArguments(string path, int stream, double at, double window)
+    {
+        var interval = window > 0
+            ? string.Create(CultureInfo.InvariantCulture, $"{Math.Max(0, at - window):0.###}%{at + 0.5:0.###}")
+            : string.Create(CultureInfo.InvariantCulture, $"{at:0.###}%+#1");
+        string[] open = window > 0 ? [] : ["-probesize", "32768", "-analyzeduration", "0"];
+        return
+        [
+            "-v", "error", .. open, "-select_streams", stream.ToString(CultureInfo.InvariantCulture),
+            "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0", "-read_intervals", interval, "file:" + path,
+        ];
+    }
+
+    /// <summary>The last keyframe at or before <paramref name="at"/> in ffprobe's list of packets, or null.</summary>
+    public static double? LastKeyframe(string packets, double at)
+    {
+        double? best = null;
+        foreach (var line in packets.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var parts = line.Split(',');
+            if (parts.Length < 2 || !parts[1].Contains('K', StringComparison.Ordinal)) continue;
+            if (!double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var pts) || pts > at + 0.001) continue;
+            if (best is null || pts > best) best = pts;
+        }
+        return best;
     }
 
     /// <summary>Whether a subtitle track can be burned in: a picture track in a format ffmpeg draws.</summary>
