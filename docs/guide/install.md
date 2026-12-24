@@ -6,11 +6,11 @@ container, as a service on [Windows](windows.md), or as a package on a [Synology
 
 ## What you need
 
-- A computer that stays on (a PC, mini PC or x86 NAS) with **Docker** and **Docker Compose**. Linux works best.
+- A computer that stays on (a PC, mini PC, NAS or Raspberry Pi) with **Docker** and **Docker Compose**. Linux works best.
   Docker Desktop on a Mac also works, but without the TV and radio sticks. On Windows, use the [installer](windows.md). On a
   Synology NAS, use the [package](synology.md).
 - Your media in folders. StroopwafelCast only reads them. It never writes next to your files.
-- An x86-64 (Intel/AMD) processor. StroopwafelCast does not support ARM (Raspberry Pi, Apple Silicon) yet.
+- An Intel or AMD processor (x86-64), or a [Raspberry Pi 4](#raspberry-pi).
 
 On a TrueNAS SCALE system, follow [TrueNAS SCALE](truenas.md) instead. On a Synology NAS, follow [Synology](synology.md). On Windows, follow [Windows](windows.md).
 
@@ -36,6 +36,21 @@ On a TrueNAS SCALE system, follow [TrueNAS SCALE](truenas.md) instead. On a Syno
    (Movies), `/media/shows` (TV shows) and `/media/music` (Music). **Browse** next to the folder field shows the
    available folders.
    To keep StroopwafelCast from getting posters and descriptions online, open **Options** there and switch that off.
+
+## Raspberry Pi
+
+StroopwafelCast runs on a Raspberry Pi 4 with a 64-bit system. The command `uname -m` must show `aarch64`. Follow the same
+steps as on another computer. The first start can take more than a minute.
+
+- **Works well:** music, internet radio, and videos that your device can play without picture conversion. Most H.264
+  movies are in this group. Sound conversion also works.
+- **Too slow:** picture conversion. The Pi can do this at 480p. At 720p and 1080p, the video stops to buffer. HEVC movies on
+  a browser that cannot play HEVC need this conversion. [Video conversion](video-conversion.md) tells you which videos need
+  it.
+
+> [!NOTE]
+> Nobody has tested TV and radio sticks in a Raspberry Pi with StroopwafelCast yet. Other ARM computers, such as a Mac with
+> Apple Silicon, are not tested either.
 
 ## The first scan
 
