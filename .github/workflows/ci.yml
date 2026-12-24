@@ -48,6 +48,10 @@ jobs:
 
       - run: npm ci --prefix web
 
+      # Without it the tests of DAB+ sound are skipped.
+      - name: libfaad2
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libfaad2
+
       - name: Build
         run: dotnet build
 

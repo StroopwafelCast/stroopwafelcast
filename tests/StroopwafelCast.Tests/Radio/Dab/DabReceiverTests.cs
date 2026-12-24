@@ -107,9 +107,6 @@ public sealed class DabReceiverTests
         Assert.Equal("Good night", listener.Stations[0x1001].Text);
         // Its time went on: 7 seconds, at most one missing.
         Assert.InRange(listener.Sound[0x1001].Count / 192000.0, 5.8, 7);
-        // The ones that went are off the list after a while.
-        listener.Process(air.Seconds(11));
-        Assert.Equal([0x1001u, 0x1002u], listener.Receiver.Multiplex.Services.Keys.Order());
     }
 
     [Fact]

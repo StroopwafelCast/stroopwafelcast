@@ -4,7 +4,7 @@ namespace StroopwafelCast.Core.Radio.Dab;
 /// The smallest AAC encoder that makes DAB+ sound: a steady tone per channel, in AAC-LC frames of 960 samples (ISO/IEC 14496-3). With SBR
 /// or parametric stereo in the format it's the core only, which decoders play without the parts that are missing.
 /// </summary>
-internal sealed class AacTone
+public sealed class AacTone
 {
     private const int Size = 960;
     private const int Gain = 100 + 77; // the size of the steps, 2^(77/4): the loudest line of a tone is just under 7 of them

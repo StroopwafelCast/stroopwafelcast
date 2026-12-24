@@ -7,6 +7,8 @@ namespace StroopwafelCast.Core.Radio.Dab;
 /// <param name="onSound">Gets the sound (bytes to keep); null when only the text and pictures are wanted, which saves the decoding.</param>
 public sealed class DabStation(Action<byte[]>? onSound) : IDisposable
 {
+    private const int Smallest = 24; // bytes of 24 ms: 8 kbit/s
+
     private readonly DabPad _pad = new();
     private readonly List<byte> _pcm = [];
     private DabSuperFrame? _frames;
@@ -56,8 +58,8 @@ public sealed class DabStation(Action<byte[]>? onSound) : IDisposable
     private void AddFrame(ReadOnlySpan<byte> frame)
     {
         // Sync, layer II; at half the rate (24 kHz) a frame takes two pieces, of which the second has no header.
-        var header = frame.Length > 4 && frame[0] == 0xFF && (frame[1] & 0xF6) == 0xF4 && frame[2] >> 4 is > 0 and < 15;
-        var half = _good > 0 && _halfRate && !_secondHalf;
+        var header = frame.Length >= Smallest && frame[0] == 0xFF && (frame[1] & 0xF6) == 0xF4 && frame[2] >> 4 is > 0 and < 15;
+        var half = frame.Length >= Smallest && _good > 0 && _halfRate && !_secondHalf;
         if (header) (_halfRate, _secondHalf) = ((frame[1] & 0x08) == 0, false);
         else if (half) _secondHalf = true;
         else
