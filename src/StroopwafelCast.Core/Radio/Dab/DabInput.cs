@@ -14,10 +14,12 @@ public sealed class DabInput : IRadioInput
     private readonly CancellationTokenSource _ended = new();
     private readonly CancellationTokenRegistration _exited;
     private readonly Action _release;
+    private readonly Func<string> _report;
     private int _disposed;
 
-    private DabInput(RadioPool.DabWindow window, DabSoundStream sound, Action release)
+    private DabInput(RadioPool.DabWindow window, int sid, DabSoundStream sound, Action release)
     {
+        _report = () => window.Decoder.Describe(sid);
         _sound = sound;
         _release = release;
         Summary = $"DAB+ {window.Channel}";
@@ -38,6 +40,7 @@ public sealed class DabInput : IRadioInput
     public string Summary { get; }
     public CancellationToken Ended => _ended.Token;
     public string? EndReason { get; private set; }
+    public string? Report => _report();
 
     /// <summary>Opens the station's sound; throws <see cref="StationUnavailableException"/> when none comes in time (weak signal).</summary>
     /// <param name="learnCorrection">Gets the frequency correction the decoder needs (the stick's clock error, for its next tunes).</param>
@@ -72,7 +75,7 @@ public sealed class DabInput : IRadioInput
             release();
             throw;
         }
-        var input = new DabInput(window, sound, release);
+        var input = new DabInput(window, sid, sound, release);
         _ = input.WatchAsync(window, sid, now, time, learnCorrection);
         return input;
 

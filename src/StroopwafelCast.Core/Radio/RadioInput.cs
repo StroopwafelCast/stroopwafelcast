@@ -22,6 +22,9 @@ public interface IRadioInput : IAsyncDisposable
     CancellationToken Ended { get; }
 
     string? EndReason { get; }
+
+    /// <summary>How it came in, for the log when it stops; null when there is nothing to say.</summary>
+    string? Report => null;
 }
 
 /// <summary>A station that can't play now, with the reason to show, and what else the log should have (<see cref="Detail"/>).</summary>

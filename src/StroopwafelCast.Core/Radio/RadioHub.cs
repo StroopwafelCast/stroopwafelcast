@@ -314,6 +314,7 @@ public sealed class RadioHub(
                     _firstSegment.TrySetException(new StationUnavailableException("The stream was stopped."));
                     _ = _firstSegment.Task.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
                     if (_ffmpeg is { } process) await process.StopAsync();
+                    var report = _input?.Report;
                     if (_input is { } input) await input.DisposeAsync();
                     try
                     {
@@ -323,7 +324,8 @@ public sealed class RadioHub(
                     {
                     }
                     if (_ffmpeg is not null)
-                        _logger.LogInformation("Radio: stopped {Station} after {Minutes:0.0} min: {Reason}", station.Name, _clock.Elapsed.TotalMinutes, reason);
+                        _logger.LogInformation("Radio: stopped {Station} after {Minutes:0.0} min: {Reason}{Report}", station.Name, _clock.Elapsed.TotalMinutes, reason,
+                            report is null ? "" : $" ({report})");
                 });
                 return _stopping;
             }
