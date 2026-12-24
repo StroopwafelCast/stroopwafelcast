@@ -1,9 +1,11 @@
 # StroopwafelCast: one container with the API, the web app, ffmpeg (jellyfin-ffmpeg) and the radio libraries (librtlsdr,
 # libfaad2). Build: docker build -t stroopwafelcast --build-arg VERSION=0.1.0 --build-arg GIT_SHA=$(git rev-parse HEAD) .
 # Run: see compose.yaml and docs/install.md.
+# For x86-64 and arm64. The stages before the runtime run on the building computer's own processor, whatever the image
+# is for: they only make or download files.
 
 # ---- web: the SPA, built from the committed API types (no .NET needed) -------------------------------------------
-FROM node:26.13.0-slim AS web
+FROM --platform=$BUILDPLATFORM node:26.13.0-slim AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -11,30 +13,32 @@ COPY web/ ./
 RUN npm run build
 
 # ---- api: dotnet publish --------------------------------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS api
-ARG VERSION=0.1.0
-ARG GIT_SHA=
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS api
+ARG TARGETARCH
 WORKDIR /src
 COPY Directory.Build.props StroopwafelCast.slnx ./
 COPY src/StroopwafelCast.Core/StroopwafelCast.Core.csproj src/StroopwafelCast.Core/
 COPY src/StroopwafelCast.Api/StroopwafelCast.Api.csproj src/StroopwafelCast.Api/
-RUN dotnet restore src/StroopwafelCast.Api/StroopwafelCast.Api.csproj -r linux-x64
+RUN dotnet restore src/StroopwafelCast.Api/StroopwafelCast.Api.csproj -a $TARGETARCH
 COPY src/ src/
-# Only linux-x64's native libraries (SkiaSharp, SQLite: every platform's would add ~500 MB). No OpenAPI document at
+ARG VERSION=0.1.0
+ARG GIT_SHA=
+# Only this processor's native libraries (SkiaSharp, SQLite: every platform's would add ~500 MB). No OpenAPI document at
 # build time (it's committed, and writes into ../../web), no git here (the commit comes in as GIT_SHA), no apphost
 # (the image runs `dotnet StroopwafelCast.Api.dll`).
-RUN dotnet publish src/StroopwafelCast.Api/StroopwafelCast.Api.csproj -c Release -o /out --no-restore -r linux-x64 --self-contained false -p:UseAppHost=false \
+RUN dotnet publish src/StroopwafelCast.Api/StroopwafelCast.Api.csproj -c Release -o /out --no-restore -a $TARGETARCH --self-contained false -p:UseAppHost=false \
       -p:OpenApiGenerateDocuments=false -p:EnableSourceLink=false -p:EnableSourceControlManagerQueries=false \
       -p:Version="${VERSION}" -p:SourceRevisionId="${GIT_SHA}"
 
 # ---- tools: jellyfin-ffmpeg's .deb ----------------------------------------------------------------------------------
-FROM ubuntu:26.04 AS tools
+FROM --platform=$BUILDPLATFORM ubuntu:26.04 AS tools
+ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
 COPY scripts/get-ffmpeg.sh /tmp/get-ffmpeg.sh
 # The .deb, not the portable build: it bundles the Intel and AMD drivers (VAAPI) and vainfo (docs/transcoding.md). With
 # its notices, and every bundled library's license (the package has only FFmpeg's): /out/doc becomes /usr/share/doc,
 # next to the apt packages' copyright files.
-RUN GET_FFMPEG_PLATFORM=deb bash /tmp/get-ffmpeg.sh /out/ffmpeg-deb /out/doc/jellyfin-ffmpeg
+RUN GET_FFMPEG_PLATFORM=deb GET_FFMPEG_ARCH=$TARGETARCH bash /tmp/get-ffmpeg.sh /out/ffmpeg-deb /out/doc/jellyfin-ffmpeg
 
 # ---- runtime ----------------------------------------------------------------------------------------------------------
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-resolute
