@@ -18,6 +18,8 @@ public sealed class DabDemodulator(Action<sbyte[]> onFrame)
     private const double PeakOverMean = 4; // of the channel's impulse response, to be a phase reference symbol
     private const int LostFrames = 3; // bad ones in a row before the search starts again
     private const int LevelBlock = 64;
+    private const float Smooth = 0.3f; // how much a frame counts in a carrier's strength and noise (measured: a slower one misses changes)
+    private const float SoftScale = 20; // puts a bit that is just readable at about the middle of the range
 
     private readonly FftPlan _fft = new(DabMode.Useful);
     private readonly sbyte[] _soft = new sbyte[DabMode.DataSymbols * DabMode.SymbolBits];
@@ -39,10 +41,16 @@ public sealed class DabDemodulator(Action<sbyte[]> onFrame)
     private readonly float[] _mixSin = new float[DabMode.Useful];
     private double _mixHz = double.NaN;
 
-    // Per carrier (in the order of the bits), over the frame and smoothed over frames.
+    // How each carrier turned from symbol to symbol, in the order of the bits.
     private readonly float[] _difRe = new float[DabMode.DataSymbols * DabMode.Carriers];
     private readonly float[] _difIm = new float[DabMode.DataSymbols * DabMode.Carriers];
+
+    // Its strength and noise: the sums over the frame per FFT bin, then smoothed over frames in the order of the bits.
     private readonly float[] _weight = new float[DabMode.Carriers];
+    private readonly float[] _m2 = new float[DabMode.Carriers];
+    private readonly float[] _m4 = new float[DabMode.Carriers];
+    private readonly float[] _power = new float[DabMode.Useful];
+    private readonly float[] _squares = new float[DabMode.Useful];
 
     /// <summary>Whether the last frame was where it was expected.</summary>
     public bool Locked => _locked;
@@ -57,9 +65,6 @@ public sealed class DabDemodulator(Action<sbyte[]> onFrame)
     public long Frames { get; private set; }
 
     public long Searches { get; private set; }
-
-    /// <summary>Samples lost or skipped in the search since the frame before, in whole CIFs is what the receiver makes of it.</summary>
-    public long Position { get; private set; }
 
     /// <summary>Takes unsigned 8-bit I/Q in any chunk size.</summary>
     public void Process(ReadOnlySpan<byte> iq)
@@ -104,7 +109,6 @@ public sealed class DabDemodulator(Action<sbyte[]> onFrame)
         _i.AsSpan(samples, _length).CopyTo(_i);
         _q.AsSpan(samples, _length).CopyTo(_q);
         _start -= samples;
-        Position += samples;
     }
 
     // ---- The search -------------------------------------------------------------------------------------------------
@@ -320,7 +324,12 @@ public sealed class DabDemodulator(Action<sbyte[]> onFrame)
         const int carriers = DabMode.Carriers;
         var bins = DabMode.Bins;
         // The window of each symbol starts where the last sample of the symbol before has gone and its own guard interval still is.
-        Transform(_start + Margin, _hz, _lastRe, _lastIm);
+        Transform(_start + Margin, _hz, _re, _im);
+        Array.Clear(_power);
+        Array.Clear(_squares);
+        AddPower();
+        _re.CopyTo(_lastRe, 0);
+        _im.CopyTo(_lastIm, 0);
         Measure();
         // The mixing starts at 0 for every symbol: turn what it should have turned in the symbol before.
         var (sin, cos) = Math.SinCos(-2 * Math.PI * _hz * DabMode.Symbol / DabMode.SampleRate);
@@ -328,6 +337,7 @@ public sealed class DabDemodulator(Action<sbyte[]> onFrame)
         for (var s = 0; s < DabMode.DataSymbols; s++)
         {
             Transform(_start + (s + 1) * DabMode.Symbol + Margin, _hz, _re, _im);
+            AddPower();
             var difRe = _difRe.AsSpan(s * carriers, carriers);
             var difIm = _difIm.AsSpan(s * carriers, carriers);
             for (var n = 0; n < carriers; n++)
@@ -344,24 +354,53 @@ public sealed class DabDemodulator(Action<sbyte[]> onFrame)
         Soften();
     }
 
-    /// <summary>The soft bits: how far each carrier turned, sized so that a usual one is about a third of the range.</summary>
+    /// <summary>
+    /// The soft bits: how much likelier a 0 is than a 1. A carrier's turn is the product of two symbols, so one in a fade gives little by
+    /// itself; the noise can differ per carrier too (a disturbance beside or on it), so that's measured.
+    /// </summary>
     private void Soften()
     {
         const int carriers = DabMode.Carriers;
+        var bins = DabMode.Bins;
+        for (var n = 0; n < carriers; n++)
+        {
+            // Every symbol is as strong as the next: what varies is noise. From the mean of the power (m2) and of its square (m4) follow
+            // the signal (h) and the noise (v), also when the noise is the stronger one.
+            var bin = bins[n];
+            var m2 = _power[bin] / DabMode.Symbols;
+            var m4 = _squares[bin] / DabMode.Symbols;
+            if (Frames == 0) (_m2[n], _m4[n]) = (m2, m4);
+            _m2[n] += Smooth * (m2 - _m2[n]);
+            _m4[n] += Smooth * (m4 - _m4[n]);
+            var h = MathF.Sqrt(Math.Max(0, 2 * _m2[n] * _m2[n] - _m4[n]));
+            var v = Math.Max(_m2[n] - h, _m2[n] * 1e-3f); // no carrier is worth endlessly much
+            _weight[n] = v > 0 ? SoftScale * 2 * h / (v * (2 * h + v)) : 0;
+        }
         for (var s = 0; s < DabMode.DataSymbols; s++)
         {
             var difRe = _difRe.AsSpan(s * carriers, carriers);
             var difIm = _difIm.AsSpan(s * carriers, carriers);
-            double level = 0;
-            for (var n = 0; n < carriers; n++) level += Math.Abs(difRe[n]) + Math.Abs(difIm[n]);
-            var scale = (float)(40 * 2 * carriers / Math.Max(level, 1e-9));
             var bitsRe = _soft.AsSpan(s * DabMode.SymbolBits, carriers);
             var bitsIm = _soft.AsSpan(s * DabMode.SymbolBits + carriers, carriers);
             for (var n = 0; n < carriers; n++)
             {
-                bitsRe[n] = (sbyte)Math.Clamp(difRe[n] * scale, -127, 127);
-                bitsIm[n] = (sbyte)Math.Clamp(difIm[n] * scale, -127, 127);
+                bitsRe[n] = (sbyte)Math.Clamp(difRe[n] * _weight[n], -127, 127);
+                bitsIm[n] = (sbyte)Math.Clamp(difIm[n] * _weight[n], -127, 127);
             }
+        }
+    }
+
+    private void AddPower()
+    {
+        var re = MemoryMarshal.Cast<float, Vector<float>>(_re.AsSpan());
+        var im = MemoryMarshal.Cast<float, Vector<float>>(_im.AsSpan());
+        var powers = MemoryMarshal.Cast<float, Vector<float>>(_power.AsSpan());
+        var squares = MemoryMarshal.Cast<float, Vector<float>>(_squares.AsSpan());
+        for (var v = 0; v < re.Length; v++)
+        {
+            var power = re[v] * re[v] + im[v] * im[v];
+            powers[v] += power;
+            squares[v] += power * power;
         }
     }
 
