@@ -216,3 +216,95 @@ public static class Fft
         return acc;
     }
 }
+
+/// <summary>
+/// A complex FFT of one power-of-two size with its tables made once, for signals that need thousands a second (DAB). Separate
+/// real and imaginary parts, in place.
+/// </summary>
+public sealed class FftPlan
+{
+    private readonly int _size;
+    private readonly int[] _swaps; // pairs of indices
+    private readonly float[] _cos; // the stages' factors after each other: half a stage's length each
+    private readonly float[] _sin;
+
+    public FftPlan(int size)
+    {
+        if (size < 2 || !BitOperations.IsPow2(size)) throw new ArgumentOutOfRangeException(nameof(size));
+        _size = size;
+        var bits = BitOperations.Log2((uint)size);
+        var swaps = new List<int>();
+        for (var i = 0; i < size; i++)
+        {
+            var j = 0;
+            for (var b = 0; b < bits; b++) j |= (i >> b & 1) << (bits - 1 - b);
+            if (i < j) swaps.AddRange([i, j]);
+        }
+        _swaps = [.. swaps];
+        _cos = new float[size];
+        _sin = new float[size];
+        for (var half = 1; half < size; half <<= 1)
+            for (var k = 0; k < half; k++)
+            {
+                var (s, c) = Math.SinCos(-Math.PI * k / half);
+                _cos[half + k] = (float)c;
+                _sin[half + k] = (float)s;
+            }
+    }
+
+    public void Forward(Span<float> re, Span<float> im)
+    {
+        re = re[.._size];
+        im = im[.._size];
+        for (var i = 0; i < _swaps.Length; i += 2)
+        {
+            var (a, b) = (_swaps[i], _swaps[i + 1]);
+            (re[a], re[b]) = (re[b], re[a]);
+            (im[a], im[b]) = (im[b], im[a]);
+        }
+        for (var half = 1; half < _size; half <<= 1)
+        {
+            var cos = _cos.AsSpan(half, half);
+            var sin = _sin.AsSpan(half, half);
+            for (var start = 0; start < _size; start += 2 * half)
+            {
+                var ra = re.Slice(start, half);
+                var ia = im.Slice(start, half);
+                var rb = re.Slice(start + half, half);
+                var ib = im.Slice(start + half, half);
+                var k = 0;
+                if (half >= Vector<float>.Count)
+                {
+                    var c = MemoryMarshal.Cast<float, Vector<float>>(cos);
+                    var s = MemoryMarshal.Cast<float, Vector<float>>(sin);
+                    var vra = MemoryMarshal.Cast<float, Vector<float>>(ra);
+                    var via = MemoryMarshal.Cast<float, Vector<float>>(ia);
+                    var vrb = MemoryMarshal.Cast<float, Vector<float>>(rb);
+                    var vib = MemoryMarshal.Cast<float, Vector<float>>(ib);
+                    for (var v = 0; v < c.Length; v++)
+                    {
+                        var tr = vrb[v] * c[v] - vib[v] * s[v];
+                        var ti = vrb[v] * s[v] + vib[v] * c[v];
+                        vrb[v] = vra[v] - tr;
+                        vib[v] = via[v] - ti;
+                        vra[v] += tr;
+                        via[v] += ti;
+                    }
+                    k = c.Length * Vector<float>.Count;
+                }
+                for (; k < half; k++)
+                {
+                    var tr = rb[k] * cos[k] - ib[k] * sin[k];
+                    var ti = rb[k] * sin[k] + ib[k] * cos[k];
+                    rb[k] = ra[k] - tr;
+                    ib[k] = ia[k] - ti;
+                    ra[k] += tr;
+                    ia[k] += ti;
+                }
+            }
+        }
+    }
+
+    /// <summary>The inverse, not divided by the size.</summary>
+    public void Inverse(Span<float> re, Span<float> im) => Forward(im, re);
+}
