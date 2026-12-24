@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.LiveTv;
@@ -86,41 +85,5 @@ public sealed class FoundStation
 /// <param name="Complete">Every channel was looked at: only logos are still coming in.</param>
 public sealed record RadioFound(IReadOnlyList<FoundStation> Stations, bool Complete, string? Problem);
 
-/// <summary>
-/// The stations each tuner's scan found, until an admin added some or closed the list. Only in memory: a list nobody looked
-/// at for <see cref="KeptFor"/> (a phone that locked and never came back) is gone.
-/// </summary>
-public sealed class RadioFinds(TimeProvider time)
-{
-    public static readonly TimeSpan KeptFor = TimeSpan.FromMinutes(15);
-
-    private sealed record Entry(RadioFound Found, DateTimeOffset LookedAt);
-
-    private readonly ConcurrentDictionary<Guid, Entry> _entries = new();
-
-    /// <summary>A scan starts, with an empty list.</summary>
-    public void Start(Guid sourceId) => _entries[sourceId] = new Entry(new RadioFound([], false, null), time.GetUtcNow());
-
-    /// <summary>What the scan has now; nothing when its list was closed.</summary>
-    public void Update(Guid sourceId, RadioFound found)
-    {
-        while (_entries.TryGetValue(sourceId, out var entry) && !_entries.TryUpdate(sourceId, entry with { Found = found }, entry)) { }
-    }
-
-    /// <summary>The list for an admin who looks at it; null without one.</summary>
-    /// <param name="scanning">A list doesn't get old while its scan runs.</param>
-    public RadioFound? Look(Guid sourceId, bool scanning = false)
-    {
-        if (!_entries.TryGetValue(sourceId, out var entry)) return null;
-        var now = time.GetUtcNow();
-        if (!scanning && now - entry.LookedAt > KeptFor)
-        {
-            _entries.TryRemove(new KeyValuePair<Guid, Entry>(sourceId, entry));
-            return null;
-        }
-        _entries.TryUpdate(sourceId, entry with { LookedAt = now }, entry);
-        return entry.Found;
-    }
-
-    public void Drop(Guid sourceId) => _entries.TryRemove(sourceId, out _);
-}
+/// <summary>The stations each tuner's scan found, to pick from.</summary>
+public sealed class RadioFinds(TimeProvider time) : ScanFinds<RadioFound>(time, new RadioFound([], false, null));

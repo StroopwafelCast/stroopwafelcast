@@ -7090,7 +7090,35 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TunerScanResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         put?: never;
         post: {
             parameters: {
@@ -7119,7 +7147,26 @@ export interface paths {
                 };
             };
         };
-        delete?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -7147,6 +7194,61 @@ export interface paths {
             responses: {
                 /** @description No Content */
                 204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/livetv/tuners/{id}/scan/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AddChannelsRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -9277,6 +9379,9 @@ export interface components {
             /** Format: date-time */
             end: string;
         };
+        AddChannelsRequest: {
+            channels: null | string[];
+        };
         AddStationsRequest: {
             stations: null | string[];
         };
@@ -9311,6 +9416,9 @@ export interface components {
             chosenNumber: null | string;
             customLogo: boolean;
             ownLogo: null | components["schemas"]["ImageRef"];
+            canDelete: boolean;
+            /** Format: int32 */
+            planned: number;
         };
         AdminRadioStation: {
             /** Format: uuid */
@@ -11900,6 +12008,15 @@ export interface components {
             error: null | string;
             tuners: string[];
         };
+        TunerFoundChannel: {
+            key: string;
+            name: string;
+            number: null | string;
+            group: null | string;
+            frequency: string;
+            signal: components["schemas"]["SignalLevel"];
+            added: boolean;
+        };
         TunerScanFound: {
             name: string;
             frequency: string;
@@ -11912,6 +12029,17 @@ export interface components {
             total: number;
             current: null | string;
             found: components["schemas"]["TunerScanFound"][];
+        };
+        TunerScanResponse: {
+            scanning: boolean;
+            complete: boolean;
+            progress: null | components["schemas"]["TunerScanProgress"];
+            channels: components["schemas"]["TunerFoundChannel"][];
+            /** Format: int32 */
+            encrypted: number;
+            /** Format: int32 */
+            radio: number;
+            problem: null | string;
         };
         TunerScanSummary: {
             /** Format: date-time */

@@ -116,6 +116,8 @@ public static class TaskEndpoints
                     g.LastError, $"{g.ProgrammeCount} programmes",
                     auto ? LiveTvRefreshService.NextDue(g.LastAttemptAt, g.LastError, g.RefreshHours) ?? DateTime.UtcNow : null, auto));
         }
+        foreach (var t in await db.TunerSources.AsNoTracking().OrderBy(t => t.Name).ToListAsync(ct))
+            list.Add(TunerScan(t, tunerQueue));
         foreach (var t in await db.RadioTunerSources.AsNoTracking().OrderBy(t => t.Name).ToListAsync(ct))
             list.Add(RadioScan(t, radioQueue));
         if (playlists.Any(p => p.Purpose == SourcePurpose.Tv) || await db.TunerSources.AnyAsync(ct))
@@ -146,6 +148,20 @@ public static class TaskEndpoints
         new(key, Live, name, description, busy ? SystemTaskState.Running : SystemTaskState.Idle, null, null, null, lastAttempt,
             lastAttempt is null ? null : error is null ? TaskResult.Ok : TaskResult.Failed, lastAttempt is null ? null : error ?? summary, next,
             auto ? null : "Off");
+
+    private static SystemTask TunerScan(TunerSource t, TunerQueue queue)
+    {
+        var scanning = queue.IsScanning(t.Id);
+        var progress = queue.Progress(t.Id) is { Total: > 0 } p ? p : null; // without a total, it still waits for the tuners
+        TaskResult? last = t.LastScanAt is null ? null : t.LastError is null ? TaskResult.Ok
+            : t.LastError != TunerStore.NoChannelsMessage && TunerStore.Summary(t.ScanSummaryJson)?.At == t.LastScanAt ? TaskResult.Partial : TaskResult.Failed;
+        return new SystemTask($"tuner-scan:{t.Id}", Live, $"Scan {t.Name}", "Looks for the TV channels that the stick receives.",
+            !scanning ? SystemTaskState.Idle : progress is null ? SystemTaskState.Queued : SystemTaskState.Running, progress?.Done, progress?.Total,
+            progress?.Found.Count switch { null => null, 0 => progress.Current ?? "Looking for channels", 1 => "1 channel found", var n => $"{n} channels found" },
+            t.LastScanAt, last, t.LastScanAt is null ? null : t.LastError ?? $"{t.ChannelCount} channels", null, "When you start it",
+            // Someone has to be there to pick channels: Administration → Live TV starts it.
+            CanRun: false);
+    }
 
     private static SystemTask RadioScan(RadioTunerSource t, RadioQueue queue)
     {

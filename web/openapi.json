@@ -5719,6 +5719,58 @@
             "description": "Not Found"
           }
         }
+      },
+      "get": {
+        "tags": [
+          "Live TV"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TunerScanResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Live TV"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
       }
     },
     "/api/livetv/tuners/{id}/stop-scan": {
@@ -5740,6 +5792,52 @@
         "responses": {
           "204": {
             "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/livetv/tuners/{id}/scan/add": {
+      "post": {
+        "tags": [
+          "Live TV"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddChannelsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -7611,6 +7709,23 @@
           }
         }
       },
+      "AddChannelsRequest": {
+        "required": [
+          "channels"
+        ],
+        "type": "object",
+        "properties": {
+          "channels": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "AddStationsRequest": {
         "required": [
           "stations"
@@ -7655,7 +7770,9 @@
           "ownNumber",
           "chosenNumber",
           "customLogo",
-          "ownLogo"
+          "ownLogo",
+          "canDelete",
+          "planned"
         ],
         "type": "object",
         "properties": {
@@ -7794,6 +7911,13 @@
                 "$ref": "#/components/schemas/ImageRef"
               }
             ]
+          },
+          "canDelete": {
+            "type": "boolean"
+          },
+          "planned": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -18375,6 +18499,47 @@
           }
         }
       },
+      "TunerFoundChannel": {
+        "required": [
+          "key",
+          "name",
+          "number",
+          "group",
+          "frequency",
+          "signal",
+          "added"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "group": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "frequency": {
+            "type": "string"
+          },
+          "signal": {
+            "$ref": "#/components/schemas/SignalLevel"
+          },
+          "added": {
+            "type": "boolean"
+          }
+        }
+      },
       "TunerScanFound": {
         "required": [
           "name",
@@ -18422,6 +18587,56 @@
             "items": {
               "$ref": "#/components/schemas/TunerScanFound"
             }
+          }
+        }
+      },
+      "TunerScanResponse": {
+        "required": [
+          "scanning",
+          "complete",
+          "progress",
+          "channels",
+          "encrypted",
+          "radio",
+          "problem"
+        ],
+        "type": "object",
+        "properties": {
+          "scanning": {
+            "type": "boolean"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "progress": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TunerScanProgress"
+              }
+            ]
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TunerFoundChannel"
+            }
+          },
+          "encrypted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "radio": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

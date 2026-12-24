@@ -279,6 +279,7 @@ builder.Services.AddSingleton<TunerPool>();
 builder.Services.AddSingleton<TunerScanner>();
 builder.Services.AddSingleton<TunerQueue>();
 builder.Services.AddSingleton<TunerInbox>();
+builder.Services.AddSingleton<TunerFinds>();
 builder.Services.AddSingleton<TunerStore>();
 builder.Services.AddSingleton<TunerWorker>();
 builder.Services.AddSingleton<TunerGuideFeed>();

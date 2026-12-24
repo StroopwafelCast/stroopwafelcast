@@ -260,4 +260,48 @@ public sealed class MigrationTests : IDisposable
             Assert.Equal(1, await db.Artwork.CountAsync());
         }
     }
+
+    [Fact]
+    public async Task Deleted_channels_of_a_stick_go_those_of_tvheadend_come_back_and_a_playlists_stay_deleted()
+    {
+        var options = new DbContextOptionsBuilder<StroopwafelCastDbContext>().UseSqlite($"Data Source={_dbFile}").Options;
+        var start = new DateTime(2030, 1, 1, 20, 0, 0, DateTimeKind.Utc);
+        await using (var db = new StroopwafelCastDbContext(options))
+        {
+            await db.GetInfrastructure().GetRequiredService<IMigrator>().MigrateAsync("20261223104631_SignInProvider");
+            var playlist = new M3uSource { Name = "List", Location = "http://iptv.test/tv.m3u" };
+            var server = new M3uSource { Name = "Server", Location = "http://tvh.test", Kind = PlaylistKind.Tvheadend };
+            var tuner = new TunerSource { Name = "Stick", DeviceKey = "sim:t", DeviceName = "Made-up stick", ChannelCount = 2 };
+            var radio = new RadioTunerSource { Name = "Radio stick", DeviceKey = "sim:r", DeviceName = "Made-up stick", StationCount = 2 };
+            TvChannel Channel(string name, bool hidden, M3uSource? list = null) =>
+                new() { Name = name, StreamUrl = name, Hidden = hidden, M3uSourceId = list?.Id, TunerSourceId = list is null ? tuner.Id : null };
+            var gone = Channel("Stick deleted", true);
+            var kept = Channel("Stick", false);
+            Recording Planned(TvChannel channel, RecordingStatus status) => new()
+            {
+                ChannelId = channel.Id, ChannelName = channel.Name, Title = "Show", TitleKey = "show", Status = status,
+                ProgrammeStartUtc = start, ProgrammeEndUtc = start.AddHours(1),
+            };
+            db.AddRange(playlist, server, tuner, radio, gone, kept, Channel("List deleted", true, playlist), Channel("Server deleted", true, server),
+                new RadioStation { RadioTunerSourceId = radio.Id, Name = "Station", StreamUrl = "pi:4001" },
+                new RadioStation { RadioTunerSourceId = radio.Id, Name = "Station deleted", StreamUrl = "pi:4002", Hidden = true },
+                Planned(gone, RecordingStatus.Scheduled), Planned(gone, RecordingStatus.Done), Planned(kept, RecordingStatus.Scheduled),
+                new RecordingRule { Title = "Show", TitleKey = "show", ChannelId = gone.Id, ChannelName = gone.Name },
+                new RecordingRule { Title = "Other", TitleKey = "other", ChannelId = gone.Id, ChannelName = gone.Name, AnyChannel = true });
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = new StroopwafelCastDbContext(options))
+        {
+            await db.Database.MigrateAsync();
+            Assert.Equal([("List deleted", true), ("Server deleted", false), ("Stick", false)],
+                (await db.TvChannels.OrderBy(c => c.Name).ToListAsync()).Select(c => (c.Name, c.Hidden)));
+            Assert.Equal(1, (await db.TunerSources.SingleAsync()).ChannelCount);
+            Assert.Equal("Station", (await db.RadioStations.SingleAsync()).Name);
+            Assert.Equal(1, (await db.RadioTunerSources.SingleAsync()).StationCount);
+            Assert.Equal([("Stick", RecordingStatus.Scheduled), ("Stick deleted", RecordingStatus.Done)],
+                (await db.Recordings.OrderBy(r => r.ChannelName).ToListAsync()).Select(r => (r.ChannelName, r.Status)));
+            Assert.Equal("Other", (await db.RecordingRules.SingleAsync()).Title);
+        }
+    }
 }

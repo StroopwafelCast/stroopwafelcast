@@ -163,6 +163,16 @@ public sealed record TunerScanFound(string Name, string Frequency, SignalLevel S
 
 public sealed record TunerScanProgress(int Done, int Total, string? Current, IReadOnlyList<TunerScanFound> Found);
 
+/// <summary>A tuner's scan, for the list to pick channels from. <c>Complete</c>: it is over, so channels can be added.</summary>
+public sealed record TunerScanResponse(bool Scanning, bool Complete, TunerScanProgress? Progress, IReadOnlyList<TunerFoundChannel> Channels,
+    int Encrypted, int Radio, string? Problem);
+
+/// <summary>A channel a scan found. <c>Added</c>: the tuner has it already.</summary>
+public sealed record TunerFoundChannel(string Key, string Name, string? Number, string? Group, string Frequency, SignalLevel Signal, bool Added);
+
+/// <summary>The channels to add from a scan, by their <c>Key</c>.</summary>
+public sealed record AddChannelsRequest(IReadOnlyList<string>? Channels);
+
 public sealed record TunerSourceResponse(
     Guid Id,
     string Name,
@@ -247,7 +257,9 @@ public sealed record AdminChannel(
     string? OwnNumber,
     string? ChosenNumber,
     bool CustomLogo,
-    ImageRef? OwnLogo);
+    ImageRef? OwnLogo,
+    bool CanDelete,
+    int Planned);
 
 /// <summary>
 /// A channel streaming now: one upstream stream (or one conversion) shared by its viewers (devices seen in the last
@@ -262,7 +274,8 @@ public sealed record ChannelGuideRequest(GuideOverride Mode, Guid? SourceId, str
 
 /// <summary>
 /// An admin's change to a channel. A name, group or number stays over refreshes; an empty one gives the channel back its
-/// own. <c>Hidden</c>: deleted (true) or restored (false). <c>Convert</c>: play an HLS channel converted (true) or as it
+/// own. <c>Hidden</c>: deleted (true) or restored (false). A tuner's channel can't be restored: a scan finds it again. A
+/// tvheadend server's can't be deleted. <c>Convert</c>: play an HLS channel converted (true) or as it
 /// is (false).
 /// </summary>
 public sealed record UpdateChannelRequest(bool? Hidden, ChannelGuideRequest? Guide, bool? Convert = null,

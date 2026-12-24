@@ -468,6 +468,7 @@ public sealed class LiveTvRefresher(
     public async Task RemapAsync(IReadOnlyCollection<Guid> reimport, CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+        await RemoveDeletedAsync(db, ct);
         var channels = await db.TvChannels.ToListAsync(ct);
         var guides = await db.EpgSources.AsNoTracking().OrderBy(g => g.SortOrder).ThenBy(g => g.CreatedAt).ToListAsync(ct);
         var guideChannels = await db.EpgChannels.AsNoTracking().ToListAsync(ct);
@@ -497,6 +498,24 @@ public sealed class LiveTvRefresher(
                 await ImportProgrammesAsync(guide.Id, wanted, ct);
         }
         await images.SweepAsync(ct); // programme images of programmes that are gone
+    }
+
+    /// <summary>
+    /// A tuner's deleted channels go for good, because a scan lists them again. What was planned on them goes too: it could
+    /// never be recorded. (A playlist's stay as they are, so a refresh recognises them.)
+    /// </summary>
+    private static async Task RemoveDeletedAsync(StroopwafelCastDbContext db, CancellationToken ct)
+    {
+        var deleted = db.TvChannels.Where(c => c.Hidden && c.TunerSourceId != null);
+        if (!await deleted.AnyAsync(ct)) return;
+        var sources = await deleted.Select(c => c.TunerSourceId!.Value).Distinct().ToListAsync(ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.Recordings.Where(r => r.Status == RecordingStatus.Scheduled && deleted.Any(c => c.Id == r.ChannelId)).ExecuteDeleteAsync(ct);
+        await db.RecordingRules.Where(r => !r.AnyChannel && deleted.Any(c => c.Id == r.ChannelId)).ExecuteDeleteAsync(ct);
+        await deleted.ExecuteDeleteAsync(ct); // with their hearts and logos (database cascades)
+        await db.TunerSources.Where(s => sources.Contains(s.Id)).ExecuteUpdateAsync(u => u.SetProperty(s => s.ChannelCount,
+            s => db.TvChannels.Count(c => c.TunerSourceId == s.Id)), ct);
+        await transaction.CommitAsync(ct);
     }
 
     private async Task ImportProgrammesAsync(Guid sourceId, HashSet<string> wanted, CancellationToken ct)

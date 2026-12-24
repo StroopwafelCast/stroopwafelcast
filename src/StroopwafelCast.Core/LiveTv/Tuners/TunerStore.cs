@@ -19,8 +19,9 @@ public sealed record ScanSummaryMux(string Label, DeliverySystem System, long Fr
 }
 
 /// <summary>
-/// The database side of tuners, run as <see cref="LiveTvQueue"/> jobs: applying a scan (multiplexes, channels that keep
-/// their ids and settings, the guide-from-the-air's channels) and writing guide events received from the air.
+/// The database side of tuners, run as <see cref="LiveTvQueue"/> jobs: applying a scan and adding what an admin picked from it
+/// (multiplexes, channels that keep their ids and settings, the guide-from-the-air's channels), and writing guide events
+/// received from the air.
 /// </summary>
 public sealed class TunerStore(
     IDbContextFactory<StroopwafelCastDbContext> dbFactory,
@@ -31,6 +32,7 @@ public sealed class TunerStore(
     ILogger<TunerStore> logger)
 {
     public const string NoChannelsMessage = "No channels found. Check that the antenna is connected and powered: the stick doesn't power active antennas.";
+    public const string StoppedMessage = "The scan was stopped before it was done.";
     private static readonly TimeSpan PastWindow = TimeSpan.FromHours(6);
     private static readonly TimeSpan FutureWindow = TimeSpan.FromDays(7);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -71,34 +73,51 @@ public sealed class TunerStore(
         return guide;
     }
 
+    /// <summary>
+    /// A finished scan, or the channels an admin picked from it. It updates the channels the tuner has, and adds only the
+    /// picked ones. It never removes a channel: someone chose it, and reception varies.
+    /// </summary>
     public async Task ApplyScanAsync(Guid sourceId, CancellationToken ct)
     {
-        if (!inbox.TakeScan(sourceId, out var result)) return;
+        if (!inbox.TakeScan(sourceId, out var scan)) return;
+        var (result, add) = scan;
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var source = await db.TunerSources.FirstOrDefaultAsync(s => s.Id == sourceId, ct);
         if (source is null) return;
         var now = time.GetUtcNow().UtcDateTime;
-        var channelCount = result.Muxes.Sum(m => m.Services.Count);
-        source.ScanSummaryJson = JsonSerializer.Serialize(new TunerScanSummary(now, result.Tried, channelCount, result.Encrypted, result.Radio, result.Cancelled,
-            result.Muxes.Select(m => new ScanSummaryMux(TunerScanner.Label(new TuneRequest(m.System, m.FrequencyHz)), m.System, m.FrequencyHz,
-                m.Signal.StrengthDbm, m.Signal.StrengthPercent, m.Signal.CnrDb, m.Services.Count, m.NetworkName)).ToList()), Json);
-        source.LastScanAt = now;
-        if (result.Cancelled || channelCount == 0)
+        var found = FoundChannel.Of(result.Muxes);
+        var existing = await db.TvChannels.Where(c => c.TunerSourceId == sourceId).ToListAsync(ct);
+        var matches = Match(existing, found);
+        if (add.Count == 0)
         {
-            // Keep the channels there were: an unplugged antenna or a stopped scan shouldn't empty Live TV.
-            source.LastError = result.Cancelled ? "The scan was stopped; the channels found before were kept." : NoChannelsMessage;
+            source.ScanSummaryJson = JsonSerializer.Serialize(new TunerScanSummary(now, result.Tried, found.Count, result.Encrypted, result.Radio, result.Cancelled,
+                result.Muxes.Select(m => new ScanSummaryMux(Label(m), m.System, m.FrequencyHz,
+                    m.Signal.StrengthDbm, m.Signal.StrengthPercent, m.Signal.CnrDb, m.Services.Count, m.NetworkName)).ToList()), Json);
+            source.LastScanAt = now;
+            var missed = existing.Where(c => !matches.Contains(c.Id)).Select(c => c.Name).Order().ToList();
+            source.LastError = result.Cancelled ? StoppedMessage : found.Count == 0 ? NoChannelsMessage
+                : missed.Count > 0 ? $"Not found at the last scan: {string.Join(", ", missed.Take(3))}{(missed.Count > 3 ? $" and {missed.Count - 3} more" : "")}."
+                : null;
+            logger.LogInformation("Tuner {Name}: {Count} channels on {Muxes} frequencies. {Message}", source.Name, found.Count, result.Muxes.Count, source.LastError);
+        }
+        if (found.Count == 0 || (result.Cancelled && add.Count == 0))
+        {
+            // An unplugged antenna or a stopped scan changes nothing.
             await db.SaveChangesAsync(ct);
-            logger.LogInformation("Tuner {Name}: {Message}", source.Name, source.LastError);
             return;
         }
 
         // Multiplexes: same system and frequency, else same network and transport stream (moved to another frequency).
         var muxes = await db.TunerMuxes.Where(m => m.TunerSourceId == sourceId).ToListAsync(ct);
-        var keptMuxes = new Dictionary<ScannedMux, TunerMux>();
-        foreach (var scanned in result.Muxes)
+        bool Heard(TunerMux m) => result.Muxes.Any(s => s.System == m.System && s.FrequencyHz == m.FrequencyHz);
+        var heard = muxes.Where(Heard).ToHashSet();
+        var used = new Dictionary<ScannedMux, TunerMux>();
+        TunerMux MuxOf(ScannedMux scanned)
         {
-            var mux = muxes.FirstOrDefault(m => !keptMuxes.ContainsValue(m) && m.System == scanned.System && m.FrequencyHz == scanned.FrequencyHz)
-                      ?? muxes.FirstOrDefault(m => !keptMuxes.ContainsValue(m) && m.OriginalNetworkId == scanned.OriginalNetworkId && m.TransportStreamId == scanned.TransportStreamId);
+            if (used.TryGetValue(scanned, out var mux)) return mux;
+            mux = muxes.FirstOrDefault(m => heard.Contains(m) && m.System == scanned.System && m.FrequencyHz == scanned.FrequencyHz)
+                  ?? muxes.FirstOrDefault(m => !heard.Contains(m) && !used.ContainsValue(m)
+                                               && m.OriginalNetworkId == scanned.OriginalNetworkId && m.TransportStreamId == scanned.TransportStreamId);
             if (mux is null)
             {
                 mux = new TunerMux { TunerSourceId = sourceId };
@@ -113,45 +132,33 @@ public sealed class TunerStore(
             mux.SignalDbm = scanned.Signal.StrengthDbm;
             mux.CnrDb = scanned.Signal.CnrDb;
             mux.LastSeenAt = now;
-            keptMuxes[scanned] = mux;
+            return used[scanned] = mux;
         }
 
         // Channels keep their ids and settings: by tvg-id (the triplet), then the stream key (moved multiplex), then name.
-        var entries = result.Muxes
-            .SelectMany(m => m.Services.Select(s => (Mux: m, Service: s)))
-            .OrderBy(e => e.Service.Lcn ?? int.MaxValue).ThenBy(e => e.Service.Name, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        var existing = await db.TvChannels.Where(c => c.TunerSourceId == sourceId).ToListAsync(ct);
-        // The same triplet on two frequencies (the scan already merged the same channel from two masts): other channels
-        // (regional slots), so their ids, and their guide channels, carry the frequency.
-        var repeated = entries.GroupBy(e => DvbIds.Triplet(e.Mux.OriginalNetworkId, e.Mux.TransportStreamId, e.Service.ServiceId))
-            .Where(g => g.Select(e => e.Mux.FrequencyHz).Distinct().Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
-        var identities = entries.Select(e =>
-        {
-            var triplet = DvbIds.Triplet(e.Mux.OriginalNetworkId, e.Mux.TransportStreamId, e.Service.ServiceId);
-            var streamKey = DvbIds.StreamKey(e.Mux.OriginalNetworkId, e.Service.ServiceId);
-            return repeated.Contains(triplet)
-                ? new ChannelIdentity(DvbIds.OnFrequency(triplet, e.Mux.FrequencyHz), DvbIds.OnFrequency(streamKey, e.Mux.FrequencyHz), e.Service.Name)
-                : new ChannelIdentity(triplet, streamKey, e.Service.Name);
-        }).ToList();
-        var matches = ChannelMatcher.Match(existing.Select(c => (c.Id, new ChannelIdentity(c.TvgId, c.StreamUrl, c.SourceName ?? c.Name))).ToList(), identities);
         var byId = existing.ToDictionary(c => c.Id);
-        var kept = new HashSet<Guid>();
-        for (var i = 0; i < entries.Count; i++)
+        var added = 0;
+        for (var i = 0; i < found.Count; i++)
         {
-            var (mux, service) = entries[i];
+            var (mux, service, identity) = found[i];
             TvChannel channel;
-            if (matches[i] is { } id) channel = byId[id];
-            else
+            if (matches[i] is { } id)
             {
-                channel = new TvChannel { TunerSourceId = sourceId, Name = service.Name, StreamUrl = identities[i].StreamUrl };
-                db.TvChannels.Add(channel);
+                // Half a scan doesn't know which ids repeat on another frequency.
+                if (result.Cancelled) continue;
+                channel = byId[id];
             }
-            kept.Add(channel.Id);
-            channel.TunerMuxId = keptMuxes[mux].Id;
+            else if (add.Contains(found[i].Key))
+            {
+                channel = new TvChannel { TunerSourceId = sourceId, Name = service.Name, StreamUrl = identity.StreamUrl };
+                db.TvChannels.Add(channel);
+                added++;
+            }
+            else continue;
+            channel.TunerMuxId = MuxOf(mux).Id;
             channel.ServiceId = service.ServiceId;
-            channel.StreamUrl = identities[i].StreamUrl;
-            channel.TvgId = identities[i].TvgId;
+            channel.StreamUrl = identity.StreamUrl;
+            channel.TvgId = identity.TvgId;
             channel.TvgName = null;
             channel.SourceName = Limit(service.Name, 256)!;
             if (!channel.NameLocked) channel.Name = channel.SourceName;
@@ -162,25 +169,33 @@ public sealed class TunerStore(
             channel.Kind = ChannelKind.Hls;
             channel.LogoUrl = null;
         }
-        db.TvChannels.RemoveRange(existing.Where(c => !kept.Contains(c.Id)));
-        db.TunerMuxes.RemoveRange(muxes.Where(m => !keptMuxes.ContainsValue(m)));
+        source.ChannelCount = existing.Count + added;
+        if (added > 0) logger.LogInformation("Tuner {Name}: {Count} channels added", source.Name, added);
 
+        // The guide from the air has every channel of the broadcast, so a playlist's channel can use it too.
         var guide = await EnsureGuideAsync(db, source, options.Value.LiveTv.Tuners.GuideHours, ct);
-        await db.EpgChannels.Where(c => c.EpgSourceId == guide.Id).ExecuteDeleteAsync(ct);
-        db.EpgChannels.AddRange(entries.Select((e, i) => new EpgChannel
-        {
-            EpgSourceId = guide.Id,
-            XmltvId = identities[i].TvgId!,
-            DisplayName = Limit(e.Service.Name, 256),
-        }).DistinctBy(c => c.XmltvId));
-        guide.ChannelCount = entries.Count;
+        var guideChannels = await db.EpgChannels.Where(c => c.EpgSourceId == guide.Id).ToDictionaryAsync(c => c.XmltvId, StringComparer.Ordinal, ct);
+        var wanted = found.Select(f => (Id: f.Identity.TvgId!, f.Service.Name))
+            .Concat(existing.Where(c => c.TvgId is not null && !matches.Contains(c.Id)).Select(c => (Id: c.TvgId!, Name: c.SourceName ?? c.Name)))
+            .DistinctBy(c => c.Id).ToDictionary(c => c.Id, c => Limit(c.Name, 256), StringComparer.Ordinal);
+        if (!result.Cancelled) db.EpgChannels.RemoveRange(guideChannels.Values.Where(c => !wanted.ContainsKey(c.XmltvId)));
+        foreach (var (id, name) in wanted)
+            if (guideChannels.TryGetValue(id, out var known)) known.DisplayName = name;
+            else db.EpgChannels.Add(new EpgChannel { EpgSourceId = guide.Id, XmltvId = id, DisplayName = name });
 
-        source.ChannelCount = entries.Count;
-        source.LastError = null;
         await db.SaveChangesAsync(ct);
-        logger.LogInformation("Tuner {Name}: {Count} channels on {Muxes} frequencies", source.Name, entries.Count, result.Muxes.Count);
+        var guideCount = await db.EpgChannels.CountAsync(c => c.EpgSourceId == guide.Id, ct);
+        await db.EpgSources.Where(g => g.Id == guide.Id).ExecuteUpdateAsync(u => u.SetProperty(g => g.ChannelCount, guideCount), ct);
+        await db.TunerMuxes.Where(m => m.TunerSourceId == sourceId && !db.TvChannels.Any(c => c.TunerMuxId == m.Id)).ExecuteDeleteAsync(ct);
         await refresher.RemapAsync([], ct);
     }
+
+    /// <summary>Which of the tuner's channels each found one is; null for a new one.</summary>
+    public static IReadOnlyList<Guid?> Match(IReadOnlyList<TvChannel> existing, IReadOnlyList<FoundChannel> found) => ChannelMatcher.Match(
+        existing.Select(c => (c.Id, new ChannelIdentity(c.TvgId, c.StreamUrl, c.SourceName ?? c.Name))).ToList(), found.Select(f => f.Identity).ToList());
+
+    /// <summary>"UHF 34 · 578 MHz"</summary>
+    public static string Label(ScannedMux mux) => TunerScanner.Label(new TuneRequest(mux.System, mux.FrequencyHz));
 
     /// <summary>
     /// Writes events from the air into the tuner's guide: for each service, programmes overlapping the received events
