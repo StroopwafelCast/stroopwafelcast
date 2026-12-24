@@ -76,7 +76,7 @@ public sealed class DabInput : IRadioInput
         _ = input.WatchAsync(window, sid, now, time, learnCorrection);
         return input;
 
-        StationUnavailableException NoSound() => new($"No sound from DAB+ {window.Channel} (a weak signal?).");
+        StationUnavailableException NoSound() => new($"No sound from DAB+ {window.Channel} (a weak signal?).", window.Decoder.Describe(sid));
     }
 
     private async Task WatchAsync(RadioPool.DabWindow window, int sid, NowPlaying now, TimeProvider time, Action<double>? learnCorrection)

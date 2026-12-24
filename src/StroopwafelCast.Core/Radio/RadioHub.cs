@@ -226,6 +226,8 @@ public sealed class RadioHub(
                     _ => "The station couldn't be started: " + ex.Message,
                 };
                 if (!known && ex is not OperationCanceledException) _logger.LogWarning(ex, "Radio: {Station} couldn't be started", station.Name);
+                else if (ex is StationUnavailableException { Detail: { } detail })
+                    _logger.LogInformation("Radio: {Station} couldn't be started: {Message} Decoder: {Detail}", station.Name, message, detail);
                 else if (ex is not OperationCanceledException) _logger.LogInformation("Radio: {Station} couldn't be started: {Message}", station.Name, message);
                 _firstSegment.TrySetException(ex is RadioTunerBusyException ? ex : new StationUnavailableException(message));
 

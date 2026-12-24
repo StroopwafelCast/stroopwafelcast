@@ -85,6 +85,19 @@ public sealed class DabDecoder : IDisposable
     /// <summary>Cancelled when the stick is gone or the decoder stopped.</summary>
     public CancellationToken Exited => _exited.Token;
 
+    /// <summary>How it goes with one station, for the log: the signal, and how much of its sound was right.</summary>
+    public string Describe(int sid)
+    {
+        lock (_gate)
+        {
+            var known = _receiver.Multiplex.Services.ContainsKey((uint)sid);
+            var (good, bad) = _stations.GetValueOrDefault(sid)?.Decoder.Units ?? default;
+            var snr = _receiver.Demodulator.Locked ? _receiver.Demodulator.SnrDb - AboveNullSymbols : 0;
+            return FormattableString.Invariant(
+                $"{this}, SNR {snr:0.0} dB, {(known ? "station found" : "station not found")}, {good} pieces of sound right and {bad} damaged");
+        }
+    }
+
     /// <summary>How it goes, for the log.</summary>
     public override string ToString()
     {

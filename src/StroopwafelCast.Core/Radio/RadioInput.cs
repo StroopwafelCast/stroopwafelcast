@@ -24,8 +24,11 @@ public interface IRadioInput : IAsyncDisposable
     string? EndReason { get; }
 }
 
-/// <summary>A station that can't play now, with the reason to show.</summary>
-public sealed class StationUnavailableException(string message) : Exception(message);
+/// <summary>A station that can't play now, with the reason to show, and what else the log should have (<see cref="Detail"/>).</summary>
+public sealed class StationUnavailableException(string message, string? detail = null) : Exception(message)
+{
+    public string? Detail { get; } = detail;
+}
 
 /// <summary>Every radio tuner that could play the station is busy with other stations.</summary>
 public sealed class RadioTunerBusyException(string message, string deviceKey) : Exception(message)

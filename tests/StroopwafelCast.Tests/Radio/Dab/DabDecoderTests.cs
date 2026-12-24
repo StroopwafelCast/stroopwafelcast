@@ -110,6 +110,7 @@ public sealed class DabDecoderTests : IDisposable
         {
             var ex = await Assert.ThrowsAsync<StationUnavailableException>(() => _pool.OpenAsync(Station(0x4999, "Gone"), new NowPlaying(), Ct));
             Assert.Contains("DAB+ 6B", ex.Message);
+            Assert.Matches("^in sync .* SNR 1[0-9]\\.[0-9] dB, station not found, 0 pieces", ex.Detail);
         }
         finally
         {
