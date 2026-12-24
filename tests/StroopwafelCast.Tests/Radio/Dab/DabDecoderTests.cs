@@ -86,6 +86,18 @@ public sealed class DabDecoderTests : IDisposable
     }
 
     [Fact]
+    public async Task Another_station_of_the_ensemble_starts_with_the_last_seconds()
+    {
+        await using var first = await _pool.OpenAsync(Station(0x4001, "First"), new NowPlaying(), Ct);
+        await ReadAsync(first, 3);
+        var clock = Stopwatch.StartNew();
+        await using var second = await _pool.OpenAsync(Station(0x4002, "Second"), new NowPlaying(), Ct);
+        var sound = await ReadAsync(second, 2.5);
+        Assert.InRange(clock.Elapsed.TotalSeconds, 0, 1.5);
+        Assert.Equal(700, Tone(sound), 10.0);
+    }
+
+    [Fact]
     public async Task The_sound_ends_when_the_stick_is_pulled_out()
     {
         await using var input = await _pool.OpenAsync(Station(0x4001, "First"), new NowPlaying(), Ct);

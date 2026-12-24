@@ -120,6 +120,29 @@ public sealed class DabReceiverTests
     }
 
     [Theory]
+    [InlineData(40)]
+    [InlineData(500)]
+    public void A_station_can_start_with_what_came_before(int history)
+    {
+        var air = new DabAir(Transmitter());
+        var (always, later) = (new DabReceiver(), new DabReceiver(history));
+        var (all, kept) = (new List<byte[]>(), new List<byte[]>());
+        always.Listen(0x1001, (_, _, data) => all.Add(data.ToArray()));
+        var iq = air.Seconds(2);
+        always.Process(iq);
+        later.Process(iq);
+        var expected = Math.Min(history, (int)(later.History.TotalMilliseconds / DabMode.CifMilliseconds));
+        Assert.True(expected >= 40);
+        later.Listen(0x1001, (_, _, data) => kept.Add(data.ToArray()), fromHistory: true);
+        iq = air.Seconds(0.5);
+        always.Process(iq);
+        later.Process(iq);
+        // The pieces from before, and then those of the half second, without one missing or double.
+        Assert.InRange(kept.Count, expected + 15, expected + 25);
+        Assert.Equal(all.TakeLast(kept.Count), kept);
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(4095)]
     [InlineData(131_072)]

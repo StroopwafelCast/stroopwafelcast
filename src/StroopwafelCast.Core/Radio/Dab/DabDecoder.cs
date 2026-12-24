@@ -24,7 +24,14 @@ public sealed class DabSoundStream : IDisposable
     // 24 ms or 120 ms each: at least ten seconds.
     private readonly Channel<byte[]> _sound = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(500) { SingleReader = true, FullMode = BoundedChannelFullMode.DropWrite });
 
-    internal DabSoundStream(bool plus) => InputArgs = plus ? Samples : Mp2;
+    internal DabSoundStream(bool plus, TimeSpan behind)
+    {
+        InputArgs = plus ? Samples : Mp2;
+        Behind = behind;
+    }
+
+    /// <summary>How long before it was asked for its sound starts.</summary>
+    public TimeSpan Behind { get; }
 
     public IReadOnlyList<string> InputArgs { get; }
     public ChannelReader<byte[]> Data => _sound.Reader;
@@ -49,7 +56,9 @@ public sealed class DabDecoder : IDisposable
     private const double AboveNullSymbols = 2.5;
 
     private readonly Lock _gate = new();
-    private readonly DabReceiver _receiver = new();
+    private const int History = 200; // CIFs: 4.8 s, what a player needs before it starts
+
+    private readonly DabReceiver _receiver;
     private readonly Dictionary<int, Station> _stations = [];
     private readonly CancellationTokenSource _exited;
     private readonly IDisposable _subscription;
@@ -81,6 +90,7 @@ public sealed class DabDecoder : IDisposable
     public DabDecoder(IIqSource source, string channel, bool everyService = false)
     {
         _everyService = everyService;
+        _receiver = new DabReceiver(everyService ? 0 : History);
         _exited = CancellationTokenSource.CreateLinkedTokenSource(source.Lost);
         _exited.Token.Register(Close);
         _subscription = source.Subscribe(Process, "DAB+ " + channel);
@@ -151,7 +161,7 @@ public sealed class DabDecoder : IDisposable
     private Station Add(int sid, bool plus, bool sound)
     {
         var station = _stations[sid] = new Station(plus, sound).Start();
-        _receiver.Listen((uint)sid, (_, isPlus, data) => station.Decoder.Add(isPlus, data));
+        _receiver.Listen((uint)sid, (_, isPlus, data) => station.Decoder.Add(isPlus, data), fromHistory: sound);
         return station;
     }
 
@@ -184,7 +194,7 @@ public sealed class DabDecoder : IDisposable
         }
     }
 
-    /// <summary>A station's sound from now on; null while the ensemble doesn't have it (yet).</summary>
+    /// <summary>A station's sound, from as far back as is kept; null while the ensemble doesn't have it (yet).</summary>
     public DabSoundStream? Listen(int sid)
     {
         lock (_gate)
@@ -195,8 +205,9 @@ public sealed class DabDecoder : IDisposable
                 Remove(sid, station);
                 station = null;
             }
+            var behind = station is null ? _receiver.History : TimeSpan.Zero;
             station ??= Add(sid, audio.Plus, sound: true);
-            var stream = new DabSoundStream(audio.Plus);
+            var stream = new DabSoundStream(audio.Plus, behind);
             station.Listeners.Add(stream);
             return stream;
         }

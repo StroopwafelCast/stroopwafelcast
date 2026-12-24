@@ -97,7 +97,7 @@ public sealed class DabInput : IRadioInput
                     now.SetSignal(SignalBars.Dab(ensemble.Snr), at);
                     if (ensemble.Services.FirstOrDefault(s => s.Sid == sid) is { } service)
                     {
-                        now.Add(service.Dls, at);
+                        now.Add(service.Dls, at + _sound.Behind); // the stream dates its sound from when it was asked for
                         if (service.Slides != slides && window.Decoder.Slide(sid) is { } picture)
                         {
                             slides = service.Slides;
