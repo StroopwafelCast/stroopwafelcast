@@ -1,4 +1,5 @@
-# Builds the StroopwafelCast image, starts it once (smoke test), and pushes it to ghcr.io/stroopwafelcast/stroopwafelcast.
+# Builds the StroopwafelCast image for x86-64 and arm64, each on a runner of its own kind, starts it once (smoke test),
+# and pushes it to ghcr.io/stroopwafelcast/stroopwafelcast. The tags are set when both work: one tag has both.
 #   A version tag (git tag v0.1.0 && git push origin v0.1.0) publishes 0.1.0, 0.1 and latest.
 #   A manual run (Actions → Image → Run workflow) publishes sha-<commit>, for trying a build; run on dev it also moves
 #   dev, so a server whose compose file says :dev updates with docker compose pull && docker compose up -d.
@@ -18,7 +19,16 @@ env:
 
 jobs:
   image:
-    runs-on: ubuntu-24.04
+    name: Image (${{ matrix.arch }})
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
 
@@ -34,18 +44,12 @@ jobs:
 
       - uses: docker/setup-buildx-action@v4
 
-      - name: Tags
+      - name: Labels
         id: meta
         uses: docker/metadata-action@v6
         with:
           images: |
             ${{ env.IMAGE }}
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
-            type=sha,enable=${{ !startsWith(github.ref, 'refs/tags/v') }}
-            type=raw,value=dev,enable=${{ github.ref == 'refs/heads/dev' }}
           labels: |
             org.opencontainers.image.title=StroopwafelCast
             org.opencontainers.image.description=A self-hosted media server for movies, TV and radio.
@@ -56,18 +60,19 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          platforms: linux/amd64
+          platforms: linux/${{ matrix.arch }}
           load: true
           tags: stroopwafelcast:smoke
           build-args: |
             VERSION=${{ steps.version.outputs.version }}
             GIT_SHA=${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
 
       - name: Smoke test
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          ARCH: ${{ matrix.arch }}
         run: |
           docker run -d --name smoke -p 8097:8097 stroopwafelcast:smoke
           for _ in $(seq 1 60); do curl -fsS http://localhost:8097/api/health > /dev/null 2>&1 && break; sleep 2; done
@@ -80,12 +85,18 @@ jobs:
           for l in librtlsdr.so.0 libfaad.so.2; do docker exec smoke sh -c "ldconfig -p | grep -q $l" || { echo "missing $l"; exit 1; }; done
           # The licenses of what the image ships (docs/docker.md).
           for f in jellyfin-ffmpeg/README jellyfin-ffmpeg/COPYING.GPLv3 jellyfin-ffmpeg/copyright libfaad2/copyright librtlsdr0/copyright \
-            jellyfin-ffmpeg/bundled-media-driver-LICENSE.md jellyfin-ffmpeg/bundled-mesa-license.rst libx264-165/copyright; do
+            jellyfin-ffmpeg/bundled-mesa-license.rst libx264-165/copyright; do
             docker exec smoke test -s "/usr/share/doc/$f" || { echo "missing /usr/share/doc/$f"; exit 1; }
           done
-          # jellyfin-ffmpeg's .deb: vainfo for the Intel/AMD check, its drivers next to it (docs/transcoding.md).
+          # jellyfin-ffmpeg's .deb: vainfo for the Intel/AMD check, its drivers next to it (docs/transcoding.md). Intel's
+          # are only in the x86-64 package, Rockchip's libraries only in the arm64 one.
           docker exec smoke /usr/lib/jellyfin-ffmpeg/vainfo --help > /dev/null
-          docker exec smoke test -s /usr/lib/jellyfin-ffmpeg/lib/dri/iHD_drv_video.so
+          if [ "$ARCH" = amd64 ]; then
+            docker exec smoke test -s /usr/lib/jellyfin-ffmpeg/lib/dri/iHD_drv_video.so
+            docker exec smoke test -s /usr/share/doc/jellyfin-ffmpeg/bundled-media-driver-LICENSE.md
+          else
+            docker exec smoke test -s /usr/share/doc/jellyfin-ffmpeg/bundled-rkmpp-Apache-2.0
+          fi
           # And of what the app itself ships: About → Open-source licenses (docs/third-party-licenses.md).
           docker exec smoke test -s /app/wwwroot/third-party/web.json
           docker exec smoke test -d /app/third-party/Serilog
@@ -109,15 +120,72 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Without a tag: the next job puts both under the same ones.
       - name: Push
+        id: push
         uses: docker/build-push-action@v7
         with:
           context: .
-          platforms: linux/amd64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             VERSION=${{ steps.version.outputs.version }}
             GIT_SHA=${{ github.sha }}
-          cache-from: type=gha
+          cache-from: type=gha,scope=${{ matrix.arch }}
+
+      - name: Keep the digest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: mkdir -p "$RUNNER_TEMP/digests" && touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: digest-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  tags:
+    name: Tags
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: digest-*
+          merge-multiple: true
+
+      - uses: docker/setup-buildx-action@v4
+
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: |
+            ${{ env.IMAGE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+            type=sha,enable=${{ !startsWith(github.ref, 'refs/tags/v') }}
+            type=raw,value=dev,enable=${{ github.ref == 'refs/heads/dev' }}
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set the tags
+        working-directory: ${{ runner.temp }}/digests
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          digests=(*)
+          [ "${#digests[@]}" = 2 ]
+          args=()
+          while IFS= read -r tag; do [ -n "$tag" ] && args+=(-t "$tag"); done <<< "$TAGS"
+          docker buildx imagetools create "${args[@]}" "${digests[@]/#/$IMAGE@sha256:}"
+          docker buildx imagetools inspect "$(head -1 <<< "$TAGS")"

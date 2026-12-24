@@ -42,7 +42,8 @@ version on Linux.
 [latest release](https://github.com/StroopwafelCast/stroopwafelcast/releases/latest) and choose **Manual Install** in
 Package Center. The [guide](docs/guide/synology.md) has the steps.
 
-**With Docker** you need Docker Compose, on an x86-64 computer that stays on (a PC, mini PC or NAS).
+**With Docker** you need Docker Compose, on a computer that stays on: a PC, mini PC or NAS with an Intel or AMD processor,
+or a [Raspberry Pi 4](docs/guide/install.md#raspberry-pi).
 
 1. Make a folder and put [`compose.yaml`](compose.yaml) in it (`curl -O https://stroopwafelcast.org/compose.yaml`).
 2. Uncomment its media lines and point them at your folders.
