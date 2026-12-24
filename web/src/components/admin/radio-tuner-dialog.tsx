@@ -22,8 +22,15 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { Icon } from "@/components/icon"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import { InfoIcon } from "@/lib/icons"
 import { closeScan } from "@/lib/open-scan"
 
 /**
@@ -198,9 +205,27 @@ function EditForm({
             checked={alwaysOn}
             onCheckedChange={setAlwaysOn}
           />
-          <FieldLabel htmlFor="radio-tuner-always-on" className="font-normal">
-            Always on
-          </FieldLabel>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <FieldLabel
+                  htmlFor="radio-tuner-always-on"
+                  className="font-normal"
+                />
+              }
+            >
+              Always on
+              <Icon
+                icon={InfoIcon}
+                className="size-3.5 text-muted-foreground"
+              />
+            </TooltipTrigger>
+            <TooltipContent className="block">
+              Stays on the last channel, so radio starts sooner. Other programs
+              can't use the stick
+              {tuner.address && ", and it always takes about 33 Mbit/s"}.
+            </TooltipContent>
+          </Tooltip>
         </Field>
       </FieldGroup>
       <DialogFooter>
