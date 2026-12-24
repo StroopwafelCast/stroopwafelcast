@@ -5,7 +5,8 @@ namespace StroopwafelCast.Core.Radio.Dab;
 
 /// <summary>
 /// The sound of a DAB+ station: its access units decoded to 16-bit stereo at 48 kHz, whatever the station sends (some send 32 kHz or
-/// mono, and a station can change). A damaged unit gives as much sound as it should have: a short fade, then silence.
+/// mono, and a station can change). For a damaged unit the last good one sounds again, softer each time, then silence: there is
+/// always as much sound as there should be. After one, <see cref="HighToneGuard"/> keeps the high tones in check.
 /// </summary>
 public sealed class DabSound : IDisposable
 {
@@ -17,12 +18,15 @@ public sealed class DabSound : IDisposable
         : "DAB+ needs libfaad2 on the server.";
 
     private const int Fade = 480; // samples of 10 ms
+    private const int Repeats = 3; // lost units in a row that the last good one stands in for
 
     private nint _decoder;
     private DabSoundFormat? _format;
     private short[] _unit = []; // the unit's samples, stereo, at its own rate
-    private short[] _before = [];
-    private bool _gap = true; // the last unit was damaged (or there was none)
+    private byte[] _last = []; // the last good unit
+    private int _lastLength;
+    private int _lost; // damaged units since then
+    private HighToneGuard? _guard; // with SBR
     private readonly UpThreeHalves _left = new(), _right = new();
     private float[] _in = [], _out = [];
 
@@ -31,41 +35,48 @@ public sealed class DabSound : IDisposable
     {
         if (format != _format) Start(format);
         var length = 2 * format.Samples;
-        (_before, _unit) = (_unit, _before);
         if (_unit.Length != length) _unit = new short[length];
-        if (_before.Length != length) _before = new short[length];
         if (!unit.IsEmpty && DecodeUnit(unit))
         {
-            if (_gap)
-                for (var n = 0; n < Fade; n++)
-                {
-                    _unit[2 * n] = (short)(_unit[2 * n] * n / Fade);
-                    _unit[2 * n + 1] = (short)(_unit[2 * n + 1] * n / Fade);
-                }
-            _gap = false;
+            if (_last.Length < unit.Length) _last = new byte[unit.Length];
+            unit.CopyTo(_last);
+            var level = Level(_lost);
+            _lastLength = unit.Length;
+            Ramp(level, 1, Fade);
+            _lost = 0;
         }
         else
         {
-            // Backwards from the last sample, so there's no click, and quickly softer.
-            _unit.AsSpan().Clear();
-            if (!_gap)
-                for (var n = 0; n < Fade; n++)
-                {
-                    var from = format.Samples - 1 - n;
-                    _unit[2 * n] = (short)(_before[2 * from] * (Fade - n) / Fade);
-                    _unit[2 * n + 1] = (short)(_before[2 * from + 1] * (Fade - n) / Fade);
-                }
-            _gap = true;
+            // The unit before it once more: the decoder joins it to what came before and after, so one lost unit is hard to hear.
+            _lost++;
+            if (_lastLength > 0 && _lost <= Repeats && DecodeUnit(_last.AsSpan(0, _lastLength))) Ramp(Level(_lost - 1), Level(_lost), format.Samples);
+            else _unit.AsSpan().Clear();
         }
+        _guard?.Process(_unit, _lost > 0 && _lastLength > 0);
         Write(format, pcm);
+    }
+
+    /// <summary>How loud it still is after so many lost units: 1, then softer, then nothing.</summary>
+    private float Level(int lost) => _lastLength == 0 && lost > 0 ? 0 : 1 - (float)Math.Min(lost, Repeats) / Repeats;
+
+    /// <summary>From one loudness to another over the unit's first <paramref name="samples"/>.</summary>
+    private void Ramp(float from, float to, int samples)
+    {
+        if (from == to) return;
+        for (var n = 0; n < samples; n++)
+        {
+            var level = from + (to - from) * n / samples;
+            _unit[2 * n] = (short)(_unit[2 * n] * level);
+            _unit[2 * n + 1] = (short)(_unit[2 * n + 1] * level);
+        }
     }
 
     private void Start(DabSoundFormat format)
     {
         Close();
         _format = format;
-        _gap = true;
-        _before = [];
+        (_lastLength, _lost) = (0, 0);
+        _guard = format.Sbr ? new HighToneGuard(format) : null;
         if (!LibFaad.Available) return;
         // AAC-LC with 960 samples a frame at the core's rate; then that there's SBR (at the full rate) and parametric stereo.
         ReadOnlySpan<int> rates = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000];
