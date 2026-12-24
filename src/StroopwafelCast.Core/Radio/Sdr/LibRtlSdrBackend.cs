@@ -113,6 +113,8 @@ public sealed unsafe class RtlSdrDevice : IIqSource
     private bool _disposed;
     private int _discard;
     private int _ppm;
+    private readonly StallWatch _stall = new(TimeProvider.System);
+    private readonly Timer _watch;
     private const uint Buffers = 16;
     private const uint BufferLength = 32 * 1024;
 
@@ -135,6 +137,7 @@ public sealed unsafe class RtlSdrDevice : IIqSource
         Gains = gains;
         _self = GCHandle.Alloc(this);
         SetGain(null);
+        _watch = new Timer(_ => Watch(), null, 500, 500);
     }
 
     public string Name { get; }
@@ -200,8 +203,38 @@ public sealed unsafe class RtlSdrDevice : IIqSource
 
     public IDisposable Subscribe(Action<byte[]> onSamples, string name) => _fanout.Subscribe(onSamples, name);
 
+    /// <summary>Sets and starts the stick again when it reads but sends nothing.</summary>
+    private void Watch()
+    {
+        if (!_gate.TryEnter()) return; // it's being set or closed
+        try
+        {
+            if (_disposed || _reader is null || _lost.IsCancellationRequested) return;
+            switch (_stall.Check())
+            {
+                case StallWatch.Step.Restart:
+                    _logger.LogWarning("Radio: {Device} sends nothing; starting it again", Name);
+                    Stop();
+                    LibRtlSdr.SetSampleRate(_device, (uint)SampleRate); // also resets the part that sends the samples
+                    LibRtlSdr.SetCenterFreq(_device, (uint)CenterHz);
+                    Interlocked.Exchange(ref _discard, 0); // nothing was in flight
+                    Start();
+                    break;
+                case StallWatch.Step.GiveUp:
+                    _logger.LogWarning("Radio: {Device} still sends nothing; giving up on it", Name);
+                    _lost.Cancel();
+                    break;
+            }
+        }
+        finally
+        {
+            _gate.Exit();
+        }
+    }
+
     private void Start()
     {
+        _stall.Started();
         LibRtlSdr.ResetBuffer(_device);
         var reader = new Thread(() =>
         {
@@ -229,6 +262,7 @@ public sealed unsafe class RtlSdrDevice : IIqSource
     private static void OnSamples(byte* buffer, uint length, nint context)
     {
         if (GCHandle.FromIntPtr(context).Target is not RtlSdrDevice device) return;
+        device._stall.Heard();
         if (Volatile.Read(ref device._discard) > 0 && Interlocked.Add(ref device._discard, -(int)length) + (int)length > 0) return;
         var copy = new byte[length];
         new ReadOnlySpan<byte>(buffer, (int)length).CopyTo(copy);
@@ -257,6 +291,7 @@ public sealed unsafe class RtlSdrDevice : IIqSource
         {
             if (_disposed) return;
             _disposed = true;
+            _watch.Dispose();
             Stop();
             _fanout.CompleteAll();
             LibRtlSdr.Close(_device);
