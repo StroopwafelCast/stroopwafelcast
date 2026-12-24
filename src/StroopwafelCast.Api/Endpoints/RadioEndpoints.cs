@@ -261,7 +261,7 @@ public static class RadioEndpoints
     private static RadioTunerResponse TunerResponse(RadioTunerSource t, RadioQueue queue, RadioPool pool, int fm = 0, int dab = 0, bool logos = false) => new(
         t.Id, t.Name, t.DeviceKey, t.DeviceName, pool.IsConnected(t.DeviceKey), t.ScanFm, t.ScanDab, t.StationCount, t.LastScanAt, t.LastError,
         queue.IsScanning(t.Id), queue.Progress(t.Id), RadioStore.Summary(t.ScanSummaryJson), pool.Describe(t.DeviceKey),
-        NetworkStick.Address(t.DeviceKey), fm, dab, logos);
+        NetworkStick.Address(t.DeviceKey), fm, dab, logos, t.AlwaysOn);
 
     /// <summary>Whether rtl_tcp answers at an address; its key is what a radio tuner is then added (or moved) with.</summary>
     private static async Task<Results<Ok<RadioDeviceResponse>, ValidationProblem>> CheckNetworkStick(
@@ -295,7 +295,7 @@ public static class RadioEndpoints
         var dab = request.Dab ?? true;
         if (!fm && !dab) errors["dab"] = ["Pick FM, DAB+ or both."];
         if (errors.Count > 0) return TypedResults.ValidationProblem(errors);
-        var source = new RadioTunerSource { Name = name, DeviceKey = device!.Key, DeviceName = device.Name, ScanFm = fm, ScanDab = dab };
+        var source = new RadioTunerSource { Name = name, DeviceKey = device!.Key, DeviceName = device.Name, ScanFm = fm, ScanDab = dab, AlwaysOn = request.AlwaysOn ?? false };
         db.RadioTunerSources.Add(source);
         await db.SaveChangesAsync(ct);
         queue.Enqueue(source.Id);
@@ -303,7 +303,7 @@ public static class RadioEndpoints
     }
 
     private static async Task<Results<Ok<RadioTunerResponse>, NotFound, ValidationProblem>> UpdateTuner(
-        Guid id, RadioTunerRequest request, StroopwafelCastDbContext db, RadioPool pool, RadioQueue queue, CancellationToken ct)
+        Guid id, RadioTunerRequest request, StroopwafelCastDbContext db, RadioPool pool, RadioQueue queue, RadioKeeper keeper, CancellationToken ct)
     {
         var source = await db.RadioTunerSources.FirstOrDefaultAsync(t => t.Id == id, ct);
         if (source is null) return TypedResults.NotFound();
@@ -326,7 +326,9 @@ public static class RadioEndpoints
             return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["dab"] = ["Pick FM, DAB+ or both."] });
         var rescan = bands != (source.ScanFm, source.ScanDab);
         (source.ScanFm, source.ScanDab) = bands;
+        source.AlwaysOn = request.AlwaysOn ?? source.AlwaysOn;
         await db.SaveChangesAsync(ct);
+        keeper.Changed();
         if (rescan) queue.Enqueue(source.Id);
         return TypedResults.Ok(TunerResponse(source, queue, pool));
     }

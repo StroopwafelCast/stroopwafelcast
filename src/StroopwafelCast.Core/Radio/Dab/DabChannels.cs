@@ -21,4 +21,7 @@ public static class DabChannels
         All.FirstOrDefault(c => string.Equals(c.Channel, channel, StringComparison.OrdinalIgnoreCase)).Hz is var hz && hz > 0
             ? hz
             : throw new ArgumentException($"Not a DAB band III channel: {channel}", nameof(channel));
+
+    /// <summary>The channel at exactly this frequency; null for anything else, such as FM.</summary>
+    public static string? At(long hz) => All.FirstOrDefault(c => c.Hz == hz).Channel;
 }

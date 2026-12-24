@@ -16025,6 +16025,12 @@
               "null",
               "boolean"
             ]
+          },
+          "alwaysOn": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -16047,7 +16053,8 @@
           "address",
           "fmStations",
           "dabStations",
-          "gettingLogos"
+          "gettingLogos",
+          "alwaysOn"
         ],
         "type": "object",
         "properties": {
@@ -16134,6 +16141,9 @@
             "format": "int32"
           },
           "gettingLogos": {
+            "type": "boolean"
+          },
+          "alwaysOn": {
             "type": "boolean"
           }
         }

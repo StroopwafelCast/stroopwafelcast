@@ -170,13 +170,18 @@ public sealed class RadioStore(
             x => db.RadioStations.Count(s => s.RadioTunerSourceId == x.Id)), ct);
     }
 
-    /// <summary>Stores the frequency corrections the sticks learned while listening (the writer runs this).</summary>
-    public async Task SaveCorrectionsAsync(CancellationToken ct)
+    /// <summary>
+    /// Stores the frequency corrections the sticks learned while listening, and what someone listened to last on a stick that is
+    /// always on (the writer runs this).
+    /// </summary>
+    public async Task SaveSticksAsync(CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         foreach (var source in await db.RadioTunerSources.ToListAsync(ct))
-            if (pool.CorrectionOf(source.DeviceKey) is { } ppm && ppm != source.FrequencyCorrectionPpm)
-                source.FrequencyCorrectionPpm = ppm;
+        {
+            source.FrequencyCorrectionPpm = pool.CorrectionOf(source.DeviceKey) ?? source.FrequencyCorrectionPpm;
+            if (source.AlwaysOn) source.LastFrequencyHz = pool.LastTuned(source.DeviceKey) ?? source.LastFrequencyHz;
+        }
         await db.SaveChangesAsync(ct);
     }
 

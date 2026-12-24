@@ -73,7 +73,7 @@ public sealed record RadioDevicesResponse(IReadOnlyList<RadioDeviceResponse> Dev
 /// <summary>Where rtl_tcp runs with a stick: "192.168.1.20" or with a port.</summary>
 public sealed record NetworkStickRequest(string? Address);
 
-public sealed record RadioTunerRequest(string? Name, string? DeviceKey, bool? Fm, bool? Dab);
+public sealed record RadioTunerRequest(string? Name, string? DeviceKey, bool? Fm, bool? Dab, bool? AlwaysOn = null);
 
 /// <summary>
 /// A tuner's scan, for the list to pick stations from. <c>Complete</c>: every channel was looked at, so stations can be added
@@ -95,7 +95,7 @@ public sealed record AntennaRequest(string? DeviceKey, bool? Fm, bool? Dab);
 
 /// <summary>
 /// A radio stick. <c>FmStations</c> and <c>DabStations</c>: how many of its stations come in on each (one can be on both).
-/// <c>GettingLogos</c>: logos of its stations may still come in.
+/// <c>GettingLogos</c>: logos of its stations may still come in. <c>AlwaysOn</c>: it stays tuned while nobody listens.
 /// </summary>
 public sealed record RadioTunerResponse(
     Guid Id,
@@ -115,4 +115,5 @@ public sealed record RadioTunerResponse(
     string? Address, // a stick on another device: "192.168.1.20:1234"
     int FmStations,
     int DabStations,
-    bool GettingLogos);
+    bool GettingLogos,
+    bool AlwaysOn);

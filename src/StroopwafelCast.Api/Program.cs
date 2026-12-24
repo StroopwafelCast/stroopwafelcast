@@ -308,6 +308,7 @@ builder.Services.AddSingleton<RadioFinds>();
 builder.Services.AddSingleton<RadioStore>();
 builder.Services.AddSingleton<RadioLogos>();
 builder.Services.AddSingleton<RadioLogoCollector>();
+builder.Services.AddSingleton<RadioKeeper>();
 builder.Services.AddSingleton<RadioQueue>();
 builder.Services.AddSingleton<RadioHub>();
 

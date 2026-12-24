@@ -15,7 +15,8 @@ namespace StroopwafelCast.Core.Radio;
 /// The radio sticks and what each is tuned to. A stick sees ~2 MHz at once: one window, either a DAB+ ensemble (all its
 /// stations, through <see cref="DabDecoder"/>) or an FM centre with the stations within ±0.8 MHz (each with its
 /// own demodulator). Listeners join a window that holds their station; a free stick tunes; otherwise "busy". A stick
-/// is opened only while used and closed <see cref="Linger"/> after its last listener (so other SDR tools can use it).
+/// is opened only while used and closed <see cref="Linger"/> after its last listener (so other SDR tools can use it), unless its
+/// tuner is always on (<see cref="RadioKeeper"/>).
 /// Each stick's clock error (ppm) is learned from DAB+ and set on the stick before every tune.
 /// </summary>
 public sealed class RadioPool(IRadioBackend backend, TimeProvider time, ILoggerFactory loggers) : IRadioTuners, IDisposable
@@ -31,6 +32,7 @@ public sealed class RadioPool(IRadioBackend backend, TimeProvider time, ILoggerF
     private readonly ILogger _logger = loggers.CreateLogger<RadioPool>();
     private readonly ConcurrentDictionary<string, Stick> _sticks = new();
     private readonly ConcurrentDictionary<string, int> _corrections = new();
+    private readonly ConcurrentDictionary<string, long> _lastTuned = new();
     private readonly ConcurrentDictionary<string, bool> _unreachable = new(); // sticks on other devices that didn't answer last time
     private IReadOnlyList<RadioDevice> _devices = [];
 
@@ -129,9 +131,9 @@ public sealed class RadioPool(IRadioBackend backend, TimeProvider time, ILoggerF
             {
                 case DabWindow dabWindow when order.FirstOrDefault(r => r.Band == RadioBand.Dab && r.Label == dabWindow.Channel) is { } dabHere
                                               && !dabWindow.Decoder.Exited.IsCancellationRequested:
-                    return await DabInputAsync(stick, dabWindow, station, dabHere, now, ct);
+                    return Remember(stick, await DabInputAsync(stick, dabWindow, station, dabHere, now, ct));
                 case FmWindow fmWindow when order.FirstOrDefault(r => r.Band == RadioBand.Fm && fmWindow.Fits(r.FrequencyHz)) is { } fmHere:
-                    return FmInput(stick, fmWindow, station, fmHere, now);
+                    return Remember(stick, FmInput(stick, fmWindow, station, fmHere, now));
             }
             if (stick.Window is not null && stick.Leases > 0)
                 throw new RadioTunerBusyException($"The radio tuner is busy: {stick.Describe()}.", stick.Device.Key);
@@ -145,10 +147,10 @@ public sealed class RadioPool(IRadioBackend backend, TimeProvider time, ILoggerF
                     if (reception.Band == RadioBand.Dab)
                     {
                         var window = OpenDab(stick, reception.Label, reception.FrequencyHz);
-                        return await DabInputAsync(stick, window, station, reception, now, ct);
+                        return Remember(stick, await DabInputAsync(stick, window, station, reception, now, ct));
                     }
                     var fm = OpenFm(stick, Centre(reception.FrequencyHz, station.FmNeighbours ?? []));
-                    return FmInput(stick, fm, station, reception, now);
+                    return Remember(stick, FmInput(stick, fm, station, reception, now));
                 }
                 catch (StationUnavailableException ex) when (reception != order[^1])
                 {
@@ -310,6 +312,46 @@ public sealed class RadioPool(IRadioBackend backend, TimeProvider time, ILoggerF
             CloseWindow(stick);
             stick.IdleSince = Now;
             return OpenDab(stick, channel, frequency).Decoder;
+        }
+        finally
+        {
+            stick.Gate.Release();
+        }
+    }
+
+    // ---- Always on --------------------------------------------------------------------------------------------------
+
+    /// <summary>What someone listened to last since the start: a DAB+ ensemble's frequency, or an FM window's centre.</summary>
+    public long? LastTuned(string key) => _lastTuned.TryGetValue(key, out var hz) ? hz : null;
+
+    private IRadioInput Remember(Stick stick, IRadioInput input)
+    {
+        if (stick.Window switch { DabWindow d => d.Frequency, FmWindow f => f.Centre, _ => (long?)null } is { } hz) _lastTuned[stick.Device.Key] = hz;
+        return input;
+    }
+
+    /// <summary>
+    /// Keeps a stick that nobody uses open and tuned to <paramref name="frequency"/> (a DAB+ ensemble's, or an FM window's centre). Ask
+    /// again every second: it holds nothing, so whoever wants the stick takes it.
+    /// </summary>
+    public async Task StandByAsync(string key, long frequency, CancellationToken ct)
+    {
+        var stick = StickFor(key);
+        if (!await stick.Gate.WaitAsync(0, ct)) return; // someone is taking it
+        try
+        {
+            if (stick.Taken is not null || stick.Leases > 0) return;
+            stick.IdleSince = Now;
+            var there = stick.Source is { Lost.IsCancellationRequested: false } && stick.Window switch
+            {
+                DabWindow d => d.Frequency == frequency && !d.Decoder.Exited.IsCancellationRequested,
+                FmWindow f => f.Centre == frequency,
+                _ => false,
+            };
+            if (there) return;
+            CloseWindow(stick);
+            if (DabChannels.At(frequency) is { } channel) OpenDab(stick, channel, frequency);
+            else OpenFm(stick, frequency);
         }
         finally
         {

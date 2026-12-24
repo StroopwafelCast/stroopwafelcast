@@ -74,7 +74,7 @@ public sealed class LiveTvRefreshService(
             LiveTvJobKind.WriteTunerGuide => tuners.WriteGuideAsync(job.SourceId!.Value, ct),
             LiveTvJobKind.ApplyRadioScan => ApplyRadioScanAsync(job.SourceId!.Value, ct),
             LiveTvJobKind.ApplyRadioLogos => radioLogos.ApplyAsync(ct),
-            LiveTvJobKind.SaveRadioCorrections => radio.SaveCorrectionsAsync(ct),
+            LiveTvJobKind.SaveRadioSticks => radio.SaveSticksAsync(ct),
             LiveTvJobKind.PlanRecordings => PlanAsync(ct),
             _ => refresher.RunAsync(job, ct),
         });

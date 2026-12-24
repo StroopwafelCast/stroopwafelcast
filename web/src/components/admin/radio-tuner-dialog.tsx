@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
+import { Switch } from "@/components/ui/switch"
 import { closeScan } from "@/lib/open-scan"
 
 /**
@@ -123,6 +124,7 @@ function EditForm({
   const [name, setName] = useState(tuner.name)
   const [fm, setFm] = useState(tuner.fm)
   const [dab, setDab] = useState(tuner.dab)
+  const [alwaysOn, setAlwaysOn] = useState(tuner.alwaysOn)
   const [address, setAddress] = useState(tuner.address ?? "")
   const save = useMutation({
     mutationFn: async () => {
@@ -138,7 +140,7 @@ function EditForm({
       return unwrap(
         fetchClient.PUT("/api/radio/tuners/{id}", {
           params: { path: { id: tuner.id } },
-          body: { name, deviceKey: moved?.key ?? null, fm, dab },
+          body: { name, deviceKey: moved?.key ?? null, fm, dab, alwaysOn },
         })
       )
     },
@@ -190,6 +192,16 @@ function EditForm({
         {error?.fieldError("dab") && (
           <FieldError>{error.fieldError("dab")}</FieldError>
         )}
+        <Field orientation="horizontal">
+          <Switch
+            id="radio-tuner-always-on"
+            checked={alwaysOn}
+            onCheckedChange={setAlwaysOn}
+          />
+          <FieldLabel htmlFor="radio-tuner-always-on" className="font-normal">
+            Always on
+          </FieldLabel>
+        </Field>
       </FieldGroup>
       <DialogFooter>
         <DialogClose render={<Button type="button" variant="ghost" />}>

@@ -65,3 +65,7 @@ enough. A scan takes longer than with a stick in the server.
 
 StroopwafelCast opens a stick only while a person uses it. Other programs can use the stick at all other times.
 StroopwafelCast never uses an RTL-SDR stick as a TV tuner.
+
+A radio stick can also stay on, so that the first station starts sooner. Go to **Administration → Radio**, edit the tuner
+and turn on **Always on**. Other programs cannot use the stick then. A stick on another device sends approximately
+33 Mbit/s all the time.

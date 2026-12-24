@@ -11377,6 +11377,7 @@ export interface components {
             deviceKey: null | string;
             fm: null | boolean;
             dab: null | boolean;
+            alwaysOn?: null | boolean;
         };
         RadioTunerResponse: {
             /** Format: uuid */
@@ -11402,6 +11403,7 @@ export interface components {
             /** Format: int32 */
             dabStations: number;
             gettingLogos: boolean;
+            alwaysOn: boolean;
         };
         /** @enum {unknown} */
         ReceptionQuality: "Good" | "Weak";

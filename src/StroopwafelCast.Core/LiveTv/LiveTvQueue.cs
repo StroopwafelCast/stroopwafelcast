@@ -21,8 +21,8 @@ public enum LiveTvJobKind
     /// <summary>Writes DAB+ station logos the slideshow brought (waiting in <see cref="Radio.RadioLogos"/>).</summary>
     ApplyRadioLogos,
 
-    /// <summary>Stores the sticks' frequency corrections learned while listening (<see cref="Radio.RadioPool"/>).</summary>
-    SaveRadioCorrections,
+    /// <summary>Stores what the sticks learned while listening (<see cref="Radio.RadioPool"/>): their frequency correction, and where they were.</summary>
+    SaveRadioSticks,
 
     /// <summary>Recordings follow the guide (<see cref="Recordings.RecordingScheduler"/>): after every guide import, and hourly.</summary>
     PlanRecordings,

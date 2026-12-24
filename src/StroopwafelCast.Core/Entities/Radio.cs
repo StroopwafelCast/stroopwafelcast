@@ -47,6 +47,12 @@ public sealed class RadioTunerSource
     /// opens.
     /// </summary>
     public int? FrequencyCorrectionPpm { get; set; }
+
+    /// <summary>The stick stays open and tuned while nobody listens, so the first station starts sooner (<c>RadioKeeper</c>).</summary>
+    public bool AlwaysOn { get; set; }
+
+    /// <summary>What someone listened to last on a stick that is always on: a DAB+ ensemble's frequency, or an FM window's centre.</summary>
+    public long? LastFrequencyHz { get; set; }
 }
 
 /// <summary>
