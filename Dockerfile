@@ -1,5 +1,5 @@
-# StroopwafelCast: one container with the API, the web app, ffmpeg (jellyfin-ffmpeg) and the radio helpers (librtlsdr,
-# welle-cli). Build: docker build -t stroopwafelcast --build-arg VERSION=0.1.0 --build-arg GIT_SHA=$(git rev-parse HEAD) .
+# StroopwafelCast: one container with the API, the web app, ffmpeg (jellyfin-ffmpeg) and the radio libraries (librtlsdr,
+# libfaad2). Build: docker build -t stroopwafelcast --build-arg VERSION=0.1.0 --build-arg GIT_SHA=$(git rev-parse HEAD) .
 # Run: see compose.yaml and docs/install.md.
 
 # ---- web: the SPA, built from the committed API types (no .NET needed) -------------------------------------------
@@ -27,7 +27,7 @@ RUN dotnet publish src/StroopwafelCast.Api/StroopwafelCast.Api.csproj -c Release
       -p:OpenApiGenerateDocuments=false -p:EnableSourceLink=false -p:EnableSourceControlManagerQueries=false \
       -p:Version="${VERSION}" -p:SourceRevisionId="${GIT_SHA}"
 
-# ---- tools: jellyfin-ffmpeg's .deb and welle-cli (from Ubuntu's welle.io, without the GUI's Qt) ----------------------
+# ---- tools: jellyfin-ffmpeg's .deb ----------------------------------------------------------------------------------
 FROM ubuntu:26.04 AS tools
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
 COPY scripts/get-ffmpeg.sh /tmp/get-ffmpeg.sh
@@ -35,26 +35,20 @@ COPY scripts/get-ffmpeg.sh /tmp/get-ffmpeg.sh
 # its notices, and every bundled library's license (the package has only FFmpeg's): /out/doc becomes /usr/share/doc,
 # next to the apt packages' copyright files.
 RUN GET_FFMPEG_PLATFORM=deb bash /tmp/get-ffmpeg.sh /out/ffmpeg-deb /out/doc/jellyfin-ffmpeg
-RUN apt-get update && cd /tmp && apt-get download welle.io && dpkg -x welle.io_*.deb /tmp/welle \
-    && install -D -m 755 /tmp/welle/usr/bin/welle-cli /out/welle/welle-cli \
-    && install -D -m 644 /tmp/welle/usr/share/doc/welle.io/copyright /out/doc/welle.io/copyright \
-    && rm -rf /var/lib/apt/lists/*
 
 # ---- runtime ----------------------------------------------------------------------------------------------------------
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-resolute
 ARG VERSION=0.1.0
-# librtlsdr0: RTL-SDR sticks (P/Invoke). The rest: what welle-cli links against. tini: PID 1. curl: the healthcheck.
+# librtlsdr0: RTL-SDR sticks, libfaad2: DAB+ sound (both P/Invoke). tini: PID 1. curl: the healthcheck.
 # jellyfin-ffmpeg's .deb (into /usr/lib/jellyfin-ffmpeg, with the Ubuntu libraries it needs), mounted so the package
 # file itself stays out of the image.
 RUN --mount=type=bind,from=tools,source=/out/ffmpeg-deb,target=/tmp/ffmpeg-deb \
     apt-get update && apt-get install -y --no-install-recommends \
-      librtlsdr0 libairspy0 libfaad2 libsoapysdr0.8 libfftw3-single3 libmp3lame0 libmpg123-0t64 libasound2t64 \
+      librtlsdr0 libfaad2 \
       tini curl tzdata ca-certificates /tmp/ffmpeg-deb/*.deb \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=tools /out/welle /usr/lib/welle
 COPY --from=tools /out/doc/ /usr/share/doc/
-RUN if ldd /usr/lib/welle/welle-cli | grep "not found"; then echo "welle-cli misses libraries" >&2; exit 1; fi \
-    && /usr/lib/jellyfin-ffmpeg/ffprobe -version | head -1 && /usr/lib/jellyfin-ffmpeg/vainfo --help > /dev/null
+RUN /usr/lib/jellyfin-ffmpeg/ffprobe -version | head -1 && /usr/lib/jellyfin-ffmpeg/vainfo --help > /dev/null
 WORKDIR /app
 COPY --from=api /out ./
 COPY --from=web /web/dist ./wwwroot
@@ -63,7 +57,6 @@ COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 # The data folder is /config in a container (no variable here: it would override one set before the rename).
 ENV ASPNETCORE_HTTP_PORTS=8097 \
     StroopwafelCast__FfmpegDir=/usr/lib/jellyfin-ffmpeg \
-    StroopwafelCast__Radio__WelleCli=/usr/lib/welle/welle-cli \
     NVIDIA_DRIVER_CAPABILITIES=compute,video,utility \
     PUID=1000 \
     PGID=1000 \

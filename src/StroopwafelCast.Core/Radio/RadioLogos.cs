@@ -17,7 +17,7 @@ namespace StroopwafelCast.Core.Radio;
 /// 11C did); some send covers or programme pictures in between, or only those (BNR). So the logo is the picture that
 /// keeps coming back: a station without a logo takes its first slide, and another slide replaces the logo once it has
 /// come back at least twice, and more often than the logo, since StroopwafelCast started (a cover is on for one song).
-/// Slides come from scans (every station of an ensemble) and from listening (the station playing). The logo is kept in
+/// Slides come from <see cref="RadioLogoCollector"/> (stations without a logo) and from listening (the station playing). The logo is kept in
 /// data/images/radio (the slideshow can't be fetched again) as a <see cref="ArtworkSource.Stored"/> artwork row, so it is
 /// served and resized like any other logo. Written by the database writer (<see cref="LiveTvQueue"/>).
 /// </summary>
@@ -54,6 +54,12 @@ public sealed class RadioLogos(IDbContextFactory<StroopwafelCastDbContext> dbFac
             _changed.Add(stationId);
         }
         if (queue) writer.Enqueue(new LiveTvJob(LiveTvJobKind.ApplyRadioLogos));
+    }
+
+    /// <summary>The station sent a picture since StroopwafelCast started.</summary>
+    public bool HasSeen(Guid stationId)
+    {
+        lock (_gate) return _seen.ContainsKey(stationId);
     }
 
     /// <summary>The picture to make the logo, or null to keep the current one.</summary>

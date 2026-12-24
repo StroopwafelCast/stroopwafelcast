@@ -15,8 +15,8 @@ public static class SignalBars
     private static readonly double[] StrengthDbm = [-80, -70, -60];
     // Drivers that only give a relative strength.
     private static readonly double[] StrengthPercent = [25, 50, 75];
-    // DAB+ SNR from welle-cli: 8 dB is the scan's "good" (11C at 10 dB was clean, 12C at 7 dB broke up).
-    private static readonly double[] DabSnrDb = [5, 8, 12];
+    // DAB+ SNR on the null symbol's scale: under about 5.5 dB the sound breaks up; 7 dB is the scan's "good".
+    private static readonly double[] DabSnrDb = [5, 7, 12];
     // FM quality (FmReceiver.QualityDb ≈ the C/N in 240 kHz − 10 dB, radio.md): below 0 it hisses (C/N under ~10 dB,
     // the FM threshold), 16 and up is clean stereo; an empty frequency reads about −11.
     private static readonly double[] FmQualityDb = [0, 8, 16];

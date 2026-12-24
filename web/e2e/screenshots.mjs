@@ -137,14 +137,18 @@ async function addLiveTv() {
     name: "Demo TV", location: `${FILES}/channels.m3u`, userAgent: null, referrer: null, refreshHours: null, purpose: "Tv",
   })
   await call("POST", "/api/livetv/guides", { name: "Demo guide", location: `${FILES}/guide.xml`, refreshHours: null, sortOrder: null })
-  await call("POST", "/api/radio/tuners", { name: "RTL-SDR", deviceKey: "sim:radio", fm: true, dab: true })
+  const tuner = await call("POST", "/api/radio/tuners", { name: "RTL-SDR", deviceKey: "sim:radio", fm: true, dab: true })
   await waitFor("the guide", async () => (await get("/api/livetv/sources")).guides.some((g) => g.programmeCount > 0), 120)
   const live = await get("/api/livetv/channels")
   for (const name of ["Cinema Classics", "Nature World"]) {
     const ch = live.find((c) => c.name === name)
     if (ch) await call("PUT", `/api/livetv/channels/${ch.id}/favorite`, { favorite: true })
   }
-  await waitFor("the radio scan", async () => (await get("/api/radio/stations")).filter((s) => s.logo).length >= stations.length, 300)
+  // The logos come at the end of the scan; then every station it found is added.
+  const scan = `/api/radio/tuners/${tuner.id}/scan`
+  await waitFor("the radio scan", async () => !(await get(scan)).scanning, 300)
+  await call("POST", `${scan}/add`, { stations: (await get(scan)).stations.map((s) => s.key) })
+  await waitFor("the logos", async () => (await get("/api/radio/stations")).filter((s) => s.logo).length >= stations.length, 30)
     .catch((e) => log(`${e.message} (going on)`))
   log("live TV and radio")
 }

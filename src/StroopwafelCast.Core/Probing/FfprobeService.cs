@@ -27,6 +27,33 @@ public sealed class FfmpegLocator(string? ffmpegDir, string? besideApp = null)
     /// <summary>"8.1.3-Jellyfin", or null when ffprobe is missing.</summary>
     public string? Version => _version.Value;
 
+    /// <summary>
+    /// The AAC encoder to use where the sound matters: Fraunhofer's when this ffmpeg has it (jellyfin-ffmpeg does), else ffmpeg's own,
+    /// which adds clearly more noise at the same bitrate.
+    /// </summary>
+    public string AacEncoder => _aac.Value;
+
+    private readonly Lazy<string> _aac = new(() => HasFraunhofer(Find(ffmpegDir, besideApp, "ffmpeg")) ? "libfdk_aac" : "aac");
+
+    private static bool HasFraunhofer(string? ffmpeg)
+    {
+        if (ffmpeg is null) return false;
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo(ffmpeg, ["-hide_banner", "-v", "quiet", "-encoders"])
+            {
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            }.Utf8());
+            return process is not null && process.StandardOutput.ReadToEnd().Contains(" libfdk_aac ", StringComparison.Ordinal);
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException)
+        {
+            return false;
+        }
+    }
+
     private static string? Find(string? dir, string? besideApp, string name)
     {
         if (OperatingSystem.IsWindows()) name += ".exe";

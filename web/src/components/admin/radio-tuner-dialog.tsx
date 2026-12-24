@@ -22,36 +22,65 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { Icon } from "@/components/icon"
 import { Spinner } from "@/components/ui/spinner"
+import { Switch } from "@/components/ui/switch"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import { InfoIcon } from "@/lib/icons"
+import { closeScan } from "@/lib/open-scan"
 
 /**
  * Administration → Radio → Add ▾ → RTL-SDR stick: the wizard. With `tuner`: rename it or change its bands (a change of
- * bands scans again), or with `antenna` too, the wizard from its antenna on.
+ * bands scans again), or with a `step` too, the wizard from there. A scan runs only while this is open.
  */
 export function RadioTunerDialog({
   open,
   tuner,
-  antenna,
+  step,
   server,
+  onScan,
   onClose,
 }: {
   open: boolean
   tuner?: RadioTuner
-  antenna?: boolean
+  step?: "antenna" | "scan"
   /** Adds an RTL-TCP server, not a stick in this server. */
   server?: boolean
+  /** The tuner scans again: show it. */
+  onScan: (tuner: RadioTuner) => void
   onClose: () => void
 }) {
+  const edit = tuner && !step
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent
-        className={tuner && !antenna ? "sm:max-w-md" : "sm:max-w-xl"}
-      >
-        {tuner && !antenna ? (
-          <EditForm tuner={tuner} onDone={onClose} />
+    <Dialog
+      open={open}
+      // A click beside it must not throw a scan of minutes away.
+      disablePointerDismissal={!edit}
+      onOpenChange={(o) => {
+        if (o) return
+        closeScan("radio")
+        onClose()
+      }}
+    >
+      <DialogContent className={edit ? "sm:max-w-md" : "sm:max-w-xl"}>
+        {edit ? (
+          <EditForm
+            tuner={tuner}
+            onDone={(scans) => (scans ? onScan(tuner) : onClose())}
+          />
         ) : (
           open && (
-            <RadioTunerWizard tuner={tuner} server={server} onClose={onClose} />
+            <RadioTunerWizard
+              key={step}
+              tuner={tuner}
+              scan={step === "scan"}
+              server={server}
+              onClose={onClose}
+            />
           )
         )}
       </DialogContent>
@@ -96,11 +125,13 @@ function EditForm({
   onDone,
 }: {
   tuner: RadioTuner
-  onDone: () => void
+  /** With true when it scans again, for its other bands. */
+  onDone: (scans: boolean) => void
 }) {
   const [name, setName] = useState(tuner.name)
   const [fm, setFm] = useState(tuner.fm)
   const [dab, setDab] = useState(tuner.dab)
+  const [alwaysOn, setAlwaysOn] = useState(tuner.alwaysOn)
   const [address, setAddress] = useState(tuner.address ?? "")
   const save = useMutation({
     mutationFn: async () => {
@@ -116,17 +147,13 @@ function EditForm({
       return unwrap(
         fetchClient.PUT("/api/radio/tuners/{id}", {
           params: { path: { id: tuner.id } },
-          body: { name, deviceKey: moved?.key ?? null, fm, dab },
+          body: { name, deviceKey: moved?.key ?? null, fm, dab, alwaysOn },
         })
       )
     },
     onSuccess: () => {
-      toast.success(
-        fm !== tuner.fm || dab !== tuner.dab
-          ? "Saved; scanning again…"
-          : "Saved"
-      )
-      onDone()
+      toast.success("Saved")
+      onDone(fm !== tuner.fm || dab !== tuner.dab)
     },
   })
   const error = save.error instanceof ApiError ? save.error : null
@@ -172,6 +199,34 @@ function EditForm({
         {error?.fieldError("dab") && (
           <FieldError>{error.fieldError("dab")}</FieldError>
         )}
+        <Field orientation="horizontal">
+          <Switch
+            id="radio-tuner-always-on"
+            checked={alwaysOn}
+            onCheckedChange={setAlwaysOn}
+          />
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <FieldLabel
+                  htmlFor="radio-tuner-always-on"
+                  className="font-normal"
+                />
+              }
+            >
+              Always on
+              <Icon
+                icon={InfoIcon}
+                className="size-3.5 text-muted-foreground"
+              />
+            </TooltipTrigger>
+            <TooltipContent className="block">
+              Stays on the last channel, so radio starts sooner. Other programs
+              can't use the stick
+              {tuner.address && ", and it always takes about 33 Mbit/s"}.
+            </TooltipContent>
+          </Tooltip>
+        </Field>
       </FieldGroup>
       <DialogFooter>
         <DialogClose render={<Button type="button" variant="ghost" />}>

@@ -44,9 +44,15 @@ public sealed class RadioTunerSource
 
     /// <summary>
     /// How far the stick's clock is off, in ppm, as learned from the DAB+ decoder (this one: −3). Set on the stick when it
-    /// opens: DAB+ then syncs at once instead of after 5–25 s of welle-cli guessing the offset.
+    /// opens.
     /// </summary>
     public int? FrequencyCorrectionPpm { get; set; }
+
+    /// <summary>The stick stays open and tuned while nobody listens, so the first station starts sooner (<c>RadioKeeper</c>).</summary>
+    public bool AlwaysOn { get; set; }
+
+    /// <summary>What someone listened to last on a stick that is always on: a DAB+ ensemble's frequency, or an FM window's centre.</summary>
+    public long? LastFrequencyHz { get; set; }
 }
 
 /// <summary>

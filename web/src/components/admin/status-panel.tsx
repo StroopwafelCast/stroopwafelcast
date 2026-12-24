@@ -192,11 +192,11 @@ export function StatusPanel() {
               )}
             </Fact>
             {s.tools.dab && (
-              <Fact label="welle-cli">
-                {s.tools.welleCliPath ? (
-                  <span className={mono}>{s.tools.welleCliPath}</span>
+              <Fact label="DAB+">
+                {s.tools.dabProblem ? (
+                  <Problem>{s.tools.dabProblem}</Problem>
                 ) : (
-                  <Problem>{s.tools.welleCliProblem ?? "Not found"}</Problem>
+                  "Ready"
                 )}
               </Fact>
             )}

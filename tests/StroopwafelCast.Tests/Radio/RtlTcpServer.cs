@@ -2,15 +2,15 @@ using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading.Channels;
+using StroopwafelCast.Core.Radio.Sdr;
 using Microsoft.Extensions.Logging;
 
-namespace StroopwafelCast.Core.Radio.Sdr;
+namespace StroopwafelCast.Tests.Radio;
 
 /// <summary>
-/// A minimal rtl_tcp server on 127.0.0.1 that lends an open stick to one client (welle-cli, <c>-F rtl_tcp,host:port</c>):
+/// A minimal rtl_tcp server on 127.0.0.1, as on another device, that lends an open (simulated) stick to one client:
 /// a 12-byte header (<c>RTL0</c>, tuner type, gain count), then the I/Q stream; 5-byte commands (frequency, sample
-/// rate, gain mode, gain, AGC, frequency correction, gain by index) are applied to the stick. StroopwafelCast keeps the stick,
-/// so a decoder never touches USB and can't hold the device after it's gone.
+/// rate, gain mode, gain, AGC, frequency correction, gain by index) are applied to the stick.
 /// </summary>
 public sealed class RtlTcpServer : IAsyncDisposable
 {

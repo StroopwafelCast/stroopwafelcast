@@ -1394,6 +1394,9 @@ namespace StroopwafelCast.Core.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("AlwaysOn")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
@@ -1413,6 +1416,9 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.Property<string>("LastError")
                         .HasMaxLength(1024)
                         .HasColumnType("TEXT");
+
+                    b.Property<long?>("LastFrequencyHz")
+                        .HasColumnType("INTEGER");
 
                     b.Property<DateTime?>("LastScanAt")
                         .HasColumnType("TEXT");

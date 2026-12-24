@@ -279,12 +279,12 @@ builder.Services.AddSingleton<TunerPool>();
 builder.Services.AddSingleton<TunerScanner>();
 builder.Services.AddSingleton<TunerQueue>();
 builder.Services.AddSingleton<TunerInbox>();
+builder.Services.AddSingleton<TunerFinds>();
 builder.Services.AddSingleton<TunerStore>();
 builder.Services.AddSingleton<TunerWorker>();
 builder.Services.AddSingleton<TunerGuideFeed>();
 builder.Services.AddSingleton<TunerHub>();
 // Radio tuners: RTL-SDR sticks through librtlsdr, simulated ones (StroopwafelCast:Radio:Tuners:Simulate), or none (tests).
-builder.Services.AddSingleton<IHostPaths>(new HostPaths(builder.Environment.ContentRootPath));
 builder.Services.AddSingleton<IRadioBackend>(sp =>
 {
     var o = sp.GetRequiredService<IOptions<StroopwafelCastOptions>>().Value.Radio.Tuners;
@@ -299,17 +299,16 @@ builder.Services.AddSingleton<IRadioBackend>(sp =>
     }
     return new NetworkRadioBackend(new LibRtlSdrBackend(loggers), loggers);
 });
-builder.Services.AddSingleton<WelleDecoders>();
-builder.Services.AddSingleton<IDabDecoders>(sp => sp.GetRequiredService<IRadioBackend>() is NetworkRadioBackend { Sticks: SimulatedRadioBackend simulated }
-    ? new SimulatedDabDecoders(simulated)
-    : sp.GetRequiredService<WelleDecoders>());
 builder.Services.AddSingleton<RadioPool>();
 builder.Services.AddSingleton<IRadioTuners>(sp => sp.GetRequiredService<RadioPool>());
 builder.Services.AddSingleton<RadioScanner>();
 builder.Services.AddSingleton<AntennaMeter>();
 builder.Services.AddSingleton<RadioInbox>();
+builder.Services.AddSingleton<RadioFinds>();
 builder.Services.AddSingleton<RadioStore>();
 builder.Services.AddSingleton<RadioLogos>();
+builder.Services.AddSingleton<RadioLogoCollector>();
+builder.Services.AddSingleton<RadioKeeper>();
 builder.Services.AddSingleton<RadioQueue>();
 builder.Services.AddSingleton<RadioHub>();
 
@@ -409,6 +408,12 @@ builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
 });
 builder.Services.AddProblemDetails();
+// Live playlists: with half an hour to rewind they are 120 KB, sent again every 2 s, more than a radio station's sound.
+builder.Services.AddResponseCompression(o =>
+{
+    o.EnableForHttps = true; // nothing a visitor sends comes back in them
+    o.MimeTypes = ["application/vnd.apple.mpegurl"];
+});
 builder.Services.AddOpenApi("v1");
 
 // Behind a reverse proxy (Caddy, Nginx, Traefik with HTTPS): the client's scheme and address come from the proxy's
@@ -480,6 +485,7 @@ app.UseAuthorization();
 app.UseMiddleware<TwoFactorSetupMiddleware>();
 app.UseRateLimiter();
 app.UseMiddleware<CsrfHeaderMiddleware>();
+app.UseWhen(c => c.Request.Path.StartsWithSegments("/api/livetv/proxy"), live => live.UseResponseCompression());
 
 if (app.Environment.IsDevelopment())
 {

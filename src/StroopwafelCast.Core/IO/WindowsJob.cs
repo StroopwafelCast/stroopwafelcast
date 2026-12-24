@@ -4,8 +4,8 @@ using System.Runtime.Versioning;
 namespace StroopwafelCast.Core.IO;
 
 /// <summary>
-/// Windows: puts this process in a job that ends every process in it when its last handle closes. Children (ffmpeg,
-/// welle-cli) inherit the job, and the handle is never closed by us: when the app ends, crashed or killed, Windows
+/// Windows: puts this process in a job that ends every process in it when its last handle closes. Children (ffmpeg)
+/// inherit the job, and the handle is never closed by us: when the app ends, crashed or killed, Windows
 /// closes it and ends them too, so none is left converting or holding cache files. Docker does this for the container.
 /// </summary>
 [SupportedOSPlatform("windows")]

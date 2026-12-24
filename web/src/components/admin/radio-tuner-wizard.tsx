@@ -52,14 +52,16 @@ const BANDS_TEXT: Record<Bands, string> = {
 /**
  * Administration → Radio → Add ▾ → RTL-SDR stick or RTL-TCP server: the stick or the
  * address, the bands, the antenna, placing it with a live signal, the scan. With `tuner` (its Antenna setup): from the
- * antenna on, then a new scan.
+ * antenna on, then a new scan; with `scan` too, from the list of a scan that was started.
  */
 export function RadioTunerWizard({
   tuner,
+  scan: scanned = false,
   server = false,
   onClose,
 }: {
   tuner?: RadioTuner
+  scan?: boolean
   /** Adds an RTL-TCP server instead of a stick in this server. */
   server?: boolean
   onClose: () => void
@@ -68,7 +70,7 @@ export function RadioTunerWizard({
   // Also for a server: it says when DAB+ can't be decoded here.
   const devices = useQuery({ ...radioDevicesQuery(), enabled: !tuner })
   const [step, setStep] = useState<Step>(
-    tuner ? "antenna" : server ? "server" : "stick"
+    scanned ? "scan" : tuner ? "antenna" : server ? "server" : "stick"
   )
   const [added, setAdded] = useState<string | null>(tuner?.id ?? null)
   const [picked, setPicked] = useState<string | null>(null)
@@ -149,7 +151,7 @@ export function RadioTunerWizard({
       <ScanView
         tunerId={added}
         onClose={onClose}
-        onAdjust={() => setStep("place")}
+        onAdjust={() => setStep(antenna ? "place" : "antenna")}
       />
     )
 
@@ -476,6 +478,10 @@ function placing(antenna: Antenna, bands: Bands): [string, string][] {
             [
               "Point one straight up and one straight down",
               "DAB+ is sent upright, so the antenna must be upright too.",
+            ],
+            [
+              "Lead the cable away sideways",
+              "Next to the arms, it weakens the signal.",
             ],
             window,
           ]

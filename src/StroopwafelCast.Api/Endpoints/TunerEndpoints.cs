@@ -1,3 +1,4 @@
+using System.Globalization;
 using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.LiveTv;
@@ -23,6 +24,15 @@ public static class TunerEndpoints
         admin.MapPost("/tuners/{id:guid}/scan", Scan);
         admin.MapPost("/tuners/{id:guid}/stop-scan", (Guid id, TunerQueue queue) =>
         {
+            queue.StopScan(id);
+            return TypedResults.NoContent();
+        });
+        admin.MapGet("/tuners/{id:guid}/scan", Found);
+        admin.MapPost("/tuners/{id:guid}/scan/add", AddChannels);
+        // Closes the list: a running scan stops, and what it found is gone.
+        admin.MapDelete("/tuners/{id:guid}/scan", (Guid id, TunerQueue queue, TunerFinds finds) =>
+        {
+            finds.Drop(id);
             queue.StopScan(id);
             return TypedResults.NoContent();
         });
@@ -70,9 +80,10 @@ public static class TunerEndpoints
     }
 
     private static async Task<Results<NoContent, NotFound>> Delete(
-        Guid id, StroopwafelCastDbContext db, TunerQueue queue, LiveTvQueue liveQueue, TunerHub hub, CancellationToken ct)
+        Guid id, StroopwafelCastDbContext db, TunerQueue queue, TunerFinds finds, LiveTvQueue liveQueue, TunerHub hub, CancellationToken ct)
     {
         if (!await db.TunerSources.AnyAsync(s => s.Id == id, ct)) return TypedResults.NotFound();
+        finds.Drop(id);
         await queue.CancelAsync(id);
         await liveQueue.CancelAsync(id);
         var channels = await db.TvChannels.Where(c => c.TunerSourceId == id).Select(c => c.Id).ToListAsync(ct);
@@ -103,6 +114,48 @@ public static class TunerEndpoints
         return TypedResults.Accepted((string?)null);
     }
 
+    /// <summary>What a tuner's scan found (so far), to pick from; not found once some were added or the list was closed.</summary>
+    private static async Task<Results<Ok<TunerScanResponse>, NotFound>> Found(
+        Guid id, StroopwafelCastDbContext db, TunerQueue queue, TunerFinds finds, CancellationToken ct)
+    {
+        var scanning = queue.IsScanning(id);
+        if (finds.Look(id, scanning) is not { } found) return TypedResults.NotFound();
+        var channels = FoundChannel.Of(found.Result.Muxes);
+        var existing = await db.TvChannels.AsNoTracking().Where(c => c.TunerSourceId == id && !c.Hidden).ToListAsync(ct);
+        var matches = TunerStore.Match(existing, channels);
+        return TypedResults.Ok(new TunerScanResponse(scanning, found.Complete || !scanning, Progress(queue.Progress(id)),
+            channels.Select((c, i) => new TunerFoundChannel(c.Key, c.Service.Name, c.Service.Lcn?.ToString(CultureInfo.InvariantCulture), c.Service.Provider,
+                TunerStore.Label(c.Mux), SignalBars.Tuner(c.Mux.Signal, lost: false), matches[i] is not null)).ToList(),
+            found.Result.Encrypted, found.Result.Radio, found.Problem));
+    }
+
+    private static async Task<Results<NoContent, NotFound, ValidationProblem>> AddChannels(Guid id, AddChannelsRequest request, StroopwafelCastDbContext db,
+        TunerQueue queue, TunerFinds finds, TunerInbox inbox, LiveTvQueue liveQueue, CancellationToken ct)
+    {
+        if (request.Channels is not { Count: > 0 } channels) return Invalid("Pick at least one channel.");
+        if (!await db.TunerSources.AnyAsync(s => s.Id == id, ct)) return TypedResults.NotFound();
+        queue.StopScan(id);
+        var apply = new LiveTvJob(LiveTvJobKind.ApplyTunerScan, id);
+        async Task WrittenAsync()
+        {
+            for (var i = 0; i < 600 && (queue.IsScanning(id) || inbox.HasScan(id) || liveQueue.IsBusy(apply)); i++) await Task.Delay(100, ct);
+        }
+        await WrittenAsync(); // the scan's own result first
+        if (finds.Look(id) is not { } found) return Invalid("The scan is too long ago. Scan again.");
+        finds.Drop(id);
+        inbox.PutScan(id, found.Result, channels.ToHashSet());
+        liveQueue.Enqueue(apply);
+        await WrittenAsync();
+        queue.Enqueue(new TunerJob(TunerJobKind.Grab, id)); // their guide
+        return TypedResults.NoContent();
+    }
+
+    private static ValidationProblem Invalid(string message) =>
+        TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["channels"] = [message] });
+
+    private static TunerScanProgress? Progress(ChannelScanProgress? p) => p is null ? null : new TunerScanProgress(p.Done, p.Total, p.Current,
+        p.Found.Select(f => new TunerScanFound(f.Name, f.Frequency, SignalBars.Tuner(f.Signal, lost: false))).ToList());
+
     private static string Name(string? name, Dictionary<string, string[]> errors)
     {
         var trimmed = name?.Trim() ?? "";
@@ -125,10 +178,7 @@ public static class TunerEndpoints
         var guide = await db.EpgSources.AsNoTracking().Where(g => g.TunerSourceId == s.Id).Select(g => (Guid?)g.Id).FirstOrDefaultAsync(ct);
         var channels = await db.TvChannels.AsNoTracking().Where(c => c.TunerSourceId == s.Id).Select(c => c.Id).ToListAsync(ct);
         var streams = hub.Streams().Where(st => channels.Contains(st.ChannelId)).ToList();
-        var progress = queue.Progress(s.Id) is { } p
-            ? new TunerScanProgress(p.Done, p.Total, p.Current,
-                p.Found.Select(f => new TunerScanFound(f.Name, f.Frequency, SignalBars.Tuner(f.Signal, lost: false))).ToList())
-            : null;
+        var progress = Progress(queue.Progress(s.Id));
         var states = pool.Status(s.DeviceKey).Select(t => new TunerStateResponse(t.Index, t.State, t.Multiplex,
             t.Signal is { } signal ? SignalBars.Tuner(signal, lost: false) : null)).ToList();
         return new TunerSourceResponse(s.Id, s.Name, s.DeviceKey, device?.Name ?? s.DeviceName, device is not null, device?.Tuners.Count ?? 0,

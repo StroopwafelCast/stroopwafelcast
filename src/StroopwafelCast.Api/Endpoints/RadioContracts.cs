@@ -1,5 +1,6 @@
 using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.LiveTv;
+using StroopwafelCast.Core.Radio;
 
 namespace StroopwafelCast.Api.Endpoints;
 
@@ -55,7 +56,7 @@ public sealed record AdminRadioStation(
 
 /// <summary>
 /// An admin's change to a station. A name or group stays over refreshes; an empty one gives the station back its own.
-/// <c>Hidden</c>: deleted (true) or restored (false).
+/// <c>Hidden</c>: deleted (true) or restored (false). A tuner's station can't be restored: a scan finds it again.
 /// </summary>
 public sealed record UpdateRadioStationRequest(string? Name, bool? Hidden, bool? PreferFm, string? Group = null);
 
@@ -66,17 +67,36 @@ public sealed record NavigationResponse(bool LiveTv, bool Radio, bool MusicApps,
 
 public sealed record RadioDeviceResponse(string Key, string Name, bool Added);
 
-/// <summary>Sticks found now, and why none can be used or DAB+ can't be decoded (missing librtlsdr or welle-cli).</summary>
+/// <summary>Sticks found now, and why none can be used or DAB+ can't be decoded (missing librtlsdr or libfaad2).</summary>
 public sealed record RadioDevicesResponse(IReadOnlyList<RadioDeviceResponse> Devices, string? Problem, string? DabProblem);
 
 /// <summary>Where rtl_tcp runs with a stick: "192.168.1.20" or with a port.</summary>
 public sealed record NetworkStickRequest(string? Address);
 
-public sealed record RadioTunerRequest(string? Name, string? DeviceKey, bool? Fm, bool? Dab);
+public sealed record RadioTunerRequest(string? Name, string? DeviceKey, bool? Fm, bool? Dab, bool? AlwaysOn = null);
+
+/// <summary>
+/// A tuner's scan, for the list to pick stations from. <c>Complete</c>: every channel was looked at, so stations can be added
+/// (it may still be waiting for logos).
+/// </summary>
+public sealed record RadioScanResponse(bool Scanning, bool Complete, RadioScanProgress? Progress, IReadOnlyList<RadioFoundStation> Stations,
+    string? Problem);
+
+/// <summary>
+/// A station a scan found. <c>NoSound</c>: the tuner reads that it's there, but not its sound. <c>Added</c>: the tuner has it already.
+/// </summary>
+public sealed record RadioFoundStation(string Key, string Name, string? Group, IReadOnlyList<RadioReceptionResponse> Receptions, bool NoSound, bool Added);
+
+/// <summary>The stations to add from a scan, by their <c>Key</c>.</summary>
+public sealed record AddStationsRequest(IReadOnlyList<string>? Stations);
 
 /// <summary>The stick and bands to measure while its antenna is placed; asked again and again, it stops when that ends.</summary>
 public sealed record AntennaRequest(string? DeviceKey, bool? Fm, bool? Dab);
 
+/// <summary>
+/// A radio stick. <c>FmStations</c> and <c>DabStations</c>: how many of its stations come in on each (one can be on both).
+/// <c>GettingLogos</c>: logos of its stations may still come in. <c>AlwaysOn</c>: it stays tuned while nobody listens.
+/// </summary>
 public sealed record RadioTunerResponse(
     Guid Id,
     string Name,
@@ -89,7 +109,11 @@ public sealed record RadioTunerResponse(
     DateTime? LastScanAt,
     string? LastError,
     bool Scanning,
-    StroopwafelCast.Core.Radio.RadioScanProgress? Progress,
-    StroopwafelCast.Core.Radio.RadioScanSummary? Summary,
+    RadioScanProgress? Progress,
+    RadioScanSummary? Summary,
     string? State,
-    string? Address); // a stick on another device: "192.168.1.20:1234"
+    string? Address, // a stick on another device: "192.168.1.20:1234"
+    int FmStations,
+    int DabStations,
+    bool GettingLogos,
+    bool AlwaysOn);

@@ -97,7 +97,7 @@ public static class LiveTvEndpoints
         admin.MapDelete("/channels/{id:guid}/logo", RemoveLogo);
         admin.MapPost("/channels/restore", async (StroopwafelCastDbContext db, LiveTvQueue queue, CancellationToken ct) =>
         {
-            var restored = await db.TvChannels.Where(c => c.Hidden).ExecuteUpdateAsync(s => s.SetProperty(c => c.Hidden, false), ct);
+            var restored = await db.TvChannels.Where(c => c.Hidden && c.TunerSourceId == null).ExecuteUpdateAsync(s => s.SetProperty(c => c.Hidden, false), ct);
             if (restored > 0) queue.Enqueue(new LiveTvJob(LiveTvJobKind.Remap)); // they claim their numbers again
             return TypedResults.NoContent();
         });
@@ -625,11 +625,17 @@ public static class LiveTvEndpoints
 
     private static async Task<List<AdminChannel>> AdminChannels(StroopwafelCastDbContext db, TunerHub tuners, CancellationToken ct)
     {
-        var channelRows = await InOrder(db.TvChannels.AsNoTracking()).ToListAsync(ct);
+        // A tuner's deleted channel is gone, also in the moment before RemapAsync removes it.
+        var channelRows = await InOrder(db.TvChannels.AsNoTracking().Where(c => !c.Hidden || c.TunerSourceId == null)).ToListAsync(ct);
         // A tuner channel's signal: live while it plays, else its multiplex's at the last scan.
         var muxSignals = await db.TunerMuxes.AsNoTracking()
             .ToDictionaryAsync(m => m.Id, m => new SignalReading(m.SignalDbm, null, m.CnrDb, null), ct);
         var playlists = await db.M3uSources.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        var tvheadend = (await db.M3uSources.AsNoTracking().Where(s => s.Kind == PlaylistKind.Tvheadend).Select(s => s.Id).ToListAsync(ct)).ToHashSet();
+        // What goes with a tuner's channel: recordings still to come, and series on that channel alone.
+        var planned = (await db.Recordings.AsNoTracking().Where(r => r.Status == RecordingStatus.Scheduled && r.ChannelId != null).Select(r => r.ChannelId!.Value)
+                .Concat(db.RecordingRules.AsNoTracking().Where(r => !r.AnyChannel && r.ChannelId != null).Select(r => r.ChannelId!.Value)).ToListAsync(ct))
+            .CountBy(id => id).ToDictionary();
         var tunerNames = await db.TunerSources.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
         var rows = channelRows.Select(c => new
         {
@@ -660,7 +666,8 @@ public static class LiveTvEndpoints
                 names.FirstOrDefault(n => n.EpgSourceId == c.EpgSourceId && n.XmltvId == c.XmltvId)?.DisplayName,
                 counts.FirstOrDefault(n => n.EpgSourceId == c.EpgSourceId && n.XmltvId == c.XmltvId)?.Count ?? 0,
                 Signal(c), c.SourceName, c.SourceGroup, c.SourceNumber, c.ChosenNumber,
-                logos[c.Id].Any(ChannelLogos.IsChosen), ChannelEdits.OwnLogo(logos[c.Id]));
+                logos[c.Id].Any(ChannelLogos.IsChosen), ChannelEdits.OwnLogo(logos[c.Id]),
+                c.M3uSourceId is not { } list || !tvheadend.Contains(list), c.TunerSourceId is null ? 0 : planned.GetValueOrDefault(c.Id));
         }).ToList();
     }
 
@@ -669,6 +676,8 @@ public static class LiveTvEndpoints
     {
         var channel = await db.TvChannels.FirstOrDefaultAsync(c => c.Id == id, ct);
         if (channel is null) return TypedResults.NotFound();
+        if (request.Hidden is true && await db.M3uSources.AnyAsync(s => s.Id == channel.M3uSourceId && s.Kind == PlaylistKind.Tvheadend, ct))
+            return Invalid("hidden", "Channels of tvheadend can't be deleted here.");
         var hiddenChanged = request.Hidden is { } hidden && hidden != channel.Hidden;
         if (hiddenChanged) channel.Hidden = request.Hidden!.Value;
         var convertChanged = request.Convert is { } convert && convert != channel.Convert && channel.M3uSourceId is not null;
@@ -719,7 +728,8 @@ public static class LiveTvEndpoints
             channel.GuideOverride = guide.Mode;
         }
         await db.SaveChangesAsync(ct);
-        // A guide change maps again; deleted channels claim numbers last, so deleting one can give its number to another.
+        // A guide change maps again; deleted channels claim numbers last, so deleting one can give its number to another. A
+        // tuner's deleted channel is removed there.
         if (request.Guide is not null || hiddenChanged || channel.ChosenNumber != numberBefore) queue.Enqueue(new LiveTvJob(LiveTvJobKind.Remap));
         // Its viewers ask for it again and get it the new way.
         if (convertChanged) await playlists.StopAsync([id], "it plays another way now");

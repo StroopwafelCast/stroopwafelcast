@@ -36,6 +36,7 @@ import {
   EditChannelDialog,
 } from "@/components/admin/channel-edit"
 import { TunerDialog } from "@/components/admin/tuner-dialog"
+import { useResumedScan } from "@/components/admin/use-resumed-scan"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -193,9 +194,14 @@ export function LiveTvPanel() {
     id: string
     name: string
   } | null>(null)
-  const [tunerDialog, setTunerDialog] = useState<{ tuner?: LiveTuner } | null>(
-    null
-  )
+  const [tunerDialog, setTunerDialog] = useState<{
+    tuner?: LiveTuner
+    scan?: boolean
+  } | null>(null)
+  const [resumed, endResumed] = useResumedScan("tv", !!tunerDialog)
+  const resumedTuner = sources.data?.tuners.find((t) => t.id === resumed)
+  const shownTuner =
+    tunerDialog ?? (resumedTuner ? { tuner: resumedTuner, scan: true } : null)
   const [xtreamDialog, setXtreamDialog] = useState<{
     source?: LivePlaylist
   } | null>(null)
@@ -222,12 +228,21 @@ export function LiveTvPanel() {
                 params: { path: { id } },
               })
             ),
-    onSuccess: () =>
-      void queryClient.invalidateQueries({
-        queryKey: ["get", "/api/livetv/sources"],
-      }),
-    onError: (e) =>
-      toast.error(problemMessage(e, "Couldn't start the refresh")),
+    onSuccess: (_, { kind, id }) => {
+      for (const path of ["/api/livetv/sources", "/api/system/tasks"])
+        void queryClient.invalidateQueries({ queryKey: ["get", path] })
+      const tuner = sources.data?.tuners.find((t) => t.id === id)
+      if (kind === "Tuner" && tuner) setTunerDialog({ tuner, scan: true })
+    },
+    onError: (e, { kind }) =>
+      toast.error(
+        problemMessage(
+          e,
+          kind === "Tuner"
+            ? "Couldn't start the scan"
+            : "Couldn't start the refresh"
+        )
+      ),
   })
   const remove = useMutation({
     mutationFn: ({ kind, id }: { kind: Kind; id: string }) =>
@@ -489,13 +504,15 @@ export function LiveTvPanel() {
       <ChannelsTable />
 
       <TunerDialog
-        open={!!tunerDialog}
-        onOpenChange={(open) => !open && setTunerDialog(null)}
-        tuner={tunerDialog?.tuner}
-        onChanged={() => {
-          if (tunerDialog?.tuner) setTunerDialog(null)
-          invalidateLiveTv(queryClient)
+        open={!!shownTuner}
+        onOpenChange={(open) => {
+          if (open) return
+          setTunerDialog(null)
+          endResumed()
         }}
+        tuner={shownTuner?.tuner}
+        scan={shownTuner?.scan}
+        onChanged={() => invalidateLiveTv(queryClient)}
       />
 
       <XtreamDialog
@@ -1167,6 +1184,7 @@ function ChannelsTable() {
   const watching = new Map((streams.data ?? []).map((s) => [s.channelId, s]))
   const devices = (streams.data ?? []).reduce((n, s) => n + s.viewers, 0)
   const [editing, setEditing] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<AdminChannel | null>(null)
   const refresh = () => {
     invalidateLiveTv(queryClient)
     // The remap runs in the background; look again shortly.
@@ -1376,17 +1394,24 @@ function ChannelsTable() {
                     >
                       <Icon icon={EditIcon} />
                     </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={`Delete ${c.name}`}
-                      title="Delete"
-                      onClick={() =>
-                        update.mutate({ id: c.id, body: { hidden: true } })
-                      }
-                    >
-                      <Icon icon={DeleteIcon} />
-                    </Button>
+                    {c.canDelete && (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`Delete ${c.name}`}
+                        title="Delete"
+                        onClick={() =>
+                          c.planned > 0
+                            ? setDeleting(c)
+                            : update.mutate({
+                                id: c.id,
+                                body: { hidden: true },
+                              })
+                        }
+                      >
+                        <Icon icon={DeleteIcon} />
+                      </Button>
+                    )}
                   </TableCell>
                 </SortableRow>
               ))}
@@ -1404,6 +1429,32 @@ function ChannelsTable() {
         onClose={() => setEditing(null)}
         onSaved={refresh}
       />
+      <AlertDialog
+        open={!!deleting}
+        onOpenChange={(open) => !open && setDeleting(null)}
+      >
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {deleting?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Its planned recordings and series go too.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (deleting)
+                  update.mutate({ id: deleting.id, body: { hidden: true } })
+                setDeleting(null)
+              }}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   )
 }

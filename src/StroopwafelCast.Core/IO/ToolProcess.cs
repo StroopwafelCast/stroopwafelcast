@@ -3,7 +3,7 @@ using System.Text;
 
 namespace StroopwafelCast.Core.IO;
 
-/// <summary>Starting the tools (ffmpeg, ffprobe, welle-cli).</summary>
+/// <summary>Starting the tools (ffmpeg, ffprobe).</summary>
 public static class ToolProcess
 {
     static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);

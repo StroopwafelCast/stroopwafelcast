@@ -35,7 +35,7 @@ The rest of this guidance lives in `docs/`, one file per subject. Read the "Star
 | File | What is in it |
 |---|---|
 | [layout.md](docs/layout.md) | The projects and folders: the API host, Core's domain services by folder, the web app (no tests for now). |
-| [development.md](docs/development.md) | Running the dev servers (`dev:lan`, `dotnet watch` quirks, polling, the orphaned-app guard), ffmpeg and welle-cli tools, the CI policy and keeping CI quick, every test command, the e2e walkthrough and its fakes, hardware tests. |
+| [development.md](docs/development.md) | Running the dev servers (`dev:lan`, `dotnet watch` quirks, polling, the orphaned-app guard), the ffmpeg and radio tools, the CI policy and keeping CI quick, every test command, the e2e walkthrough and its fakes, hardware tests. |
 | [api-conventions.md](docs/api-conventions.md) | Generated API types, build-time side effects, JSON, status codes and validation, CSRF, UTC times, read-only media folders. |
 | [ui-rules.md](docs/ui-rules.md) | Density, motion, shadcn components, ScrollRow, the home-screen app, safe areas, text fields on touch screens, icons, data fetching. |
 | [plan.md](docs/plan.md) | The plan: context, the stack and its versions, the data model, and every milestone (M0–M20) with the user's choices. |
@@ -76,7 +76,7 @@ The rest of this guidance lives in `docs/`, one file per subject. Read the "Star
 | [tvheadend.md](docs/tvheadend.md) | External tvheadend servers as a channel source: the API it reads, channels and groups from tags, playing, the Digest login, its guide and logos. |
 | [tv-tuners.md](docs/tv-tuners.md) | The DVB stick: the Linux DVB API, driver quirks, scanning, the guide from the air, watching, viewers, the live player's window, the simulator. |
 | [tv-recording.md](docs/tv-recording.md) | Recording programmes and series: converted and as broadcast, relayed channels, who wins a tuner, recordings as items, rows as history, series rules, conflicts. |
-| [radio.md](docs/radio.md) | Radio playlists and the RTL-SDR: one station on FM and DAB+, playing, the stick and rtl_tcp, the FM demodulator and RDS, DAB+ through welle-cli, logos, frequency correction, scans, the player bar, the simulator. |
+| [radio.md](docs/radio.md) | Radio playlists and the RTL-SDR: one station on FM and DAB+, playing, the stick and rtl_tcp, the FM demodulator and RDS, our own DAB+ decoder, logos, frequency correction, scans, the player bar, the simulator. |
 
 ### Music
 

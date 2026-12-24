@@ -17,7 +17,7 @@ public enum TunerJobKind
 public sealed record TunerJob(TunerJobKind Kind, Guid SourceId);
 
 /// <summary>Tuner jobs (scans, guide grabs), one at a time, each queued at most once; progress of a running scan.</summary>
-public sealed class TunerQueue(ILogger<TunerQueue> logger)
+public sealed class TunerQueue(TunerFinds finds, ILogger<TunerQueue> logger)
 {
     private readonly Channel<TunerJob> _channel = Channel.CreateUnbounded<TunerJob>(new UnboundedChannelOptions { SingleReader = true });
     private readonly Lock _lock = new();
@@ -30,6 +30,7 @@ public sealed class TunerQueue(ILogger<TunerQueue> logger)
         lock (_lock)
             if (!_queued.Add(job))
                 return false;
+        if (job.Kind == TunerJobKind.Scan) finds.Start(job.SourceId);
         _channel.Writer.TryWrite(job);
         return true;
     }
@@ -72,7 +73,7 @@ public sealed class TunerQueue(ILogger<TunerQueue> logger)
         if (done is not null) await done.Task;
     }
 
-    /// <summary>Stops a running scan of the source (the dialog's Stop): what it found so far is dropped.</summary>
+    /// <summary>Stops a running scan of the source: the channels it found so far can still be picked.</summary>
     public void StopScan(Guid sourceId)
     {
         lock (_lock)
@@ -130,8 +131,8 @@ public sealed class TunerQueue(ILogger<TunerQueue> logger)
 }
 
 /// <summary>
-/// Runs tuner jobs: a scan takes the tuners nobody watches and hands its result to a <see cref="LiveTvQueue"/> job that
-/// writes it; a guide grab visits each multiplex with channels on a free tuner (giving it up to any viewer) until the
+/// Runs tuner jobs: a scan takes the tuners nobody watches, lists what it finds in <see cref="TunerFinds"/> for an admin to pick
+/// from, and hands its result to a <see cref="LiveTvQueue"/> job that updates the channels the tuner has; a guide grab visits each multiplex with channels on a free tuner (giving it up to any viewer) until the
 /// EIT carousel only repeats (10 s without a new section, at most 90 s), and hands the events over the same way.
 /// </summary>
 public sealed class TunerWorker(
@@ -139,6 +140,7 @@ public sealed class TunerWorker(
     TunerScanner scanner,
     TunerQueue queue,
     TunerInbox inbox,
+    TunerFinds finds,
     LiveTvQueue liveQueue,
     IDbContextFactory<StroopwafelCastDbContext> dbFactory,
     ILogger<TunerWorker> logger)
@@ -176,13 +178,16 @@ public sealed class TunerWorker(
                 logger.LogInformation("Scanning {Device} with {Count} tuners", device.Name, tuners.Tuners.Count);
                 try
                 {
-                    result = await scanner.ScanAsync(tuners.Tuners, device.Systems, p => queue.Report(sourceId, p), ct);
+                    result = await scanner.ScanAsync(tuners.Tuners, device.Systems, p => queue.Report(sourceId, p), ct,
+                        muxes => finds.Update(sourceId, new TunerFound(new TunerScanResult(muxes, 0, false), false, null)));
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
                     result = new TunerScanResult([], 0, Cancelled: true);
                 }
             }
+            if (finds.Look(sourceId, scanning: true) is null) return; // its list was closed
+            finds.Update(sourceId, new TunerFound(result, true, result.Muxes.Count > 0 || result.Cancelled ? null : TunerStore.NoChannelsMessage));
             inbox.PutScan(sourceId, result);
             liveQueue.Enqueue(new LiveTvJob(LiveTvJobKind.ApplyTunerScan, sourceId));
             // Wait for the write (the dialog shows "scanning" until the channels are there), then fetch the guide.
@@ -209,6 +214,7 @@ public sealed class TunerWorker(
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         await db.TunerSources.Where(s => s.Id == sourceId).ExecuteUpdateAsync(u => u.SetProperty(s => s.LastError, message), ct);
+        finds.Update(sourceId, new TunerFound(new TunerScanResult([], 0, false), true, message));
         logger.LogWarning("Tuner scan: {Message}", message);
     }
 
