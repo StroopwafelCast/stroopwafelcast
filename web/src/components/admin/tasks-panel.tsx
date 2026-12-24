@@ -1,8 +1,16 @@
+import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { $api, ApiError, fetchClient, unwrap, type Schemas } from "@/api/client"
 import { refreshScans } from "@/components/library/use-scans"
 import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
@@ -61,20 +69,55 @@ function Bar({
   )
 }
 
-/** How far a running job is: the item it works on, when that takes a while, above the whole. */
-function TaskBars({ task }: { task: Task }) {
-  if (task.state !== "Running" || !task.total) return null
+/** A job up close: how far the item is that it works on, when that takes a while, above the whole. */
+function TaskDetails({
+  task,
+  open,
+  onClose,
+}: {
+  task: Task
+  open: boolean
+  onClose: () => void
+}) {
   return (
-    <div className="mt-1.5 mb-1 flex max-w-md min-w-44 flex-col gap-1.5">
-      {!!task.item?.total && (
-        <Bar
-          label={task.item.name}
-          done={task.item.done}
-          total={task.item.total}
-        />
-      )}
-      <Bar label="Total" done={task.done ?? 0} total={task.total} />
-    </div>
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent data-testid="task-details">
+        <DialogHeader>
+          <DialogTitle>{task.name}</DialogTitle>
+          <DialogDescription>{task.description}</DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-3">
+          {task.state === "Running" ? (
+            <>
+              {!!task.item?.total && (
+                <Bar
+                  label={task.item.name}
+                  done={task.item.done}
+                  total={task.item.total}
+                />
+              )}
+              {task.total ? (
+                <Bar
+                  label={task.progress ?? "Total"}
+                  done={task.done ?? 0}
+                  total={task.total}
+                />
+              ) : (
+                <p className="text-muted-foreground">
+                  {task.progress ?? "Running"}
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="text-muted-foreground">
+              {task.state === "Queued"
+                ? "Queued"
+                : (task.lastSummary ?? "Not running")}
+            </p>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -88,6 +131,8 @@ export function TasksPanel() {
         : 15_000,
     refetchIntervalInBackground: false,
   })
+  // The key stays while the dialog closes, so it doesn't empty first.
+  const [details, setDetails] = useState({ key: "", open: false })
   const run = useMutation({
     mutationFn: (key: string) =>
       unwrap(
@@ -114,6 +159,7 @@ export function TasksPanel() {
       </div>
     )
 
+  const detailed = tasks.data.find((t) => t.key === details.key)
   const groups = [...new Set(tasks.data.map((t) => t.group))]
   return (
     <div className="flex flex-col gap-4 p-4">
@@ -137,16 +183,22 @@ export function TasksPanel() {
                       <div className="flex items-center gap-2">
                         {t.name}
                         {t.state === "Running" && (
-                          <span className="flex items-center gap-1 text-muted-foreground">
+                          <button
+                            type="button"
+                            aria-label={`${t.name}: details`}
+                            className="flex items-center gap-1 text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                            onClick={() =>
+                              setDetails({ key: t.key, open: true })
+                            }
+                          >
                             <Spinner className="size-3" />
                             {t.progress ?? "Running"}
-                          </span>
+                          </button>
                         )}
                         {t.state === "Queued" && (
                           <span className="text-muted-foreground">Queued</span>
                         )}
                       </div>
-                      <TaskBars task={t} />
                     </TableCell>
                     <TableCell className="max-w-72">
                       {t.lastRunAt ? (
@@ -201,6 +253,13 @@ export function TasksPanel() {
           </Table>
         </div>
       ))}
+      {detailed && (
+        <TaskDetails
+          task={detailed}
+          open={details.open}
+          onClose={() => setDetails((d) => ({ ...d, open: false }))}
+        />
+      )}
     </div>
   )
 }
