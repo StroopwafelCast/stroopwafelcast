@@ -32,11 +32,11 @@ public enum SystemTaskState
 /// <summary>
 /// A background job for Administration → System → Tasks. <c>Group</c>: "Media" or "Live TV &amp; radio".
 /// <c>Description</c>: what it's for, in a sentence or two. <c>Done</c>
-/// of <c>Total</c> and <c>Progress</c> while it runs. <c>NextRunAt</c> when it's scheduled, else <c>Next</c> says when
+/// of <c>Total</c> and <c>Progress</c> while it runs, and <c>Item</c>: what it works on now. <c>NextRunAt</c> when it's scheduled, else <c>Next</c> says when
 /// ("After the next scan", "Every 15 minutes").
 /// </summary>
 public sealed record SystemTask(string Key, string Group, string Name, string Description, SystemTaskState State, int? Done, int? Total, string? Progress,
-    DateTime? LastRunAt, TaskResult? LastResult, string? LastSummary, DateTime? NextRunAt, string? Next);
+    DateTime? LastRunAt, TaskResult? LastResult, string? LastSummary, DateTime? NextRunAt, string? Next, TaskItem? Item = null);
 
 public static class TaskEndpoints
 {
@@ -139,7 +139,7 @@ public static class TaskEndpoints
         if (running is { Waiting: true }) running = null; // queued: no progress to show
         return new SystemTask(key, group, name, description, state, running?.Total > 0 ? running.Done : null, running?.Total > 0 ? running.Total : null,
             running?.Total > 0 ? $"{running.Done} of {running.Total}" : null, last?.FinishedAt, last?.Result, last?.Summary,
-            enabled ? retryAt : null, enabled ? (retryAt is null ? next : null) : "Off");
+            enabled ? retryAt : null, enabled ? (retryAt is null ? next : null) : "Off", running?.Item);
     }
 
     private static SystemTask Source(string key, string name, string description, bool busy, DateTime? lastAttempt, string? error, string summary, DateTime? next, bool auto) =>
