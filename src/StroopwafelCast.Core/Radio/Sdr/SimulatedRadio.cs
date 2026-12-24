@@ -11,8 +11,8 @@ namespace StroopwafelCast.Core.Radio.Sdr;
 /// <summary>
 /// A simulated radio setup (<c>StroopwafelCast:Radio:Tuners:Simulate</c>, JSON) for tests, the e2e and development: sticks; FM
 /// stations (frequency, PI, name, RadioText, a tone) sent as real I/Q through <see cref="FmModulator"/>, so the real
-/// demodulator and RDS run; DAB+ ensembles (channel, label, SNR, services with an MP3, DLS and a slide) that answer the
-/// null-symbol check and are "decoded" by <see cref="SimulatedDabDecoders"/>.
+/// demodulator and RDS run; DAB+ ensembles (channel, label, SNR, services with a tone, DLS and a slide) sent through
+/// <see cref="DabTransmitter"/>, so the real decoder runs too.
 /// </summary>
 public sealed class SimulatedRadioSetup
 {
@@ -28,7 +28,7 @@ public sealed class SimulatedRadioSetup
         public string Key { get; set; } = "";
         public string Name { get; set; } = "";
 
-        /// <summary>How far its clock is off (the user's stick: 3.1 ppm); the DAB+ decoder reports it as its frequency correction.</summary>
+        /// <summary>How far its clock is off (the user's stick: 3.1 ppm): DAB+ ensembles are that much off frequency.</summary>
         public double Ppm { get; set; }
     }
 
@@ -56,9 +56,9 @@ public sealed class SimulatedRadioSetup
         public string Label { get; set; } = "";
         public string? Dls { get; set; }
         public string? Pty { get; set; }
-        public string? Mp3 { get; set; }
+        public double ToneHz { get; set; } = 440;
         public string? Slide { get; set; }
-        public int Bitrate { get; set; } = 128;
+        public int Bitrate { get; set; } = 64;
     }
 
     public static SimulatedRadioSetup Load(string path)
@@ -83,15 +83,6 @@ public sealed class SimulatedRadioBackend(SimulatedRadioSetup setup, ILoggerFact
     public bool Simulated => true;
     public string? Problem => null;
     public SimulatedRadioSetup Setup => setup;
-
-    /// <summary>The stick on DAB+ now: its clock error and the correction set on it.</summary>
-    private (double Error, int Applied)? _dab;
-
-    internal void OnDab(RadioDevice device, int applied) =>
-        _dab = (setup.Devices.FirstOrDefault(d => d.Key == device.Key)?.Ppm ?? 0, applied);
-
-    /// <summary>What welle-cli would correct on an ensemble: what's left of the stick's error after its correction.</summary>
-    public double? DabCorrectionHz(long frequencyHz) => _dab is { } d ? (d.Error + d.Applied) * frequencyHz / 1e6 : null;
 
     /// <summary>Test hook: the corrections set on the sticks, in order.</summary>
     public List<int> Corrections { get; } = [];
@@ -147,17 +138,16 @@ public sealed class SimulatedIqSource : IIqSource
     private readonly CancellationTokenSource _stop = new();
     private readonly Lock _gate = new();
     private FmWindow? _fm;
-    private bool _dab;
-    private double _dabNull; // the noise level in the null symbol, from the ensemble's SNR
+    private DabAir? _dab;
     private readonly Random _noise = new(7);
 
-    private readonly RadioDevice _device;
+    private readonly double _error; // of its clock, in ppm
     private int _ppm;
 
     public SimulatedIqSource(SimulatedRadioBackend backend, RadioDevice device, ILogger logger)
     {
         _backend = backend;
-        _device = device;
+        _error = backend.Setup.Devices.FirstOrDefault(d => d.Key == device.Key)?.Ppm ?? 0;
         _fanout = new IqFanout(logger);
         Name = device.Name;
         backend.Unplugged += key =>
@@ -181,7 +171,7 @@ public sealed class SimulatedIqSource : IIqSource
             CenterHz = centerHz;
             SampleRate = sampleRate;
             _fm = null;
-            _dab = false;
+            _dab = null;
             if (centerHz < DabChannels.All[0].Hz - 1_000_000 && sampleRate % FmReceiver.MpxRate == 0)
             {
                 var window = new FmWindow(sampleRate);
@@ -197,14 +187,31 @@ public sealed class SimulatedIqSource : IIqSource
             else
             {
                 var ensemble = _backend.Setup.Dab.FirstOrDefault(e => Math.Abs(DabChannels.Frequency(e.Channel) - centerHz) < 100_000);
-                _dab = ensemble is not null;
-                if (ensemble is not null)
+                if (ensemble is null) return;
+                // Its SNR is over the noise in all of the stick's 2.048 MHz, the transmitter's in the signal's own 1.536 MHz.
+                _dab = new DabAir(new DabTransmitter(0x8001, ensemble.Label, ensemble.Services.Select(Station)))
                 {
-                    _dabNull = DabLevel / Math.Sqrt(Math.Pow(10, ensemble.Snr / 10) + 1);
-                    _backend.OnDab(_device, _ppm);
-                }
+                    SnrDb = ensemble.Snr + 10 * Math.Log10((double)DabMode.Useful / DabMode.Carriers),
+                };
+                SetOffset();
             }
         }
+    }
+
+    private DabTestStation Station(SimulatedRadioSetup.Service service) => new()
+    {
+        Sid = (uint)SimulatedRadioSetup.Hex(service.Sid), Label = service.Label, Bitrate = service.Bitrate, Tones = (service.ToneHz, service.ToneHz),
+        ProgrammeType = DabMultiplex.ProgrammeTypeOf(service.Pty), Text = service.Dls,
+        Slide = service.Slide is { } file ? (File.ReadAllBytes(_backend.Setup.PathOf(file)), file.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg") : null,
+    };
+
+    /// <summary>What's left of the clock's error after the correction, in the frequency and the sample rate (the antenna meter's is another).</summary>
+    private void SetOffset()
+    {
+        if (_dab is not { } dab) return;
+        var ratio = (double)DabMode.SampleRate / SampleRate;
+        dab.OffsetHz = (_error + _ppm) * CenterHz / 1e6 * ratio;
+        dab.ClockPpm = _error + _ppm + (ratio - 1) * 1e6;
     }
 
     public void SetGain(int? tenthsDb)
@@ -216,6 +223,7 @@ public sealed class SimulatedIqSource : IIqSource
         lock (_gate)
         {
             _ppm = ppm;
+            SetOffset();
             lock (_backend.Corrections) _backend.Corrections.Add(ppm);
         }
     }
@@ -245,116 +253,22 @@ public sealed class SimulatedIqSource : IIqSource
             lock (_gate)
             {
                 if (_fm is { } fm) fm.Fill(buffer);
-                else Noise(buffer, _dab);
+                else if (_dab is { } dab) buffer = dab.Take(buffer.Length / 2);
+                else Noise(buffer);
             }
             sent += buffer.Length / 2;
             _fanout.Publish(buffer);
         }
     }
 
-    private const double DabLevel = 40;
-    private long _dabPosition;
-
-    /// <summary>Noise; on a DAB ensemble's frequency, stronger noise that drops for 1.3 ms every 96 ms (the null symbol), by its SNR.</summary>
-    private void Noise(byte[] buffer, bool dab)
+    private void Noise(byte[] buffer)
     {
-        var frame = (long)(0.096 * SampleRate);
-        var gap = (long)(0.0013 * SampleRate);
-        for (var k = 0; k < buffer.Length / 2; k++, _dabPosition++)
-        {
-            var level = !dab ? 3 : _dabPosition % frame >= gap ? DabLevel : _dabNull;
-            buffer[2 * k] = (byte)Math.Clamp(127.5 + (_noise.NextDouble() - 0.5) * 2 * level, 0, 255);
-            buffer[2 * k + 1] = (byte)Math.Clamp(127.5 + (_noise.NextDouble() - 0.5) * 2 * level, 0, 255);
-        }
+        for (var k = 0; k < buffer.Length; k++) buffer[k] = (byte)(127.5 + (_noise.NextDouble() - 0.5) * 6);
     }
 
     public void Dispose()
     {
         _stop.Cancel();
         _fanout.CompleteAll();
-    }
-}
-
-/// <summary>Simulated DAB+ decoding for the simulator's ensembles: the service list, an MP3 per service, DLS, slides.</summary>
-public sealed class SimulatedDabDecoders(SimulatedRadioBackend backend) : IDabDecoders
-{
-    public string? Problem => null;
-
-    public Task<IDabDecoder> StartAsync(string channel, int rtlTcpPort, bool everyService, CancellationToken ct) =>
-        Task.FromResult<IDabDecoder>(new SimulatedDabDecoder(backend, backend.Setup.Dab.FirstOrDefault(e => e.Channel == channel)));
-}
-
-public sealed class SimulatedDabDecoder(SimulatedRadioBackend backend, SimulatedRadioSetup.Ensemble? ensemble) : IDabDecoder
-{
-    private readonly SimulatedRadioSetup setup = backend.Setup;
-    private readonly CancellationTokenSource _exited = new();
-    private readonly Stopwatch _clock = Stopwatch.StartNew();
-
-    public string AudioFormat => "mp3";
-    public CancellationToken Exited => _exited.Token;
-
-    public Task<DabEnsemble?> EnsembleAsync(CancellationToken ct)
-    {
-        // Like welle-cli: nothing for a second (sync), then the ensemble.
-        if (ensemble is null || _clock.Elapsed < TimeSpan.FromSeconds(1)) return Task.FromResult<DabEnsemble?>(null);
-        return Task.FromResult<DabEnsemble?>(new DabEnsemble(0x8001, ensemble.Label, ensemble.Snr,
-            ensemble.Services.Select(s => new DabService(SimulatedRadioSetup.Hex(s.Sid), s.Label, true, s.Dls, s.Slide is null ? 0 : 1, s.Bitrate, s.Pty)).ToList(),
-            backend.DabCorrectionHz(DabChannels.Frequency(ensemble.Channel))));
-    }
-
-    public Task<Stream?> AudioAsync(int sid, CancellationToken ct)
-    {
-        var service = ensemble?.Services.FirstOrDefault(s => SimulatedRadioSetup.Hex(s.Sid) == sid);
-        if (service?.Mp3 is not { } file) return Task.FromResult<Stream?>(null);
-        return Task.FromResult<Stream?>(new PacedLoop(File.ReadAllBytes(setup.PathOf(file)), service.Bitrate * 1000 / 8));
-    }
-
-    public Task<(byte[] Bytes, string ContentType)?> SlideAsync(int sid, CancellationToken ct)
-    {
-        var service = ensemble?.Services.FirstOrDefault(s => SimulatedRadioSetup.Hex(s.Sid) == sid);
-        if (service?.Slide is not { } file) return Task.FromResult<(byte[], string)?>(null);
-        return Task.FromResult<(byte[], string)?>((File.ReadAllBytes(setup.PathOf(file)), "image/png"));
-    }
-
-    public ValueTask DisposeAsync()
-    {
-        _exited.Cancel();
-        return ValueTask.CompletedTask;
-    }
-
-    /// <summary>A file read in a loop at a given byte rate (after a 2 s burst), like a live stream.</summary>
-    private sealed class PacedLoop(byte[] data, int bytesPerSecond) : Stream
-    {
-        private readonly Stopwatch _clock = Stopwatch.StartNew();
-        private long _sent;
-        private int _position;
-
-        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
-        {
-            while (true)
-            {
-                var due = bytesPerSecond * 2 + (long)(_clock.Elapsed.TotalSeconds * bytesPerSecond) - _sent;
-                if (due > 0)
-                {
-                    var n = (int)Math.Min(Math.Min(due, buffer.Length), data.Length - _position);
-                    data.AsSpan(_position, n).CopyTo(buffer.Span);
-                    _position = (_position + n) % data.Length;
-                    _sent += n;
-                    return n;
-                }
-                await Task.Delay(50, ct);
-            }
-        }
-
-        public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
-        public override bool CanRead => true;
-        public override bool CanSeek => false;
-        public override bool CanWrite => false;
-        public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-        public override void Flush() { }
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

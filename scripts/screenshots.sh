@@ -204,7 +204,6 @@ LIVE_PID=$!
 
 # The radio stick: made-up DAB+ stations (the browser script draws their pictures, in "colour"), two of them on FM too.
 mkdir -p "$WORK/radio"
-"$FF" -nostdin -v error -y -f lavfi -i "anullsrc=r=48000:cl=stereo" -t 10 -c:a libmp3lame -b:a 128k "$WORK/radio/silence.mp3"
 python3 - "$WORK/radio/radio.json" <<'EOF'
 import json, sys
 stations = [l.split("|") for l in """Jazz Lounge|#78350f|Velvet Harbour - Midnight Ferry
@@ -224,7 +223,7 @@ Golden Years|#854d0e|The Moonbeams - Dance With Me
 Country Road|#57534e|Dusty Miles - Long Way Home
 Student FM|#be185d|Demo Night: new bands""".splitlines()]
 sid = lambda i: f"{0x8A01 + i:04X}"
-services = [{"sid": sid(i), "label": n, "dls": t, "colour": c, "mp3": "silence.mp3", "slide": f"{sid(i)}.png"}
+services = [{"sid": sid(i), "label": n, "dls": t, "colour": c, "slide": f"{sid(i)}.png"}
             for i, (n, c, t) in enumerate(stations)]
 json.dump({
     "devices": [{"key": "sim:radio", "name": "RTL-SDR"}],

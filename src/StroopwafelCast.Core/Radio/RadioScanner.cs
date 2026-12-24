@@ -232,8 +232,7 @@ public sealed class RadioScanner(ILogger<RadioScanner> logger)
     private async Task<(ScannedEnsemble? Ensemble, double Snr)> ReadEnsembleAsync(RadioPool.ScanTuner tuner, string channel, long hz,
         IReadOnlySet<int> haveLogos, Action<IReadOnlyList<DabService>, string?> found, CancellationToken ct)
     {
-        var (decoder, server) = await tuner.DecodeAsync(channel, hz, ct, everyService: true);
-        await using (server)
+        var decoder = await tuner.DecodeAsync(channel, hz, ct, everyService: true);
         await using (decoder)
         {
             DabEnsemble? best = null;
@@ -263,8 +262,7 @@ public sealed class RadioScanner(ILogger<RadioScanner> logger)
                 if (audio.Count > 0 && stableSince.Elapsed > TimeSpan.FromSeconds(4)) break;
             }
             if (best is null || best.Services.Count == 0)
-                logger.LogInformation("Radio scan: DAB+ {Channel} gave no stations (SNR {Snr}); decoder: {Log}", channel, best?.Snr,
-                    (decoder as WelleDecoder)?.ErrorTail ?? "");
+                logger.LogInformation("Radio scan: DAB+ {Channel} gave no stations (SNR {Snr}); decoder: {Log}", channel, best?.Snr, decoder.Log);
             if (best is null) return (null, 0);
             var stations = best.Services.Where(s => s.Audio && s.Label.Length > 0).ToList();
             var slides = await SlidesAsync(ReadAsync, decoder, stations, haveLogos, n => found(stations, n), ct);

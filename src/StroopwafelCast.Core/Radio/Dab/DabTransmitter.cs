@@ -251,7 +251,7 @@ internal sealed class DabTestSound
             }
             var length = u == format.Units - 1 ? end - at : (end - at) / (format.Units - u);
             var unit = frame.AsSpan(at, length);
-            var pad = _pad.Next(Math.Min(60, length / 3));
+            var pad = _pad.Next(Math.Min(196, length / 2));
             byte[] head = [0x80, (byte)pad.Length, .. pad]; // a data element
             head.CopyTo(unit);
             var body = unit[head.Length..^2];
@@ -298,28 +298,32 @@ internal sealed class DabTestPad(DabTestStation station)
             _now = _queue.Dequeue();
             _at = 0;
         }
+        // Up to four parts: for a picture's block first how long it is, then as much of the block as fits.
+        var list = new List<byte>();
         var data = new List<byte>();
-        var start = _at == 0;
-        // For a picture's block first how long it is.
-        var length = start && _now.Slide ? new byte[4] : [];
-        if (length.Length > 0)
+        if (_at == 0 && _now.Slide)
         {
-            (length[0], length[1]) = ((byte)(_now.Group.Length >> 8), (byte)_now.Group.Length);
+            byte[] length = [(byte)(_now.Group.Length >> 8), (byte)_now.Group.Length, 0, 0];
             Crc16.Ccitt.Append(length);
+            list.Add(0 << 5 | 1);
+            data.AddRange(length);
         }
-        var room = most - 2 - length.Length - (length.Length > 0 ? 3 : 2);
-        var left = _now.Group.Length - _at;
-        var size = 0;
-        while (size < Lengths.Length - 1 && Lengths[size] < left && Lengths[size + 1] <= room) size++;
-        if (length.Length > 0) data.Add(0 << 5 | 1);
-        data.Add((byte)(size << 5 | (_now.Slide ? start ? 12 : 13 : start ? 2 : 3)));
-        data.Add(0); // the end of the list
-        data.AddRange(length);
-        var part = new byte[Lengths[size]];
-        var count = Math.Min(left, part.Length);
-        _now.Group.AsSpan(_at, count).CopyTo(part);
-        data.AddRange(part);
-        _at = count == left ? -1 : _at + count;
+        while (list.Count < 4 && _at >= 0)
+        {
+            var room = most - 2 - data.Count - list.Count - 2;
+            if (room < Lengths[0]) break;
+            var left = _now.Group.Length - _at;
+            var size = 0;
+            while (size < Lengths.Length - 1 && Lengths[size] < left && Lengths[size + 1] <= room) size++;
+            list.Add((byte)(size << 5 | (_now.Slide ? 12 : 2) + (_at == 0 ? 0 : 1)));
+            var part = new byte[Lengths[size]];
+            var count = Math.Min(left, part.Length);
+            _now.Group.AsSpan(_at, count).CopyTo(part);
+            data.AddRange(part);
+            _at = count == left ? -1 : _at + count;
+        }
+        if (list.Count < 4) list.Add(0); // the end of the list
+        data.InsertRange(0, list);
         data.Reverse();
         return [.. data, 0x20, 0x02]; // any length, with a list
     }

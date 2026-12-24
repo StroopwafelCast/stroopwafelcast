@@ -37,7 +37,6 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
     private IReadOnlyList<RadioDevice> _devices = [];
 
     public IRadioBackend Backend => backend;
-    private ILoggerFactory Loggers => loggers;
     public IDabDecoders Dab => dab;
     public IReadOnlyList<RadioDevice> Devices => _devices;
 
@@ -220,18 +219,7 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
         source.SetGain(null); // automatic: welle-cli syncs best with it
         Correct(stick, source);
         source.Tune(frequency, DabRate);
-        var server = new RtlTcpServer(source, loggers.CreateLogger<RtlTcpServer>());
-        IDabDecoder decoder;
-        try
-        {
-            decoder = await dab.StartAsync(channel, server.Port, false, ct);
-        }
-        catch
-        {
-            await server.DisposeAsync();
-            throw;
-        }
-        var window = new DabWindow(channel, frequency, server, decoder);
+        var window = new DabWindow(channel, frequency, await dab.StartAsync(channel, source, false, ct));
         stick.Window = window;
         _logger.LogInformation("Radio: {Device} on DAB+ {Channel}", stick.Device.Name, channel);
         return window;
@@ -277,11 +265,7 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
 
     private static async Task CloseWindowAsync(Stick stick)
     {
-        if (stick.Window is DabWindow dab)
-        {
-            await dab.Decoder.DisposeAsync();
-            await dab.Server.DisposeAsync();
-        }
+        if (stick.Window is DabWindow dab) await dab.Decoder.DisposeAsync();
         stick.Window = null;
     }
 
@@ -377,22 +361,12 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
         }
 
         /// <summary>A DAB+ decoder on an ensemble through this stick (the scan reads its service list).</summary>
-        public async Task<(IDabDecoder Decoder, RtlTcpServer Server)> DecodeAsync(string channel, long frequency, CancellationToken ct,
-            bool everyService = false)
+        public Task<IDabDecoder> DecodeAsync(string channel, long frequency, CancellationToken ct, bool everyService = false)
         {
             source.SetGain(null);
             pool.Correct(stick, source);
             source.Tune(frequency, DabRate);
-            var server = new RtlTcpServer(source, pool.Loggers.CreateLogger<RtlTcpServer>());
-            try
-            {
-                return (await pool.Dab.StartAsync(channel, server.Port, everyService, ct), server);
-            }
-            catch
-            {
-                await server.DisposeAsync();
-                throw;
-            }
+            return pool.Dab.StartAsync(channel, source, everyService, ct);
         }
 
         /// <summary>What welle-cli corrects on an ensemble at <paramref name="frequencyHz"/>: the stick's error, for the next tunes.</summary>
@@ -410,11 +384,7 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
     {
         foreach (var stick in _sticks.Values)
         {
-            if (stick.Window is DabWindow dab)
-            {
-                dab.Decoder.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(3));
-                dab.Server.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(1));
-            }
+            if (stick.Window is DabWindow dab) dab.Decoder.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(4));
             stick.Source?.Dispose();
         }
     }
@@ -453,7 +423,7 @@ public sealed class RadioPool(IRadioBackend backend, IDabDecoders dab, TimeProvi
         public bool Fits(long frequency) => Math.Abs(frequency - Centre) is var d && d >= FmDcGap && d <= FmReach;
     }
 
-    public sealed record DabWindow(string Channel, long Frequency, RtlTcpServer Server, IDabDecoder Decoder);
+    public sealed record DabWindow(string Channel, long Frequency, IDabDecoder Decoder);
 }
 
 /// <summary>An FM station from a stick's window: our demodulator → 48 kHz stereo PCM; RDS text into now playing.</summary>

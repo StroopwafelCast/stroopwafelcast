@@ -126,8 +126,8 @@ jobs:
       - run: bash scripts/get-ffmpeg.sh
       - run: npm ci --prefix web
 
-      - name: DVD authoring tools (the test DVD, scripts/make-test-dvd.sh)
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq dvdauthor genisoimage
+      - name: DVD authoring tools (the test DVD, scripts/make-test-dvd.sh) and libfaad2 (DAB+)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq dvdauthor genisoimage libfaad2
 
       - name: Chromium
         working-directory: web

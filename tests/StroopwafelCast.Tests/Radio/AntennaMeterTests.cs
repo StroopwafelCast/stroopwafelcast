@@ -1,5 +1,6 @@
 using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.Radio;
+using StroopwafelCast.Core.Radio.Dab;
 using StroopwafelCast.Core.Radio.Sdr;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -23,7 +24,7 @@ public sealed class AntennaMeterTests : IDisposable
             Dab = [new() { Channel = "6B", Label = "Clear", Snr = 14 }, new() { Channel = "9D", Label = "Faint", Snr = 6 }],
         };
         _backend = new SimulatedRadioBackend(setup, NullLoggerFactory.Instance);
-        _pool = new RadioPool(_backend, new SimulatedDabDecoders(_backend), TimeProvider.System, NullLoggerFactory.Instance);
+        _pool = new RadioPool(_backend, new StickDabDecoders(), TimeProvider.System, NullLoggerFactory.Instance);
         _meter = new AntennaMeter(_pool, NullLogger<AntennaMeter>.Instance);
     }
 

@@ -4,6 +4,7 @@ using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.Images;
 using StroopwafelCast.Core.LiveTv;
 using StroopwafelCast.Core.Radio;
+using StroopwafelCast.Core.Radio.Dab;
 using StroopwafelCast.Core.Radio.Sdr;
 using StroopwafelCast.Core.Scanning;
 using Microsoft.Data.Sqlite;
@@ -171,7 +172,7 @@ public sealed class ChannelEditsTests : IAsyncLifetime
         }
         var loggers = NullLoggerFactory.Instance;
         var simulated = new SimulatedRadioBackend(new SimulatedRadioSetup { Devices = [], Fm = [] }, loggers);
-        using var pool = new RadioPool(simulated, new SimulatedDabDecoders(simulated), TimeProvider.System, loggers);
+        using var pool = new RadioPool(simulated, new StickDabDecoders(), TimeProvider.System, loggers);
         var inbox = new RadioInbox();
         var logos = new RadioLogos(_db, _paths, new LiveTvQueue(NullLogger<LiveTvQueue>.Instance), NullLogger<RadioLogos>.Instance);
         var store = new RadioStore(_db, inbox, logos, pool, TimeProvider.System, NullLogger<RadioStore>.Instance);

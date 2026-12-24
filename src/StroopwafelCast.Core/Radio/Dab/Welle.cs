@@ -7,42 +7,9 @@ using StroopwafelCast.Core.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using StroopwafelCast.Core.IO;
+using StroopwafelCast.Core.Radio.Sdr;
 
 namespace StroopwafelCast.Core.Radio.Dab;
-
-/// <summary>A DAB+ service in an ensemble (a station).</summary>
-public sealed record DabService(int Sid, string Label, bool Audio, string? Dls, long SlideChanged, int Bitrate, string? Pty = null);
-
-/// <summary>
-/// An ensemble as the decoder sees it now. <paramref name="CorrectionHz"/>: how far off the stick's frequency is (what the
-/// decoder corrects; wild while it syncs).
-/// </summary>
-public sealed record DabEnsemble(int Id, string Label, double Snr, IReadOnlyList<DabService> Services, double? CorrectionHz = null);
-
-/// <summary>A DAB+ decoder on one ensemble: what's in it, a station's sound (MP3), its slideshow.</summary>
-public interface IDabDecoder : IAsyncDisposable
-{
-    string AudioFormat { get; }
-    Task<DabEnsemble?> EnsembleAsync(CancellationToken ct);
-    Task<Stream?> AudioAsync(int sid, CancellationToken ct);
-    Task<(byte[] Bytes, string ContentType)?> SlideAsync(int sid, CancellationToken ct);
-
-    /// <summary>Cancelled when the decoder stopped.</summary>
-    CancellationToken Exited { get; }
-}
-
-/// <summary>Starts DAB+ decoders: welle-cli reading a stick through our rtl_tcp server (or simulated ones).</summary>
-public interface IDabDecoders
-{
-    /// <summary>Why DAB+ can't be decoded (no welle-cli), or null.</summary>
-    string? Problem { get; }
-
-    /// <summary>
-    /// A decoder on the ensemble. <paramref name="everyService"/>: decode every station at once (the scan, for their
-    /// slideshow logos; ~75% of a core for 14 stations), not only the ones asked for.
-    /// </summary>
-    Task<IDabDecoder> StartAsync(string channel, int rtlTcpPort, bool everyService, CancellationToken ct);
-}
 
 /// <summary>
 /// welle-cli (welle.io's command line) in web mode on one ensemble: <c>-c 11C -F rtl_tcp,127.0.0.1:port -g -1 -T -w
@@ -51,7 +18,6 @@ public interface IDabDecoders
 /// </summary>
 public sealed class WelleDecoders(IOptions<StroopwafelCastOptions> options, StroopwafelCastPaths paths, IHostPaths hostPaths, ILoggerFactory loggers) : IDabDecoders
 {
-    private readonly ILogger _logger = loggers.CreateLogger<WelleDecoders>();
     private string PidFile => Path.Combine(paths.CacheDir, "welle.pids");
 
     /// <summary>The welle-cli to run and its library folder (the unpacked one in .tools/welle has its own).</summary>
@@ -101,13 +67,27 @@ public sealed class WelleDecoders(IOptions<StroopwafelCastOptions> options, Stro
         }
     }
 
-    public async Task<IDabDecoder> StartAsync(string channel, int rtlTcpPort, bool everyService, CancellationToken ct)
+    public async Task<IDabDecoder> StartAsync(string channel, IIqSource source, bool everyService, CancellationToken ct)
+    {
+        var server = new RtlTcpServer(source, loggers.CreateLogger<RtlTcpServer>());
+        try
+        {
+            return await StartAsync(channel, server, everyService, ct);
+        }
+        catch
+        {
+            await server.DisposeAsync();
+            throw;
+        }
+    }
+
+    private async Task<IDabDecoder> StartAsync(string channel, RtlTcpServer server, bool everyService, CancellationToken ct)
     {
         var (exe, libraries) = Locate();
         if (exe is null) throw new StationUnavailableException(Problem!);
         var port = FreePort();
         var psi = new ProcessStartInfo(exe) { RedirectStandardError = true, RedirectStandardOutput = true, RedirectStandardInput = true, UseShellExecute = false };
-        foreach (var arg in new[] { "-c", channel, "-F", $"rtl_tcp,127.0.0.1:{rtlTcpPort}", "-g", "-1", "-T", "-w", port.ToString(CultureInfo.InvariantCulture) })
+        foreach (var arg in new[] { "-c", channel, "-F", $"rtl_tcp,127.0.0.1:{server.Port}", "-g", "-1", "-T", "-w", port.ToString(CultureInfo.InvariantCulture) })
             psi.ArgumentList.Add(arg);
         if (everyService)
         {
@@ -126,7 +106,7 @@ public sealed class WelleDecoders(IOptions<StroopwafelCastOptions> options, Stro
         catch (IOException)
         {
         }
-        var decoder = new WelleDecoder(process, port, loggers.CreateLogger<WelleDecoder>(), () => Forget(process.Id));
+        var decoder = new WelleDecoder(process, port, server, () => Forget(process.Id));
         // Its web server is up within a second or two.
         var clock = Stopwatch.StartNew();
         while (clock.Elapsed < TimeSpan.FromSeconds(10))
@@ -134,7 +114,7 @@ public sealed class WelleDecoders(IOptions<StroopwafelCastOptions> options, Stro
             if (process.HasExited)
             {
                 await decoder.DisposeAsync();
-                throw new StationUnavailableException($"welle-cli stopped at once: {decoder.ErrorTail}");
+                throw new StationUnavailableException($"welle-cli stopped at once: {decoder.Log}");
             }
             if (await decoder.PingAsync(ct)) return decoder;
             await Task.Delay(200, ct);
@@ -177,15 +157,15 @@ public sealed class WelleDecoder : IDabDecoder
 {
     private readonly Process _process;
     private readonly HttpClient _http;
-    private readonly ILogger _logger;
+    private readonly RtlTcpServer _server;
     private readonly Action _forget;
     private readonly CancellationTokenSource _exited = new();
     private readonly Queue<string> _stderr = new();
 
-    public WelleDecoder(Process process, int port, ILogger logger, Action forget)
+    public WelleDecoder(Process process, int port, RtlTcpServer server, Action forget)
     {
         _process = process;
-        _logger = logger;
+        _server = server;
         _forget = forget;
         // No proxy (a desktop's HTTP_PROXY must not catch 127.0.0.1), no pooling surprises.
         _http = new HttpClient(new SocketsHttpHandler { UseProxy = false, PooledConnectionLifetime = TimeSpan.FromMinutes(1) })
@@ -202,10 +182,9 @@ public sealed class WelleDecoder : IDabDecoder
         });
     }
 
-    public string AudioFormat => "mp3";
     public CancellationToken Exited => _exited.Token;
 
-    public string ErrorTail
+    public string Log
     {
         get
         {
@@ -262,11 +241,11 @@ public sealed class WelleDecoder : IDabDecoder
         }
     }
 
-    public async Task<Stream?> AudioAsync(int sid, CancellationToken ct)
+    public async Task<DabAudio?> AudioAsync(int sid, CancellationToken ct)
     {
         // Right after the ensemble appears, welle may not know a service fully yet ("map::at"): it answers 404.
         var response = await _http.GetAsync($"mp3/0x{sid:x4}", HttpCompletionOption.ResponseHeadersRead, ct);
-        if (response.IsSuccessStatusCode) return await response.Content.ReadAsStreamAsync(ct);
+        if (response.IsSuccessStatusCode) return new DabAudio(await response.Content.ReadAsStreamAsync(ct), ["-f", "mp3", "-i", "pipe:0"]);
         response.Dispose();
         return null;
     }
@@ -301,23 +280,7 @@ public sealed class WelleDecoder : IDabDecoder
         _forget();
         _http.Dispose();
         _process.Dispose();
-    }
-}
-
-/// <summary>
-/// The decoder's frequency correction once it has settled. While welle-cli syncs it jumps around (−21 kHz, 10 kHz, then
-/// 690 Hz), so a reading counts once the stations are known and it's within 30 Hz of the one before.
-/// </summary>
-public sealed class SettledCorrection
-{
-    private double? _last;
-
-    public double? Next(DabEnsemble? ensemble)
-    {
-        var previous = _last;
-        _last = ensemble?.CorrectionHz;
-        if (ensemble is not { CorrectionHz: { } now } || previous is not { } before || ensemble.Services.Count == 0 || ensemble.Snr < 5) return null;
-        return Math.Abs(now - before) <= 30 ? now : null;
+        await _server.DisposeAsync();
     }
 }
 

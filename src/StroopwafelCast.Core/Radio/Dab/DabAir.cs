@@ -1,17 +1,20 @@
-using StroopwafelCast.Core.Radio.Dab;
+using StroopwafelCast.Core.Radio.Dsp;
 
-namespace StroopwafelCast.Tests.Radio.Dab;
+namespace StroopwafelCast.Core.Radio.Dab;
 
 /// <summary>
 /// What happens to a transmitter's signal on its way to a stick and in it: noise, echoes, a stick that's off frequency (and so has a
 /// clock that's off), a disturbance on one frequency, 8-bit samples.
 /// </summary>
-internal sealed class DabAir(DabTransmitter transmitter, int seed = 1)
+public sealed class DabAir(DabTransmitter transmitter, int seed = 1)
 {
     private const float Level = 30; // of the 127 a sample can have
     private const int Past = 4096; // samples kept for the echoes
 
+    private const int Taps = 16, Phases = 256; // of the filter that takes samples in between
+
     private static readonly float[] Noise = MakeNoise();
+    private static readonly float[][] Between = MakeBetween();
 
     private readonly Random _random = new(seed);
     private readonly float[] _i = new float[Past + DabMode.Frame], _q = new float[Past + DabMode.Frame];
@@ -43,6 +46,23 @@ internal sealed class DabAir(DabTransmitter transmitter, int seed = 1)
         for (var n = 0; n < noise.Length; n++)
             noise[n] = (float)(Math.Sqrt(-2 * Math.Log(1 - random.NextDouble())) * Math.Cos(2 * Math.PI * random.NextDouble()));
         return noise;
+    }
+
+    /// <summary>A windowed sinc for each part of the way between two samples.</summary>
+    private static float[][] MakeBetween()
+    {
+        var filters = new float[Phases][];
+        for (var phase = 0; phase < Phases; phase++)
+        {
+            var filter = filters[phase] = new float[Taps];
+            for (var t = 0; t < Taps; t++)
+            {
+                var x = t - (Taps / 2 - 1) - (double)phase / Phases;
+                var window = 0.5 + 0.5 * Math.Cos(2 * Math.PI * x / (Taps + 1));
+                filter[t] = (float)(window * (Math.Abs(x) < 1e-9 ? 1 : Math.Sin(Math.PI * x) / (Math.PI * x)));
+            }
+        }
+        return filters;
     }
 
     public byte[] Seconds(double seconds) => Take((int)(seconds * DabMode.SampleRate));
@@ -81,8 +101,7 @@ internal sealed class DabAir(DabTransmitter transmitter, int seed = 1)
 
     private (float I, float Q) Next()
     {
-        // A slow clock takes its samples a little further apart: in a straight line between two of them, good enough this far from the
-        // edges of the spectrum.
+        // A slow clock takes its samples a little further apart.
         _clock += ClockPpm * 1e-6;
         if (_clock >= 1)
         {
@@ -108,66 +127,9 @@ internal sealed class DabAir(DabTransmitter transmitter, int seed = 1)
                 }
             _at -= DabMode.Frame;
         }
-        var now = (_i[_at], _q[_at]);
-        if (ClockPpm != 0)
-        {
-            var part = (float)_clock;
-            now = (_i[_at - 1] + part * (now.Item1 - _i[_at - 1]), _q[_at - 1] + part * (now.Item2 - _q[_at - 1]));
-        }
-        _at++;
-        return now;
-    }
-}
-
-/// <summary>A receiver with a <see cref="DabStation"/> for every station it finds, and what they gave.</summary>
-internal sealed class DabListener : IDisposable
-{
-    public DabReceiver Receiver { get; } = new();
-    public Dictionary<uint, DabStation> Stations { get; } = [];
-    public Dictionary<uint, List<byte>> Sound { get; } = [];
-
-    public void Process(ReadOnlySpan<byte> iq)
-    {
-        while (!iq.IsEmpty)
-        {
-            var part = iq[..Math.Min(iq.Length, 65536)];
-            iq = iq[part.Length..];
-            Receiver.Process(part);
-            foreach (var service in Receiver.Multiplex.Services.Values)
-            {
-                if (Stations.ContainsKey(service.Id)) continue;
-                var sound = Sound[service.Id] = [];
-                var station = Stations[service.Id] = new DabStation(sound.AddRange);
-                Receiver.Listen(service.Id, (_, plus, data) => station.Add(plus, data));
-            }
-        }
-    }
-
-    /// <summary>The share of all stations' access units that were damaged.</summary>
-    public double Damaged
-    {
-        get
-        {
-            var (good, bad) = (Stations.Values.Sum(s => s.Units.Good), Stations.Values.Sum(s => s.Units.Bad));
-            return good + bad == 0 ? 1 : (double)bad / (good + bad);
-        }
-    }
-
-    /// <summary>The strongest tone (Hz) of a channel in the last half second of a station's sound, and its level (0–1).</summary>
-    public (double Hz, double Level) Tone(uint sid, int channel)
-    {
-        const int size = 16384;
-        var samples = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, short>(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(Sound[sid]));
-        samples = samples[^(2 * size)..];
-        var (re, im) = (new float[size], new float[size]);
-        for (var n = 0; n < size; n++) re[n] = samples[2 * n + channel] / 32768f * (float)(0.5 - 0.5 * Math.Cos(2 * Math.PI * n / size));
-        new Core.Radio.Dsp.FftPlan(size).Forward(re, im);
-        var best = Enumerable.Range(1, size / 2 - 1).MaxBy(k => re[k] * re[k] + im[k] * im[k]);
-        return (best * 48000.0 / size, Math.Sqrt(re[best] * re[best] + im[best] * im[best]) / size * 4);
-    }
-
-    public void Dispose()
-    {
-        foreach (var station in Stations.Values) station.Dispose();
+        var at = _at++;
+        if (ClockPpm == 0) return (_i[at], _q[at]);
+        var filter = Between[(int)(_clock * Phases)];
+        return (Fir.Dot(_i.AsSpan(at - Taps, Taps), filter), Fir.Dot(_q.AsSpan(at - Taps, Taps), filter));
     }
 }

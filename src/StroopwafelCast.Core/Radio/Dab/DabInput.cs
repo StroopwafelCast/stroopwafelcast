@@ -5,7 +5,7 @@ using StroopwafelCast.Core.LiveTv;
 namespace StroopwafelCast.Core.Radio.Dab;
 
 /// <summary>
-/// A DAB+ station from the ensemble the stick decodes: its MP3 from the decoder to ffmpeg; its DLS text and slideshow
+/// A DAB+ station from the ensemble the stick decodes: its sound from the decoder to ffmpeg; its DLS text and slideshow
 /// (polled every 2 s) into now playing.
 /// </summary>
 public sealed class DabInput : IRadioInput
@@ -20,11 +20,10 @@ public sealed class DabInput : IRadioInput
         _release = release;
         _ended = CancellationTokenSource.CreateLinkedTokenSource(window.Decoder.Exited);
         _ended.Token.Register(() => _data.Writer.TryComplete());
-        InputArgs = ["-f", window.Decoder.AudioFormat, "-i", "pipe:0"];
         Summary = $"DAB+ {window.Channel}";
     }
 
-    public IReadOnlyList<string> InputArgs { get; }
+    public IReadOnlyList<string> InputArgs { get; private set; } = [];
     public ChannelReader<byte[]> Data => _data.Reader;
     public string Summary { get; }
     public CancellationToken Ended => _ended.Token;
@@ -37,7 +36,7 @@ public sealed class DabInput : IRadioInput
     {
         var input = new DabInput(window, release);
         var clock = Stopwatch.StartNew();
-        Stream? audio = null;
+        DabAudio? audio = null;
         try
         {
             while (audio is null)
@@ -56,7 +55,7 @@ public sealed class DabInput : IRadioInput
                     {
                     }
                 }
-                if (audio is null) await Task.Delay(500, ct);
+                if (audio is null) await Task.Delay(100, ct);
             }
             // The first bytes must come before it counts as playing.
             var first = new byte[16 * 1024];
@@ -65,22 +64,23 @@ public sealed class DabInput : IRadioInput
             int n;
             try
             {
-                n = await audio.ReadAsync(first, firstTimeout.Token);
+                n = await audio.Stream.ReadAsync(first, firstTimeout.Token);
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
                 n = 0;
             }
             if (n == 0) throw new StationUnavailableException($"No sound from DAB+ {window.Channel} (a weak signal?).");
+            input.InputArgs = audio.InputArgs;
             await input._data.Writer.WriteAsync(first[..n], ct);
         }
         catch
         {
-            audio?.Dispose();
+            audio?.Stream.Dispose();
             input.Release();
             throw;
         }
-        _ = input.PumpAsync(audio);
+        _ = input.PumpAsync(audio.Stream);
         _ = input.WatchAsync(window, sid, now, time, learnCorrection);
         return input;
     }

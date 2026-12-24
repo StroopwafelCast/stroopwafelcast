@@ -1,4 +1,5 @@
 using StroopwafelCast.Core.Radio;
+using StroopwafelCast.Core.Radio.Dab;
 using StroopwafelCast.Core.Radio.Sdr;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -22,7 +23,7 @@ public sealed class RadioScannerTests
                 new() { FrequencyMhz = 101.3, Pi = "2345", Name = "INVENTED" },
             ],
         }, loggers);
-        using var pool = new RadioPool(simulated, new SimulatedDabDecoders(simulated), TimeProvider.System, loggers);
+        using var pool = new RadioPool(simulated, new StickDabDecoders(), TimeProvider.System, loggers);
         var steps = new List<RadioScanProgress>();
         await using var tuner = await pool.TakeForScanAsync("sim:a", Ct);
 

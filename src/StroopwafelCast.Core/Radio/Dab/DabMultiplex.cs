@@ -30,6 +30,9 @@ public sealed class DabMultiplex
         "Phone In", "Travel", "Leisure", "Jazz and Blues", "Country Music", "National Music", "Oldies Music", "Folk Music", "Documentary",
     ];
 
+    /// <summary>A programme type's number (0 when there's none with that name).</summary>
+    public static int ProgrammeTypeOf(string? name) => Math.Max(0, Array.IndexOf(ProgrammeTypes, name ?? ""));
+
     public sealed class Service(uint id)
     {
         public uint Id { get; } = id;

@@ -300,9 +300,11 @@ builder.Services.AddSingleton<IRadioBackend>(sp =>
     return new NetworkRadioBackend(new LibRtlSdrBackend(loggers), loggers);
 });
 builder.Services.AddSingleton<WelleDecoders>();
-builder.Services.AddSingleton<IDabDecoders>(sp => sp.GetRequiredService<IRadioBackend>() is NetworkRadioBackend { Sticks: SimulatedRadioBackend simulated }
-    ? new SimulatedDabDecoders(simulated)
-    : sp.GetRequiredService<WelleDecoders>());
+// The simulated sticks' ensembles are for our own decoder too.
+builder.Services.AddSingleton<IDabDecoders>(sp =>
+    sp.GetRequiredService<IRadioBackend>().Simulated || sp.GetRequiredService<IOptions<StroopwafelCastOptions>>().Value.Radio.OwnDabDecoder
+        ? new StickDabDecoders()
+        : sp.GetRequiredService<WelleDecoders>());
 builder.Services.AddSingleton<RadioPool>();
 builder.Services.AddSingleton<IRadioTuners>(sp => sp.GetRequiredService<RadioPool>());
 builder.Services.AddSingleton<RadioScanner>();
