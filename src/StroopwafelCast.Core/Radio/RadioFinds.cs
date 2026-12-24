@@ -35,7 +35,6 @@ public sealed class FoundStation
     public int? ServiceId { get; private init; }
     public string? Group { get; private set; }
     public List<FoundReception> Receptions { get; } = [];
-    public List<RadioSlide> Slides { get; } = [];
 
     /// <summary>What the station is known by over scans, also in the list to pick from: <c>pi:8201</c> or <c>fm:98900000</c>.</summary>
     public string Key => ServiceId is { } sid ? $"pi:{sid:X4}" : $"fm:{_fmFrequency}";
@@ -58,7 +57,6 @@ public sealed class FoundStation
                 var station = Get(service.Sid & 0xFFFF, null);
                 station._dabName ??= service.Label;
                 station.Group ??= Limit(service.Pty, 256);
-                station.Slides.AddRange(service.Slides ?? []);
                 station.Receptions.Add(new FoundReception(RadioBand.Dab, ensemble.FrequencyHz, ensemble.Channel, ensemble.Id, Limit(ensemble.Label, 64),
                     ensemble.Snr, ensemble.Snr >= RadioStore.GoodSnr ? ReceptionQuality.Good : ReceptionQuality.Weak, service.NoSound));
             }
@@ -82,7 +80,7 @@ public sealed class FoundStation
 }
 
 /// <summary>What a tuner's scan found so far, for the admin to pick from.</summary>
-/// <param name="Complete">Every channel was looked at: only logos are still coming in.</param>
+/// <param name="Complete">Every channel was looked at.</param>
 public sealed record RadioFound(IReadOnlyList<FoundStation> Stations, bool Complete, string? Problem);
 
 /// <summary>The stations each tuner's scan found, to pick from.</summary>

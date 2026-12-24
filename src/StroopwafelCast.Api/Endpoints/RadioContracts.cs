@@ -93,6 +93,10 @@ public sealed record AddStationsRequest(IReadOnlyList<string>? Stations);
 /// <summary>The stick and bands to measure while its antenna is placed; asked again and again, it stops when that ends.</summary>
 public sealed record AntennaRequest(string? DeviceKey, bool? Fm, bool? Dab);
 
+/// <summary>
+/// A radio stick. <c>FmStations</c> and <c>DabStations</c>: how many of its stations come in on each (one can be on both).
+/// <c>GettingLogos</c>: logos of its stations may still come in.
+/// </summary>
 public sealed record RadioTunerResponse(
     Guid Id,
     string Name,
@@ -108,4 +112,7 @@ public sealed record RadioTunerResponse(
     RadioScanProgress? Progress,
     RadioScanSummary? Summary,
     string? State,
-    string? Address); // a stick on another device: "192.168.1.20:1234"
+    string? Address, // a stick on another device: "192.168.1.20:1234"
+    int FmStations,
+    int DabStations,
+    bool GettingLogos);

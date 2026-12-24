@@ -23,6 +23,7 @@ public sealed class LiveTvRefreshService(
     TunerStore tuners,
     RadioStore radio,
     RadioLogos radioLogos,
+    RadioLogoCollector logoCollector,
     RecordingScheduler scheduler,
     IDbContextFactory<StroopwafelCastDbContext> dbFactory,
     IOptions<StroopwafelCastOptions> options,
@@ -58,6 +59,12 @@ public sealed class LiveTvRefreshService(
         await playlists.DisposeAsync();
     }
 
+    private async Task ApplyRadioScanAsync(Guid sourceId, CancellationToken ct)
+    {
+        await radio.ApplyScanAsync(sourceId, ct);
+        await logoCollector.CollectAsync(sourceId, ct);
+    }
+
     /// <summary>Every Live TV database write runs here, one at a time: refreshes, remaps, and what tuners found.</summary>
     private async Task RunAsync(LiveTvJob job, CancellationToken ct)
     {
@@ -65,7 +72,7 @@ public sealed class LiveTvRefreshService(
         {
             LiveTvJobKind.ApplyTunerScan => tuners.ApplyScanAsync(job.SourceId!.Value, ct),
             LiveTvJobKind.WriteTunerGuide => tuners.WriteGuideAsync(job.SourceId!.Value, ct),
-            LiveTvJobKind.ApplyRadioScan => radio.ApplyScanAsync(job.SourceId!.Value, ct),
+            LiveTvJobKind.ApplyRadioScan => ApplyRadioScanAsync(job.SourceId!.Value, ct),
             LiveTvJobKind.ApplyRadioLogos => radioLogos.ApplyAsync(ct),
             LiveTvJobKind.SaveRadioCorrections => radio.SaveCorrectionsAsync(ct),
             LiveTvJobKind.PlanRecordings => PlanAsync(ct),

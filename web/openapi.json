@@ -16044,7 +16044,10 @@
           "progress",
           "summary",
           "state",
-          "address"
+          "address",
+          "fmStations",
+          "dabStations",
+          "gettingLogos"
         ],
         "type": "object",
         "properties": {
@@ -16121,6 +16124,17 @@
               "null",
               "string"
             ]
+          },
+          "fmStations": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dabStations": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "gettingLogos": {
+            "type": "boolean"
           }
         }
       },

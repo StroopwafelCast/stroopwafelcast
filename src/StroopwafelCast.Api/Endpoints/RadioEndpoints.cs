@@ -243,19 +243,25 @@ public static class RadioEndpoints
 
     // ---- Admin ----------------------------------------------------------------------------------------------------
 
-    private static async Task<RadioSourcesResponse> Sources(StroopwafelCastDbContext db, LiveTvQueue queue, RadioQueue radioQueue, RadioPool pool, CancellationToken ct)
+    private static async Task<RadioSourcesResponse> Sources(StroopwafelCastDbContext db, LiveTvQueue queue, RadioQueue radioQueue, RadioPool pool,
+        RadioLogoCollector logos, CancellationToken ct)
     {
         var playlists = (await db.M3uSources.AsNoTracking().Where(s => s.Purpose == SourcePurpose.Radio).OrderBy(s => s.CreatedAt).ToListAsync(ct))
             .Select(p => LiveTvEndpoints.ToResponse(p, queue)).ToList();
+        var bands = (await db.RadioStations.Where(s => s.RadioTunerSourceId != null)
+                .Join(db.RadioReceptions, s => s.Id, r => r.StationId, (s, r) => new { Tuner = s.RadioTunerSourceId, r.Band, s.Id }).Distinct()
+                .GroupBy(r => new { r.Tuner, r.Band }).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct))
+            .ToDictionary(g => (g.Key.Tuner, g.Key.Band), g => g.Count);
         var tuners = (await db.RadioTunerSources.AsNoTracking().OrderBy(t => t.CreatedAt).ToListAsync(ct))
-            .Select(t => TunerResponse(t, radioQueue, pool)).ToList();
+            .Select(t => TunerResponse(t, radioQueue, pool, bands.GetValueOrDefault((t.Id, RadioBand.Fm)), bands.GetValueOrDefault((t.Id, RadioBand.Dab)),
+                logos.IsCollecting(t.Id))).ToList();
         return new RadioSourcesResponse(playlists, tuners, playlists.Any(p => p.Refreshing) || tuners.Any(t => t.Scanning));
     }
 
-    private static RadioTunerResponse TunerResponse(RadioTunerSource t, RadioQueue queue, RadioPool pool) => new(
+    private static RadioTunerResponse TunerResponse(RadioTunerSource t, RadioQueue queue, RadioPool pool, int fm = 0, int dab = 0, bool logos = false) => new(
         t.Id, t.Name, t.DeviceKey, t.DeviceName, pool.IsConnected(t.DeviceKey), t.ScanFm, t.ScanDab, t.StationCount, t.LastScanAt, t.LastError,
         queue.IsScanning(t.Id), queue.Progress(t.Id), RadioStore.Summary(t.ScanSummaryJson), pool.Describe(t.DeviceKey),
-        NetworkStick.Address(t.DeviceKey));
+        NetworkStick.Address(t.DeviceKey), fm, dab, logos);
 
     /// <summary>Whether rtl_tcp answers at an address; its key is what a radio tuner is then added (or moved) with.</summary>
     private static async Task<Results<Ok<RadioDeviceResponse>, ValidationProblem>> CheckNetworkStick(
@@ -342,13 +348,15 @@ public static class RadioEndpoints
     }
 
     private static async Task<Results<NoContent, NotFound, ValidationProblem>> AddStations(
-        Guid id, AddStationsRequest request, StroopwafelCastDbContext db, RadioQueue queue, RadioFinds finds, RadioStore store, CancellationToken ct)
+        Guid id, AddStationsRequest request, StroopwafelCastDbContext db, RadioQueue queue, RadioFinds finds, RadioStore store,
+        RadioLogoCollector logos, CancellationToken ct)
     {
         if (request.Stations is not { Count: > 0 } stations) return Invalid("stations", "Pick at least one station.");
         if (!await db.RadioTunerSources.AnyAsync(t => t.Id == id, ct)) return TypedResults.NotFound();
-        await queue.FinishAsync(id, ct); // it may still be waiting for logos
+        await queue.FinishAsync(id, ct);
         if (!await store.AddAsync(id, stations.ToHashSet(), ct)) return Invalid("stations", "The scan is too long ago. Scan again.");
         finds.Drop(id);
+        await logos.CollectAsync(id, ct);
         return TypedResults.NoContent();
     }
 

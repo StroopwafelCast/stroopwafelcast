@@ -28,13 +28,12 @@ public sealed class RadioInbox
 /// <summary>
 /// What a radio scan does with a tuner's stations (<see cref="FoundStation"/>). It updates the ones the tuner has: they keep their
 /// id across rescans (by code, then frequency or service, then name), so an admin's edits and logo stay. New ones wait in
-/// <see cref="RadioFinds"/> until an admin adds them. A scan never removes a station. Slideshow pictures go to <see cref="RadioLogos"/>.
+/// <see cref="RadioFinds"/> until an admin adds them. A scan never removes a station.
 /// </summary>
 public sealed class RadioStore(
     IDbContextFactory<StroopwafelCastDbContext> dbFactory,
     RadioInbox inbox,
     RadioFinds finds,
-    RadioLogos logos,
     RadioPool pool,
     TimeProvider time,
     ILogger<RadioStore> logger)
@@ -112,11 +111,6 @@ public sealed class RadioStore(
         finds.Update(sourceId, new RadioFound(entries, true, result.Problem));
         logger.LogInformation("Radio scan of {Tuner}: {Stations} stations (FM {Fm}, DAB+ {Dab}, both {Both})",
             source.Name, entries.Count, summary.Fm, summary.Dab, both);
-
-        // Logos from the slideshow pictures the scan saw (we are the writer: applied now).
-        foreach (var (station, entry) in known)
-            foreach (var slide in entry.Slides) logos.Saw(station.Id, slide, queue: false);
-        await logos.ApplyAsync(ct);
     }
 
     /// <summary>Which of the tuner's stations each found one is; null for a new one.</summary>
@@ -136,7 +130,7 @@ public sealed class RadioStore(
     }
 
     /// <summary>
-    /// Adds the stations an admin picked from the last scan's list (<see cref="RadioFinds"/>), with their logos; ones the tuner
+    /// Adds the stations an admin picked from the last scan's list (<see cref="RadioFinds"/>); ones the tuner
     /// has already are left alone. False when there is no list any more.
     /// </summary>
     public async Task<bool> AddAsync(Guid sourceId, IReadOnlyCollection<string> keys, CancellationToken ct)
@@ -161,8 +155,6 @@ public sealed class RadioStore(
         source.StationCount = existing.Count + added.Count;
         await db.SaveChangesAsync(ct);
         logger.LogInformation("Radio: {Count} stations of {Tuner} added", added.Count, source.Name);
-        foreach (var (station, found) in added)
-            foreach (var slide in found.Slides) logos.Saw(station.Id, slide);
         return true;
     }
 

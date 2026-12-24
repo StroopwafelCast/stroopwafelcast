@@ -106,6 +106,20 @@ export function RadioPanel() {
     if (wasBusy.current && !busy) invalidateRadio(queryClient)
     wasBusy.current = busy
   }, [busy, queryClient])
+  // Logos come in after the stations.
+  const gettingLogos = !!sources.data?.tuners.some((t) => t.gettingLogos)
+  useEffect(() => {
+    if (!gettingLogos) return
+    const refresh = () => {
+      for (const path of ["/api/radio/admin/stations", "/api/radio/stations"])
+        void queryClient.invalidateQueries({ queryKey: ["get", path] })
+    }
+    const timer = setInterval(refresh, 3000)
+    return () => {
+      clearInterval(timer)
+      refresh()
+    }
+  }, [gettingLogos, queryClient])
 
   const [dialog, setDialog] = useState<{ source?: LivePlaylist } | null>(null)
   const [removing, setRemoving] = useState<{
@@ -253,9 +267,10 @@ export function RadioPanel() {
                 ) ?? []),
               ].join("\n"),
               count: plural(t.stationCount, "station"),
-              extra: t.summary
-                ? `FM ${t.summary.fm} · DAB+ ${t.summary.dab}`
-                : undefined,
+              extra:
+                t.fmStations && t.dabStations
+                  ? `FM ${t.fmStations} · DAB+ ${t.dabStations}`
+                  : undefined,
               lastRefreshAt: t.lastScanAt,
               lastError: t.lastError,
               busy: t.scanning ? (t.progress?.current ?? "Scanning…") : null,

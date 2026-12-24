@@ -176,7 +176,7 @@ public sealed class ChannelEditsTests : IAsyncLifetime
         var inbox = new RadioInbox();
         var finds = new RadioFinds(TimeProvider.System);
         var logos = new RadioLogos(_db, _paths, new LiveTvQueue(NullLogger<LiveTvQueue>.Instance), NullLogger<RadioLogos>.Instance);
-        var store = new RadioStore(_db, inbox, finds, logos, pool, TimeProvider.System, NullLogger<RadioStore>.Instance);
+        var store = new RadioStore(_db, inbox, finds, pool, TimeProvider.System, NullLogger<RadioStore>.Instance);
         async Task ScanAsync(string name)
         {
             finds.Start(tuner.Id);

@@ -290,6 +290,33 @@ public sealed class RadioPool(IRadioBackend backend, TimeProvider time, ILoggerF
         }
     }
 
+    /// <summary>
+    /// An ensemble's decoder, to read pictures from next to whoever listens; with <paramref name="tune"/>, a stick nobody uses is tuned
+    /// to it. Null while the stick does something else. Ask again every second: it holds nothing, so whoever wants the stick takes it.
+    /// </summary>
+    public async Task<DabDecoder?> BorrowAsync(string key, string channel, long frequency, bool tune, CancellationToken ct)
+    {
+        var stick = StickFor(key);
+        await stick.Gate.WaitAsync(ct);
+        try
+        {
+            if (stick.Taken is not null) return null;
+            if (stick.Window is DabWindow window && window.Channel == channel && !window.Decoder.Exited.IsCancellationRequested)
+            {
+                stick.IdleSince = Now;
+                return window.Decoder;
+            }
+            if (!tune || stick.Leases > 0) return null;
+            CloseWindow(stick);
+            stick.IdleSince = Now;
+            return OpenDab(stick, channel, frequency).Decoder;
+        }
+        finally
+        {
+            stick.Gate.Release();
+        }
+    }
+
     // ---- Scanning ---------------------------------------------------------------------------------------------------
 
     /// <summary>

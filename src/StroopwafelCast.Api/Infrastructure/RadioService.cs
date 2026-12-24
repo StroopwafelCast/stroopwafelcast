@@ -8,12 +8,14 @@ namespace StroopwafelCast.Api.Infrastructure;
 /// <summary>
 /// Keeps radio going: clears what an earlier run left (HLS folders), runs radio scans, looks for
 /// sticks every 10 s while a radio tuner exists (and hands the pool the sticks' stored frequency corrections, storing
-/// the ones it learned), and every second ends station streams nobody listens to and closes sticks nobody uses.
+/// the ones it learned), and every second ends station streams nobody listens to, looks for
+/// missing logos and closes sticks nobody uses.
 /// </summary>
 public sealed class RadioService(
     RadioHub hub,
     RadioPool pool,
     AntennaMeter meter,
+    RadioLogoCollector logos,
     RadioQueue queue,
     LiveTvQueue writer,
     IDbContextFactory<StroopwafelCastDbContext> dbFactory,
@@ -36,6 +38,7 @@ public sealed class RadioService(
                 try
                 {
                     hub.Sweep();
+                    await logos.TickAsync(ct);
                     await pool.SweepAsync();
                     if (DateTime.UtcNow >= nextDiscover)
                     {

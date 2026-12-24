@@ -54,6 +54,7 @@ public sealed class DabDecoder : IDisposable
     private readonly CancellationTokenSource _exited;
     private readonly IDisposable _subscription;
     private readonly bool _everyService;
+    private HashSet<int> _pictures = [];
     private bool _closed;
 
     private sealed class Station(bool plus, bool sound) : IDisposable
@@ -76,7 +77,7 @@ public sealed class DabDecoder : IDisposable
         }
     }
 
-    /// <param name="everyService">Read the texts and pictures of every station (the scan, for their logos), not only of the ones listened to.</param>
+    /// <param name="everyService">Read every station (the scan, for how their sound comes in), not only the ones listened to.</param>
     public DabDecoder(IIqSource source, string channel, bool everyService = false)
     {
         _everyService = everyService;
@@ -128,11 +129,22 @@ public sealed class DabDecoder : IDisposable
                     Remove(sid, station);
                     station = null;
                 }
-                if (station is null && _everyService) station = Add(sid, audio.Plus, sound: false);
+                if (station is null && (_everyService || _pictures.Contains(sid))) station = Add(sid, audio.Plus, sound: false);
                 if (station is not null) station.Decoder.SlideshowType = service.SlideshowType;
             }
             foreach (var (sid, station) in _stations)
                 if (station.HasSound && station.Listeners.RemoveAll(l => l.Stopped) > 0 && station.Listeners.Count == 0) Remove(sid, station);
+        }
+    }
+
+    /// <summary>The stations to read the pictures of as well, next to the ones listened to.</summary>
+    public void ReadPictures(HashSet<int> sids)
+    {
+        lock (_gate)
+        {
+            _pictures = sids;
+            foreach (var (sid, station) in _stations)
+                if (!station.HasSound && !_everyService && !sids.Contains(sid)) Remove(sid, station);
         }
     }
 

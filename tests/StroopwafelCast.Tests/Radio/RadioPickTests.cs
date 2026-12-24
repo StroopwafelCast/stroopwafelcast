@@ -29,8 +29,7 @@ public sealed class RadioPickTests : IAsyncLifetime
         var paths = new StroopwafelCastPaths(_dir);
         _db = new Factory(new DbContextOptionsBuilder<StroopwafelCastDbContext>().UseSqlite($"Data Source={paths.DatabaseFile}").Options);
         _pool = new RadioPool(new SimulatedRadioBackend(new SimulatedRadioSetup(), NullLoggerFactory.Instance), TimeProvider.System, NullLoggerFactory.Instance);
-        var logos = new RadioLogos(_db, paths, new LiveTvQueue(NullLogger<LiveTvQueue>.Instance), NullLogger<RadioLogos>.Instance);
-        _store = new RadioStore(_db, _inbox, _finds, logos, _pool, TimeProvider.System, NullLogger<RadioStore>.Instance);
+        _store = new RadioStore(_db, _inbox, _finds, _pool, TimeProvider.System, NullLogger<RadioStore>.Instance);
     }
 
     private sealed class Factory(DbContextOptions<StroopwafelCastDbContext> options) : IDbContextFactory<StroopwafelCastDbContext>

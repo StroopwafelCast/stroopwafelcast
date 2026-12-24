@@ -11397,6 +11397,11 @@ export interface components {
             summary: null | components["schemas"]["RadioScanSummary"];
             state: null | string;
             address: null | string;
+            /** Format: int32 */
+            fmStations: number;
+            /** Format: int32 */
+            dabStations: number;
+            gettingLogos: boolean;
         };
         /** @enum {unknown} */
         ReceptionQuality: "Good" | "Weak";

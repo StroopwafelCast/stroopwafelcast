@@ -119,30 +119,29 @@ public sealed class DabDecoderTests : IDisposable
     }
 
     [Fact]
-    public async Task A_scan_finds_the_stations_their_pictures_and_the_sticks_error()
+    public async Task A_scan_finds_the_stations_and_the_sticks_error()
     {
         await using var tuner = await _pool.TakeForScanAsync(Stick, Ct);
-        var result = await new RadioScanner(NullLogger<RadioScanner>.Instance).ScanAsync(tuner, fm: false, dab: true, new HashSet<int> { 0x4002 }, _ => { }, Ct);
+        var result = await new RadioScanner(NullLogger<RadioScanner>.Instance).ScanAsync(tuner, fm: false, dab: true, _ => { }, Ct);
         Assert.Null(result.Problem);
         var ensemble = Assert.Single(result.Dab);
         Assert.Equal(("6B", "Made up", 0x8001), (ensemble.Channel, ensemble.Label, ensemble.Id));
         Assert.Equal(14, ensemble.Snr, 2.0);
         Assert.Equal([(0x4001, "First", "News"), (0x4002, "Second", null)], ensemble.Services.OrderBy(s => s.Sid).Select(s => (s.Sid, s.Label, s.Pty)));
-        Assert.Equal(_slide, Assert.Single(ensemble.Services.Single(s => s.Sid == 0x4001).Slides!).Bytes);
         Assert.Equal(-3, _pool.CorrectionOf(Stick));
     }
 
     [Fact]
-    public async Task The_list_is_complete_before_the_pictures_and_a_stop_then_loses_nothing()
+    public async Task A_stop_when_the_list_is_complete_loses_nothing()
     {
         await using var tuner = await _pool.TakeForScanAsync(Stick, Ct);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         var told = new List<(int Stations, bool Complete)>();
-        var result = await new RadioScanner(NullLogger<RadioScanner>.Instance).ScanAsync(tuner, fm: false, dab: true, new HashSet<int>(), _ => { }, stop.Token,
+        var result = await new RadioScanner(NullLogger<RadioScanner>.Instance).ScanAsync(tuner, fm: false, dab: true, _ => { }, stop.Token,
             (soFar, complete) =>
             {
                 told.Add((soFar.Dab.Sum(e => e.Services.Count), complete));
-                if (complete) stop.CancelAfter(500);
+                if (complete) stop.Cancel();
             });
         Assert.False(result.Cancelled);
         Assert.Equal((2, true), told[^1]);

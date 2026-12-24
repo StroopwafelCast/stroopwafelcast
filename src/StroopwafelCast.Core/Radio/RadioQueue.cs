@@ -119,16 +119,12 @@ public sealed class RadioQueue(
     {
         string deviceKey;
         bool fm, dab;
-        HashSet<int> haveLogos;
         await using (var db = await dbFactory.CreateDbContextAsync(ct))
         {
             var source = await db.RadioTunerSources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == sourceId, ct);
             if (source is null) return;
             (deviceKey, fm, dab) = (source.DeviceKey, source.ScanFm, source.ScanDab);
             pool.Known(deviceKey, source.FrequencyCorrectionPpm);
-            haveLogos = (await db.RadioStations.AsNoTracking()
-                .Where(s => s.RadioTunerSourceId == sourceId && s.LogoImageId != null && s.ServiceId != null)
-                .Select(s => s.ServiceId!.Value).ToListAsync(ct)).ToHashSet();
         }
         RadioScanResult result;
         try
@@ -141,7 +137,7 @@ public sealed class RadioQueue(
                 logger.LogWarning("Radio scan: {Problem}", problem);
                 dab = false;
             }
-            result = await scanner.ScanAsync(tuner, fm, dab, haveLogos, p => _progress[sourceId] = p, ct,
+            result = await scanner.ScanAsync(tuner, fm, dab, p => _progress[sourceId] = p, ct,
                 (soFar, complete) => finds.Update(sourceId, new RadioFound(FoundStation.Of(soFar), complete, null)));
             if (DabSound.Problem is { } dabProblem && result.Problem is null && !result.Fm.Any()) result = result with { Problem = dabProblem };
         }
