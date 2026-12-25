@@ -31,14 +31,20 @@ public static class LiveTranscode
         ["-analyzeduration", "500000", "-probesize", "1000000", "-fpsprobesize", "0", "-f", "mpegts", "-i", "pipe:0"];
 
     /// <summary>
-    /// The teletext as an output of its own (MPEG-TS on stdout): ffmpeg gives it the same clock as the segments. When the
-    /// broadcast's clock jumps, ffmpeg corrects it once it sees that in the picture or the sound, a few teletext packets
-    /// later. Those would push the times of all later ones forward, so the filter gives a packet more than a minute off
-    /// the time of the one before it.
+    /// The channel's teletext as it is, on stdout, for <see cref="Hls.LiveSubtitles"/>. When the broadcast's clock jumps
+    /// more than 10 s, ffmpeg corrects all times from the next picture or sound on, so a few teletext packets before it
+    /// still have the new clock. Those would push the times of all later ones forward: the filter gives them the time of
+    /// the one before. A pause in the teletext looks the same at first, so times that go on normally for a second count again.
     /// </summary>
     private static IEnumerable<string> TeletextOutput(string map) =>
-        ["-map", map, "-c:s", "copy", "-bsf:s", "setts=ts='if(eq(N,0)+lte(abs(PTS-PREV_OUTPTS)*TB,60),PTS,PREV_OUTPTS+1)'",
+        ["-map", map, "-c:s", "copy", "-bsf:s", $"setts=ts='{TeletextTimes}'",
             .. SameStart, "-f", "mpegts", "-flush_packets", "1", "pipe:1"];
+
+    /// <summary>Register 0 holds the first time after a jump.</summary>
+    private const string TeletextTimes =
+        "if(eq(N,0)+lte(abs(PTS-PREV_OUTPTS)*TB,10),PTS,"
+        + "if(gt(abs(PTS-PREV_INPTS)*TB,10),st(0,PTS)*0+PREV_OUTPTS+1,"
+        + "if(gt((PTS-ld(0))*TB,1),PTS,PREV_OUTPTS+1)))";
 
     /// <summary>
     /// ffmpeg moves an output whose first time is below zero (a picture with B-frames, text sent before the picture), and

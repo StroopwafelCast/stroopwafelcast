@@ -42,8 +42,8 @@ public sealed partial class LiveSubtitlesStreamTests : IDisposable
         return null;
     }
 
-    /// <summary>A channel that sends its whole stream, drops, and sends it again.</summary>
-    private sealed class MadeUpChannel(string folder, ConversionHost host, byte[] stream)
+    /// <summary>A channel that sends a stream and then another one, after a lost signal or right away.</summary>
+    private sealed class MadeUpChannel(string folder, ConversionHost host, byte[] first, byte[] second, bool lost)
         : LiveConversion(folder, "Made up", host, new ConversionSettings(30, 8000, TimeSpan.FromSeconds(20)), queueItems: 256)
     {
         protected override string Origin => "from a test";
@@ -56,16 +56,19 @@ public sealed partial class LiveSubtitlesStreamTests : IDisposable
 
         private async Task SendAsync()
         {
-            await SendOnceAsync();
-            await Task.Delay(1500);
-            InputLost();
-            await Task.Delay(600);
-            InputBack();
-            await Task.Delay(600);
-            await SendOnceAsync();
+            await SendAsync(first);
+            if (lost)
+            {
+                await Task.Delay(1500);
+                InputLost();
+                await Task.Delay(600);
+                InputBack();
+                await Task.Delay(600);
+            }
+            await SendAsync(second);
         }
 
-        private async Task SendOnceAsync()
+        private async Task SendAsync(byte[] stream)
         {
             foreach (var chunk in stream.Chunk(188 * 50))
             {
@@ -94,7 +97,7 @@ public sealed partial class LiveSubtitlesStreamTests : IDisposable
         return errors;
     }
 
-    private async Task<byte[]> ChannelAsync(bool teletext)
+    private async Task<byte[]> ChannelAsync(bool teletext, int clock)
     {
         // Text from 5 to 7 s; an empty page every second besides.
         var pages = Enumerable.Range(0, 16).Where(s => s != 6)
@@ -104,19 +107,22 @@ public sealed partial class LiveSubtitlesStreamTests : IDisposable
         var path = Path.Combine(_dir, "channel.ts");
         await FfmpegAsync(["-nostdin", "-v", "error", "-f", "lavfi", "-i", "color=black:size=320x180:rate=25:d=16,drawbox=color=white:t=fill:enable='between(t,5,6.97)',format=yuv420p",
             "-f", "lavfi", "-i", "sine=f=440:r=48000:d=16", "-fix_teletext_pts", "0", "-i", text, "-map", "0:v", "-map", "1:a", .. teletext ? new[] { "-map", "2:s", "-c:s", "copy" } : [],
-            "-c:v", "libx264", "-preset", "veryfast", "-g", "25", "-c:a", "mp2", "-output_ts_offset", "80000", "-f", "mpegts", path]);
+            "-c:v", "libx264", "-preset", "veryfast", "-g", "25", "-c:a", "mp2", "-output_ts_offset", $"{clock}", "-f", "mpegts", path]);
         return await File.ReadAllBytesAsync(path, Ct);
     }
 
-    private async Task<MadeUpChannel> StartAsync(bool teletext)
+    /// <param name="jump">How far the broadcast's clock jumps halfway (s), without a lost signal; null: the signal is lost instead.</param>
+    private async Task<MadeUpChannel> StartAsync(bool teletext, int? jump = null)
     {
         if (_tools.FfmpegPath is null || FindFfmpeg() is null)
         {
             if (TestEnvironment.ToolsRequired) Assert.Fail("ffmpeg is missing (.tools/ffmpeg).");
             Assert.Skip("ffmpeg is missing (npm run get-ffmpeg).");
         }
+        var first = await ChannelAsync(teletext, 80_000);
+        var second = jump is { } seconds ? await ChannelAsync(teletext, 80_016 + seconds) : first;
         var channel = new MadeUpChannel(Path.Combine(_dir, "live"),
-            new ConversionHost(_tools, null!, new TranscodeSlots(), TimeProvider.System, NullLogger.Instance), await ChannelAsync(teletext));
+            new ConversionHost(_tools, null!, new TranscodeSlots(), TimeProvider.System, NullLogger.Instance), first, second, lost: jump is null);
         channel.Start();
         await channel.FirstSegment.WaitAsync(Ct);
         return channel;
@@ -132,48 +138,27 @@ public sealed partial class LiveSubtitlesStreamTests : IDisposable
             Assert.Contains("NAME=\"Dutch\"", await channel.TextAsync(LiveSubtitles.MasterName, Ct));
 
             // Both runs of the channel: the playlist has a break between them.
-            string[][] runs;
-            var clock = Stopwatch.StartNew();
-            do
-            {
-                await Task.Delay(200, Ct);
-                var playlist = await channel.TextAsync(LiveSubtitles.PlaylistName, Ct);
-                runs = playlist!.Split("#EXT-X-DISCONTINUITY\n").Select(r => r.Split('\n').Where(l => l.EndsWith(".vtt")).ToArray()).ToArray();
-            } while ((runs.Length < 2 || runs[1].Length < 6) && clock.Elapsed < TimeSpan.FromSeconds(30));
+            var runs = await RunsAsync(channel, r => r.Length == 2 && r[1].Length >= 6);
             Assert.Equal(2, runs.Length);
             Assert.True(channel.HasSubtitles);
+            foreach (var run in runs) await CompareAsync(channel, run, subtitles: 1);
+        }
+        finally
+        {
+            await channel.StopAsync("the test is done");
+        }
+    }
 
-            foreach (var run in runs)
-            {
-                // Where the picture is white, on the segments' own clock.
-                var whole = Path.Combine(_dir, "run.ts");
-                await using (var file = File.Create(whole))
-                    foreach (var name in run) await file.WriteAsync(await File.ReadAllBytesAsync(Path.Combine(channel.Folder, Path.ChangeExtension(name, ".ts")), Ct), Ct);
-                var found = await FfmpegAsync("-nostdin", "-v", "info", "-copyts", "-i", whole, "-an", "-vf", "blackdetect=d=0.2:pix_th=0.5", "-f", "null", "-");
-                var black = Black().Matches(found);
-                Assert.True(black.Count == 2, $"{run.Length} segments: {found}");
-                var (from, until) = (Seconds(black[0].Groups[2].Value), Seconds(black[1].Groups[1].Value));
-                Assert.Equal(2, until - from, 0.05);
-
-                // Where the subtitle is, from the WebVTT files as a player reads them.
-                var cues = new List<(double Start, double End, string Text)>();
-                foreach (var name in run)
-                {
-                    var vtt = await channel.TextAsync(name, Ct);
-                    var offset = long.Parse(MpegTs().Match(vtt!).Groups[1].Value, CultureInfo.InvariantCulture) / 90_000d;
-                    foreach (var cue in vtt!.Split("\n\n")[1..])
-                    {
-                        var lines = cue.Trim().Split('\n');
-                        var times = lines[0].Split(" --> ").Select(t => offset + TimeSpan.Parse(t, CultureInfo.InvariantCulture).TotalSeconds).ToArray();
-                        cues.Add((times[0], times[1], lines[1]));
-                    }
-                }
-                Assert.True(cues.Count > 0, $"No cues in {string.Join(' ', run)} (white from {from} to {until}).");
-                Assert.All(cues, c => Assert.Equal("<c.yellow>Licht!</c>", c.Text));
-                Assert.Equal(from, cues[0].Start, 0.05);
-                Assert.Equal(until, cues[^1].End, 0.05);
-                foreach (var (one, next) in cues.Zip(cues.Skip(1))) Assert.Equal(one.End, next.Start, 0.002); // cut at a segment, without a gap
-            }
+    [Theory]
+    [InlineData(30)]
+    [InlineData(-60)]
+    public async Task A_subtitle_shows_with_its_picture_after_the_clock_jumped(int jump)
+    {
+        var channel = await StartAsync(teletext: true, jump);
+        try
+        {
+            var runs = await RunsAsync(channel, r => r[0].Length >= 14);
+            await CompareAsync(channel, Assert.Single(runs), subtitles: 2);
         }
         finally
         {
@@ -188,6 +173,56 @@ public sealed partial class LiveSubtitlesStreamTests : IDisposable
         Assert.False(channel.HasTeletext);
         Assert.Null(await channel.TextAsync(LiveSubtitles.MasterName, Ct));
         await channel.StopAsync("the test is done");
+    }
+
+    /// <summary>The names of the subtitle files in the playlist, for each ffmpeg, once there are enough.</summary>
+    private static async Task<string[][]> RunsAsync(MadeUpChannel channel, Func<string[][], bool> enough)
+    {
+        var clock = Stopwatch.StartNew();
+        while (true)
+        {
+            await Task.Delay(200, Ct);
+            var playlist = await channel.TextAsync(LiveSubtitles.PlaylistName, Ct);
+            var runs = playlist!.Split("#EXT-X-DISCONTINUITY\n").Select(r => r.Split('\n').Where(l => l.EndsWith(".vtt")).ToArray()).ToArray();
+            if (enough(runs) || clock.Elapsed > TimeSpan.FromSeconds(30)) return runs;
+        }
+    }
+
+    private async Task CompareAsync(MadeUpChannel channel, string[] run, int subtitles)
+    {
+        // Where the picture is white, on the segments' own clock.
+        var whole = Path.Combine(_dir, "run.ts");
+        await using (var file = File.Create(whole))
+            foreach (var name in run) await file.WriteAsync(await File.ReadAllBytesAsync(Path.Combine(channel.Folder, Path.ChangeExtension(name, ".ts")), Ct), Ct);
+        var found = await FfmpegAsync("-nostdin", "-v", "info", "-copyts", "-i", whole, "-an", "-vf", "blackdetect=d=0.2:pix_th=0.5", "-f", "null", "-");
+        var black = Black().Matches(found);
+        Assert.True(black.Count == subtitles + 1, $"{run.Length} segments: {found}");
+
+        // Where the subtitles are, from the WebVTT files as a player reads them.
+        var cues = new List<(double Start, double End, string Text)>();
+        foreach (var name in run)
+        {
+            var vtt = await channel.TextAsync(name, Ct);
+            var offset = long.Parse(MpegTs().Match(vtt!).Groups[1].Value, CultureInfo.InvariantCulture) / 90_000d;
+            foreach (var cue in vtt!.Split("\n\n")[1..])
+            {
+                var lines = cue.Trim().Split('\n');
+                var times = lines[0].Split(" --> ").Select(t => offset + TimeSpan.Parse(t, CultureInfo.InvariantCulture).TotalSeconds).ToArray();
+                cues.Add((times[0], times[1], lines[1]));
+            }
+        }
+        Assert.All(cues, c => Assert.Equal("<c.yellow>Licht!</c>", c.Text));
+
+        for (var i = 0; i < subtitles; i++)
+        {
+            var (from, until) = (Seconds(black[i].Groups[2].Value), Seconds(black[i + 1].Groups[1].Value));
+            Assert.Equal(2, until - from, 0.05);
+            var here = cues.Where(c => c.End > from - 3 && c.Start < until + 3).ToList();
+            Assert.True(here.Count > 0, $"No cues from {from} to {until}, only {string.Join(' ', cues)}.");
+            Assert.Equal(from, here[0].Start, 0.05);
+            Assert.Equal(until, here[^1].End, 0.05);
+            foreach (var (one, next) in here.Zip(here.Skip(1))) Assert.Equal(one.End, next.Start, 0.002); // cut at a segment, without a gap
+        }
     }
 
     private static double Seconds(string value) => double.Parse(value, CultureInfo.InvariantCulture);
