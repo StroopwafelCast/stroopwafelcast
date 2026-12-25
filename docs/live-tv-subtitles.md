@@ -14,7 +14,7 @@ Channels can send subtitles as teletext (in the Netherlands page 888). Stroopwaf
   - `X-TIMESTAMP-MAP` has the time of the first picture in the segment.
   - A subtitle that goes on is cut at the end of the segment and continues in the next file. `addCues` in the web player joins the parts.
   - For the newest segment, the server waits until the teletext is past its end (at most 5 s). A copied channel can send its text up to a second after its picture, so directly after a cold start a subtitle can come late there.
-- **The menu:** many channels have teletext without subtitles, so the track alone does not say that there are any. `subtitles` in the play info and in `GET /api/livetv/channels/{id}/signal` is true after the first subtitle page. The web player shows its Subtitles menu then, and remembers on or off for all channels (`stroopwafelcast.live.subtitles`). **C** turns them on and off.
+- **The menu:** many channels have teletext without subtitles, so the track alone does not say that there are any. `subtitles` in the play info and in `GET /api/livetv/channels/{id}/signal` is true after the first subtitle page (feature `live-subtitles` for apps). The web player shows its Subtitles menu then, and remembers on or off for all channels (`stroopwafelcast.live.subtitles`). **C** turns them on and off.
 - **iPhone:** its own HLS player gets the same track and draws it itself.
 - **hls.js** sets its own choice (off) directly after `SUBTITLE_TRACKS_UPDATED`. So the engine applies the choice of the viewer again after that event.
 - **Recordings** have no text subtitles yet. As broadcast keeps the teletext stream ([recording](tv-recording.md)).
