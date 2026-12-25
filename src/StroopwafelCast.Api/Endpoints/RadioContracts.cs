@@ -1,6 +1,7 @@
 using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.LiveTv;
 using StroopwafelCast.Core.Radio;
+using StroopwafelCast.Core.Radio.Sdr;
 
 namespace StroopwafelCast.Api.Endpoints;
 
@@ -65,14 +66,17 @@ public sealed record RadioSleepRequest(string Viewer, int? Seconds);
 
 public sealed record NavigationResponse(bool LiveTv, bool Radio, bool MusicApps, bool ListenBrainz);
 
-/// <summary><c>Usb3</c>: the stick is in a USB 3 port, which can weaken the signal.</summary>
-public sealed record RadioDeviceResponse(string Key, string Name, bool Added, bool Usb3);
+/// <summary>
+/// <c>Usb3</c>: the stick is in a USB 3 port, which can weaken the signal. <c>Dab</c>: it can receive DAB+, which a radio on
+/// another device can be too narrow for.
+/// </summary>
+public sealed record RadioDeviceResponse(string Key, string Name, bool Added, bool Usb3, bool Dab = true);
 
 /// <summary>Sticks found now, and why none can be used or DAB+ can't be decoded (missing librtlsdr or libfaad2).</summary>
 public sealed record RadioDevicesResponse(IReadOnlyList<RadioDeviceResponse> Devices, string? Problem, string? DabProblem);
 
-/// <summary>Where rtl_tcp runs with a stick: "192.168.1.20" or with a port.</summary>
-public sealed record NetworkStickRequest(string? Address);
+/// <summary>Where a program shares a radio: "192.168.1.20" or with a port. Without <c>Program</c> it is rtl_tcp.</summary>
+public sealed record NetworkStickRequest(string? Address, NetworkStickKind? Program = null);
 
 public sealed record RadioTunerRequest(string? Name, string? DeviceKey, bool? Fm, bool? Dab, bool? AlwaysOn = null);
 
@@ -113,8 +117,9 @@ public sealed record RadioTunerResponse(
     RadioScanProgress? Progress,
     RadioScanSummary? Summary,
     string? State,
-    string? Address, // a stick on another device: "192.168.1.20:1234"
+    string? Address, // a radio on another device: "192.168.1.20:1234"
     int FmStations,
     int DabStations,
     bool GettingLogos,
-    bool AlwaysOn);
+    bool AlwaysOn,
+    NetworkStickKind? Program); // what shares it there; null for a stick in this server

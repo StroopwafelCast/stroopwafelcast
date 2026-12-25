@@ -104,12 +104,20 @@ public sealed class RadioPool(IRadioBackend backend, TimeProvider time, ILoggerF
         return _sticks.GetOrAdd(key, _ => new Stick(device));
     }
 
-    /// <summary>Connects to a stick on another device and leaves it again; throws <see cref="RadioTunerException"/> when that fails.</summary>
-    public async Task CheckAsync(string key)
+    /// <summary>
+    /// Connects to a stick on another device and leaves it again; throws <see cref="RadioTunerException"/> when that
+    /// fails. Returns whether it can receive DAB+.
+    /// </summary>
+    public async Task<bool> CheckAsync(string key)
     {
-        if (_sticks.TryGetValue(key, out var stick) && stick.Source is { Lost.IsCancellationRequested: false }) return;
-        await Task.Run(() => backend.Open(NetworkStick.Device(key)).Dispose());
+        if (_sticks.TryGetValue(key, out var stick) && stick.Source is { Lost.IsCancellationRequested: false } open) return open.CanDab;
+        var dab = await Task.Run(() =>
+        {
+            using var source = backend.Open(NetworkStick.Device(key));
+            return source.CanDab;
+        });
         _unreachable.TryRemove(key, out _);
+        return dab;
     }
 
     /// <summary>What a stick is doing, for the admin.</summary>
@@ -149,7 +157,7 @@ public sealed class RadioPool(IRadioBackend backend, TimeProvider time, ILoggerF
                         var window = OpenDab(stick, reception.Label, reception.FrequencyHz);
                         return Remember(stick, await DabInputAsync(stick, window, station, reception, now, ct));
                     }
-                    var fm = OpenFm(stick, Centre(reception.FrequencyHz, station.FmNeighbours ?? []));
+                    var fm = OpenFm(stick, reach => Centre(reception.FrequencyHz, station.FmNeighbours ?? [], reach));
                     return Remember(stick, FmInput(stick, fm, station, reception, now));
                 }
                 catch (StationUnavailableException ex) when (reception != order[^1])
@@ -174,19 +182,20 @@ public sealed class RadioPool(IRadioBackend backend, TimeProvider time, ILoggerF
     ];
 
     /// <summary>
-    /// An FM window's centre for a station: it must be 0.15–0.8 MHz from the centre; among those, the centre that also
+    /// An FM window's centre for a station: it must be 0.15 MHz to <paramref name="reach"/> from the centre; among those, the centre that also
     /// covers the most other known FM stations of this tuner (so they can play at the same time).
     /// </summary>
-    public static long Centre(long frequency, IReadOnlyList<long> neighbours)
+    public static long Centre(long frequency, IReadOnlyList<long> neighbours, double reach = FmReach)
     {
+        var middle = Math.Min(400_000, (FmDcGap + reach) / 2);
         var best = frequency + 300_000L;
         var bestScore = -1;
-        for (var offset = -(long)FmReach; offset <= FmReach; offset += 25_000)
+        for (var offset = -(long)reach / 25_000 * 25_000; offset <= reach; offset += 25_000)
         {
             if (Math.Abs(offset) < FmDcGap) continue;
             var centre = frequency - offset;
-            var score = neighbours.Count(n => Math.Abs(n - centre) is var d && d >= FmDcGap && d <= FmReach) * 4
-                        - (int)(Math.Abs(Math.Abs(offset) - 400_000) / 100_000); // all else equal: away from both edges
+            var score = neighbours.Count(n => Math.Abs(n - centre) is var d && d >= FmDcGap && d <= reach) * 4
+                        - (int)(Math.Abs(Math.Abs(offset) - middle) / 100_000); // all else equal: away from both edges
             if (score <= bestScore) continue;
             bestScore = score;
             best = centre;
@@ -194,13 +203,14 @@ public sealed class RadioPool(IRadioBackend backend, TimeProvider time, ILoggerF
         return best;
     }
 
-    private FmWindow OpenFm(Stick stick, long centre)
+    private FmWindow OpenFm(Stick stick, Func<double, long> centreFor)
     {
         var source = OpenSource(stick);
+        var centre = centreFor(source.FmReach);
         source.SetGain(FmGain);
         Correct(stick, source);
         source.Tune(centre, FmRate);
-        var window = new FmWindow(centre);
+        var window = new FmWindow(centre, source.FmReach);
         stick.Window = window;
         _logger.LogInformation("Radio: {Device} on FM around {Centre} MHz", stick.Device.Name, (centre / 1e6).ToString("0.000", CultureInfo.InvariantCulture));
         return window;
@@ -351,7 +361,7 @@ public sealed class RadioPool(IRadioBackend backend, TimeProvider time, ILoggerF
             if (there) return;
             CloseWindow(stick);
             if (DabChannels.At(frequency) is { } channel) OpenDab(stick, channel, frequency);
-            else OpenFm(stick, frequency);
+            else OpenFm(stick, _ => frequency);
         }
         finally
         {
@@ -483,11 +493,11 @@ public sealed class RadioPool(IRadioBackend backend, TimeProvider time, ILoggerF
         };
     }
 
-    public sealed class FmWindow(long centre)
+    public sealed class FmWindow(long centre, double reach = FmReach)
     {
         public long Centre { get; } = centre;
 
-        public bool Fits(long frequency) => Math.Abs(frequency - Centre) is var d && d >= FmDcGap && d <= FmReach;
+        public bool Fits(long frequency) => Math.Abs(frequency - Centre) is var d && d >= FmDcGap && d <= reach;
     }
 
     public sealed record DabWindow(string Channel, long Frequency, DabDecoder Decoder);

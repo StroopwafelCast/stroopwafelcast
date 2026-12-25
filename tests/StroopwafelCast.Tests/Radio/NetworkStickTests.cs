@@ -27,6 +27,17 @@ public sealed class NetworkStickTests
         if (key is not null) Assert.True(NetworkStick.IsKey(key));
     }
 
+    [Fact]
+    public void Each_program_has_its_own_keys()
+    {
+        var key = NetworkStick.KeyOf("attic.test", NetworkStickKind.SpyServer);
+        Assert.Equal("spyserver:attic.test:5555", key);
+        Assert.Equal(NetworkStickKind.SpyServer, NetworkStick.KindOf(key));
+        Assert.Equal(NetworkStickKind.RtlTcp, NetworkStick.KindOf("rtltcp:attic.test:1234"));
+        Assert.Equal("attic.test:5555", NetworkStick.Address(key!));
+        foreach (var other in new[] { null, "", "usb:1", "spyserver:", "spyserver:attic.test", "spyserver:ATTIC.test:5555" }) Assert.Null(NetworkStick.KindOf(other));
+    }
+
     private static (TcpListener Listener, RadioDevice Device) Listen()
     {
         var listener = new TcpListener(IPAddress.Loopback, 0);

@@ -17,6 +17,10 @@ import {
   AntennaDrawing,
 } from "@/components/admin/antenna-drawing"
 import { ScanView } from "@/components/admin/radio-scan-view"
+import {
+  RADIO_SERVERS,
+  type RadioProgram,
+} from "@/components/admin/radio-servers"
 import { Icon } from "@/components/icon"
 import { SignalBars } from "@/components/live/signal-bars"
 import { Badge } from "@/components/ui/badge"
@@ -50,20 +54,20 @@ const BANDS_TEXT: Record<Bands, string> = {
 }
 
 /**
- * Administration → Radio → Add ▾ → RTL-SDR stick or RTL-TCP server: the stick or the
+ * Administration → Radio → Add ▾ → RTL-SDR stick or one of the servers: the stick or the
  * address, the bands, the antenna, placing it with a live signal, the scan. With `tuner` (its Antenna setup): from the
  * antenna on, then a new scan; with `scan` too, from the list of a scan that was started.
  */
 export function RadioTunerWizard({
   tuner,
   scan: scanned = false,
-  server = false,
+  server,
   onClose,
 }: {
   tuner?: RadioTuner
   scan?: boolean
-  /** Adds an RTL-TCP server instead of a stick in this server. */
-  server?: boolean
+  /** Adds a radio that this program shares, instead of a stick in this server. */
+  server?: RadioProgram
   onClose: () => void
 }) {
   const queryClient = useQueryClient()
@@ -75,15 +79,19 @@ export function RadioTunerWizard({
   const [added, setAdded] = useState<string | null>(tuner?.id ?? null)
   const [picked, setPicked] = useState<string | null>(null)
   const [address, setAddress] = useState("")
-  const [name, setName] = useState(server ? "RTL-TCP" : "RTL-SDR")
+  const [name, setName] = useState(
+    server ? RADIO_SERVERS[server].name : "RTL-SDR"
+  )
   const [pickedBands, setPickedBands] = useState<Bands>("both")
   const [antenna, setAntenna] = useState<Antenna | null>(null)
 
-  // Whether rtl_tcp answers there: checked on leaving the field, and by Next when that hasn't happened or failed.
+  // Whether a radio is shared there: checked on leaving the field, and by Next when that hasn't happened or failed.
   const connect = useMutation({
     mutationFn: (address: string) =>
       unwrap(
-        fetchClient.POST("/api/radio/tuners/network", { body: { address } })
+        fetchClient.POST("/api/radio/tuners/network", {
+          body: { address, program: server },
+        })
       ),
   })
   // Next was pressed while it was still checking (its click also leaves the field): go on once it answers.
@@ -102,7 +110,11 @@ export function RadioTunerWizard({
   const choice = picked ?? (free.length === 1 ? free[0].key : null)
   const deviceKey =
     tuner?.deviceKey ?? (server ? (connect.data?.key ?? null) : choice)
-  const dabProblem = tuner ? null : devices.data?.dabProblem
+  const dabProblem = tuner
+    ? null
+    : connect.data?.dab === false
+      ? "This radio can't receive DAB+: it takes in too little at once."
+      : devices.data?.dabProblem
   const bands: Bands = tuner
     ? tuner.fm && tuner.dab
       ? "both"
@@ -170,7 +182,7 @@ export function RadioTunerWizard({
   }[step]
   const title = {
     stick: "Add RTL-SDR stick",
-    server: "Add RTL-TCP server",
+    server: server ? `Add ${RADIO_SERVERS[server].title}` : "",
     bands: "What do you want to receive?",
     antenna: "Which antenna do you have?",
     place: "Place the antenna",
@@ -265,34 +277,8 @@ export function RadioTunerWizard({
           </>
         )}
 
-        {step === "server" && (
+        {step === "server" && server && (
           <>
-            <ol className="flex list-decimal flex-col gap-2 pl-4 text-xs marker:text-muted-foreground">
-              <li>
-                <span className="font-medium">
-                  Install <code>rtl-sdr</code> on that device
-                </span>
-                <span className="block text-muted-foreground">
-                  On Debian, Ubuntu or a Raspberry Pi:{" "}
-                  <code>sudo apt install rtl-sdr</code>
-                </span>
-              </li>
-              <li>
-                <span className="font-medium">
-                  Plug the stick in, and run <code>rtl_tcp -a 0.0.0.0</code>
-                </span>
-                <span className="block text-muted-foreground">
-                  It has no password, so use it only in your home network.
-                </span>
-              </li>
-              <li>
-                <span className="font-medium">Use a network cable</span>
-                <span className="block text-muted-foreground">
-                  It sends about 33 Mbit/s while someone listens. Wi-Fi often
-                  can&apos;t keep that up.
-                </span>
-              </li>
-            </ol>
             <Field data-invalid={connect.isError || undefined}>
               <div className="flex items-center justify-between gap-2">
                 <FieldLabel htmlFor="radio-tuner-address">Address</FieldLabel>

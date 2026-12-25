@@ -148,14 +148,15 @@ public sealed class AntennaMeter(RadioPool pool, ILogger<AntennaMeter> logger) :
 
     private static async Task MeasureAsync(Session session, RadioPool.ScanTuner tuner, CancellationToken ct)
     {
-        // Every retune of a stick on another device costs a second: one ensemble there.
+        // Every retune through rtl_tcp costs a second: one ensemble there.
         var ensembleCount = tuner.Source is RtlTcpSource ? 1 : DabEnsembles;
         FmTarget? fm = null;
         List<DabTarget> dab = [];
         var ensembles = new List<(string Channel, long Hz, double Snr)>();
         var nextDab = 0;
         int fmProgress = 0, dabProgress = 0;
-        bool fmMissed = false, dabMissed = false;
+        var canDab = tuner.Source.CanDab;
+        bool fmMissed = false, dabMissed = !canDab;
 
         void Publish()
         {
@@ -189,7 +190,7 @@ public sealed class AntennaMeter(RadioPool pool, ILogger<AntennaMeter> logger) :
                 fmMissed = fm is null;
                 Publish();
             }
-            if (session.Dab && dab.Count == 0)
+            if (session.Dab && canDab && dab.Count == 0)
             {
                 // In steps, so an FM station found before stays current meanwhile.
                 tuner.Source.SetGain(null);
@@ -214,18 +215,12 @@ public sealed class AntennaMeter(RadioPool pool, ILogger<AntennaMeter> logger) :
     private static async Task<FmTarget?> FindFmAsync(RadioPool.ScanTuner tuner, Action<int> progress, CancellationToken ct)
     {
         tuner.Source.SetGain(RadioPool.FmGain);
-        var windows = RadioScanner.FmWindows();
-        var spectrum = new Dictionary<long, double>();
-        for (var w = 0; w < windows.Count; w++)
-        {
-            var iq = await tuner.CaptureAsync(windows[w], RadioPool.FmRate, 0.25, ct);
-            foreach (var (f, db) in RadioScanner.ChannelPowers(iq, windows[w], RadioPool.FmRate))
-                spectrum[f] = Math.Max(spectrum.GetValueOrDefault(f, double.NegativeInfinity), db);
-            progress((w + 1) * 100 / windows.Count);
-        }
+        var windows = RadioScanner.FmWindows(tuner.Source.FmReach).Count;
+        var spectrum = await RadioScanner.FmSpectrumAsync(tuner, (w, _) => progress(w * 100 / windows), ct);
+        progress(100);
         foreach (var (frequency, _) in RadioScanner.Peaks(spectrum).OrderByDescending(p => p.Db).Take(FmCandidates))
         {
-            var target = new FmTarget(frequency);
+            var target = new FmTarget(frequency, tuner.Source.FmReach);
             await target.MeasureAsync(tuner, ct);
             if (target.Stereo) return target;
         }
@@ -242,10 +237,10 @@ public sealed class AntennaMeter(RadioPool pool, ILogger<AntennaMeter> logger) :
         return new AntennaSignal(label, level, percent, Math.Max(percent, last?.BestPercent ?? 0));
     }
 
-    private sealed class FmTarget(long frequency)
+    private sealed class FmTarget(long frequency, double reach)
     {
-        private readonly long _centre = RadioPool.Centre(frequency, []);
-        private readonly FmReceiver _receiver = new(frequency - RadioPool.Centre(frequency, []), RadioPool.FmRate);
+        private readonly long _centre = RadioPool.Centre(frequency, [], reach);
+        private readonly FmReceiver _receiver = new(frequency - RadioPool.Centre(frequency, [], reach), RadioPool.FmRate);
         private readonly List<byte> _pcm = [];
 
         public bool Stereo => _receiver.Stereo;

@@ -17,7 +17,7 @@ service on Windows, and plays in the browser: on a computer, a phone or a TV.
   tvheadend server, or a DVB-T/T2/C tuner stick.
 - **Recording:** a programme or a whole series, straight from the TV guide.
 - **Radio:** internet stations, and FM and DAB+ with an RTL-SDR stick, in the server or on
-  another device in your network.
+  another device in your network. SpyServer and SoapySDR servers work too.
 - **Music:** artists, albums and songs from your files' tags, artist pictures and bios, synced lyrics, playlists, even
   loudness between songs, play history to ListenBrainz, and the OpenSubsonic API for phone music apps (Amperfy,
   Symfonium, …).
