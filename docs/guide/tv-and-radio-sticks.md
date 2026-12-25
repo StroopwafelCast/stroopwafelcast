@@ -36,8 +36,8 @@ These are the low-cost, generic radio sticks (RTL2832U).
 6. Select **Scan for stations**. The stations appear in a list while the scan runs. Keep the window open.
 7. Select the stations that you want, or **Select all**. Then select **Add**.
 
-The list has only the stations that come in well. If a station is missing, select **Adjust antenna**, move the antenna and
-scan again.
+The list has only the stations that come in well. A line under it says how many stations are too weak. To get them, select
+**Adjust antenna**, move the antenna and scan again.
 
 > [!TIP]
 > Connect the stick to a USB 2 port, which is usually black. A USB 3 port, which is often blue, can weaken the signal a lot,

@@ -18,11 +18,14 @@ public sealed record DeviceResponse(Guid Id, string? Name, DeviceKind Kind, stri
 /// <param name="Mine">The administrator's own account.</param>
 public sealed record NewSignIn(Guid Id, string Person, bool Mine, string? Device, string Address, DateTime At);
 
+/// <summary>The new sign-ins whose notice an administrator closed, by their <c>Id</c>.</summary>
+public sealed record SeenSignInsRequest(IReadOnlyList<Guid>? Ids);
+
 /// <summary>Everyone's own devices, and the notices of new sign-ins for administrators (docs/devices.md).</summary>
 public static class DeviceEndpoints
 {
-    /// <summary>The most notices at once, so nobody can fill a screen with them.</summary>
-    private const int MaxNotices = 3;
+    /// <summary>The most new sign-ins at once. The web app shows them as one notice.</summary>
+    private const int MaxNotices = 100;
     private static readonly TimeSpan NoticeFor = TimeSpan.FromDays(7);
 
     public static void MapDeviceEndpoints(this IEndpointRouteBuilder auth)
@@ -30,6 +33,7 @@ public static class DeviceEndpoints
         auth.MapGet("/devices", ListAsync).RequireAuthorization();
         auth.MapDelete("/devices/{id:guid}", EndAsync).RequireAuthorization();
         auth.MapGet("/sign-ins", NewSignInsAsync).RequireAuthorization(Policies.Admin);
+        auth.MapPost("/sign-ins/seen", AllSeenAsync).RequireAuthorization(Policies.Admin);
         auth.MapPost("/sign-ins/{id:guid}/seen", SeenAsync).RequireAuthorization(Policies.Admin);
     }
 
@@ -50,8 +54,10 @@ public static class DeviceEndpoints
     /// New sign-ins of the last days that this administrator has not closed. Not those this very device made: it signed
     /// in itself, or approved the code.
     /// </summary>
-    private static async Task<List<NewSignIn>> NewSignInsAsync(ClaimsPrincipal principal, StroopwafelCastDbContext db, TimeProvider time, CancellationToken ct)
+    private static async Task<List<NewSignIn>> NewSignInsAsync(
+        ClaimsPrincipal principal, StroopwafelCastDbContext db, SignInSettingsStore settings, TimeProvider time, CancellationToken ct)
     {
+        if ((await settings.GetAsync(ct)).Notices == NewSignInNotices.Never) return [];
         var (me, here) = (principal.GetUserId(), Devices.Of(principal));
         var since = time.GetUtcNow().UtcDateTime - NoticeFor;
         var found = await db.Devices.AsNoTracking()
@@ -71,6 +77,15 @@ public static class DeviceEndpoints
         var me = principal.GetUserId();
         if (!await db.Devices.AnyAsync(d => d.Id == id, ct)) return TypedResults.NotFound();
         await db.Database.ExecuteSqlAsync($"INSERT OR IGNORE INTO SeenSignIns (UserId, DeviceId) VALUES ({me}, {id})", ct);
+        return TypedResults.NoContent();
+    }
+
+    /// <summary>The same for several at once: the web app shows them as one notice.</summary>
+    private static async Task<NoContent> AllSeenAsync(SeenSignInsRequest request, ClaimsPrincipal principal, StroopwafelCastDbContext db, CancellationToken ct)
+    {
+        var (me, ids) = (principal.GetUserId(), request.Ids ?? []);
+        foreach (var id in await db.Devices.Where(d => ids.Contains(d.Id)).Select(d => d.Id).ToListAsync(ct))
+            await db.Database.ExecuteSqlAsync($"INSERT OR IGNORE INTO SeenSignIns (UserId, DeviceId) VALUES ({me}, {id})", ct);
         return TypedResults.NoContent();
     }
 

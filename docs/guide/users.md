@@ -71,7 +71,8 @@ To see where you are signed in, open the menu under your name → **Account** �
 device and when it was last used. Select **Sign out** to sign a device out immediately. It stays in the list under
 **Signed out** for one year. If you do not know a device, sign it out and change your password.
 
-- Administrators get a notice when someone signs in on a new device.
+- Administrators get a notice when someone signs in on a new device from outside your network. To get it always or never,
+  go to Administration → **Users** → **Security**.
 - To sign a person out on all their devices, go to Administration → **Users** → **⋯** → **Sign out everywhere…**.
 - Music apps are not in the list, because they use their own app password.
 

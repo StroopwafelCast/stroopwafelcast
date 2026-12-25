@@ -170,6 +170,30 @@ export function SignInPanel({ view }: { view: "settings" | "failed" }) {
               },
             ]}
           />
+          <Choice
+            legend="Notices of new devices"
+            value={settings.notices ?? "Outside"}
+            disabled={save.isPending}
+            onChange={(notices) => save.mutate({ ...settings, notices })}
+            options={[
+              {
+                value: "Outside",
+                label: "Outside your network",
+                about:
+                  "Administrators see when someone signs in on a new device away from your network.",
+              },
+              {
+                value: "Always",
+                label: "Always",
+                about: "Also for new devices on your network.",
+              },
+              {
+                value: "Never",
+                label: "Never",
+                about: "Nobody gets a notice.",
+              },
+            ]}
+          />
         </div>
       </div>
     )

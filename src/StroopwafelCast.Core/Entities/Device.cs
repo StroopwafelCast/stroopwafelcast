@@ -38,7 +38,7 @@ public sealed class Device
     /// <summary>The device whose user approved the code this one signed in with.</summary>
     public Guid? ApprovedBy { get; set; }
 
-    /// <summary>This person had not signed in on it before: administrators get a notice.</summary>
+    /// <summary>Administrators get a notice: this person had not signed in on it before, and the settings asked for one.</summary>
     public bool IsNew { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime LastUsedAt { get; set; } = DateTime.UtcNow;

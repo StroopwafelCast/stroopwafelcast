@@ -38,6 +38,7 @@ public sealed class FoundStation
     public int? ServiceId { get; private init; }
     public string? Group { get; private set; }
     public List<FoundReception> Receptions { get; } = [];
+    public bool Plays => Receptions.Any(r => r.Plays);
 
     /// <summary>What the station is known by over scans, also in the list to pick from: <c>pi:8201</c> or <c>fm:98900000</c>.</summary>
     public string Key => ServiceId is { } sid ? $"pi:{sid:X4}" : $"fm:{_fmFrequency}";
@@ -81,7 +82,11 @@ public sealed class FoundStation
 
 /// <summary>What a tuner's scan found so far, for the admin to pick from.</summary>
 /// <param name="Complete">Every channel was looked at.</param>
-public sealed record RadioFound(IReadOnlyList<FoundStation> Stations, bool Complete, string? Problem);
+public sealed record RadioFound(IReadOnlyList<FoundStation> Stations, bool Complete, string? Problem)
+{
+    /// <summary>Stations that are there, but don't come in well enough for the list.</summary>
+    public int TooWeak => Stations.Count(s => !s.Plays);
+}
 
 /// <summary>The stations each tuner's scan found, to pick from.</summary>
 public sealed class RadioFinds(TimeProvider time) : ScanFinds<RadioFound>(time, new RadioFound([], false, null));
