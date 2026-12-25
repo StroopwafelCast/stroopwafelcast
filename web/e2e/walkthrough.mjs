@@ -2054,10 +2054,7 @@ if (
 // Nothing is added until someone picks; the picks survive a reload.
 if ((await liveApi("/api/livetv/channels")).some((c) => c.source === "Tuner"))
   throw new Error("the scan added channels by itself")
-await tunerDialog
-  .getByTestId("scan-item")
-  .filter({ hasText: "Drie" })
-  .click()
+await tunerDialog.getByTestId("scan-item").filter({ hasText: "Drie" }).click()
 await page.reload()
 await tunerDialog.getByRole("button", { name: "Add 1 channel" }).waitFor()
 await tunerDialog
@@ -2143,6 +2140,31 @@ await playingChannel("Een")
 step(
   "tuner: Een plays converted with four signal bars; back 10 s, live again, pause and play"
 )
+
+// Een's teletext has subtitles, in the colours of the speakers; C turns them off and on.
+await page.mouse.move(600, 410)
+await page.getByRole("button", { name: "Subtitles" }).click()
+await page.getByRole("menuitemradio", { name: "Dutch" }).click()
+const liveCue = page
+  .getByTestId("subtitle-cue")
+  .filter({ hasText: /^Dit is seconde \d+\.\s*Tot de vierde\.$/ })
+await liveCue.locator("span.text-yellow-300").waitFor({ timeout: 15_000 })
+await shot("43-tuner-subtitles")
+const subtitlesKept = () =>
+  page.evaluate(() => localStorage.getItem("stroopwafelcast.live.subtitles"))
+await page.keyboard.press("c")
+await liveCue.waitFor({ state: "detached", timeout: 1000 })
+if ((await subtitlesKept()) !== "off")
+  throw new Error("C didn't turn the live subtitles off")
+// On again, also for the next time someone watches.
+await page.keyboard.press("c")
+await liveCue.waitFor({ timeout: 15_000 })
+await page.reload()
+await playingChannel("Een")
+await liveCue.waitFor({ timeout: 15_000 })
+await page.keyboard.press("c")
+await liveCue.waitFor({ state: "detached", timeout: 1000 })
+step("tuner: subtitles from teletext, with C, and still on after a reload")
 
 // Recording (M13): Record in the live player holds Een's conversion; the Recordings view shows it; Stop keeps what's
 // there, and the recording plays like a film. Nothing kept free: CI runners have under the default 10 GB.
@@ -2274,6 +2296,12 @@ if (
   throw new Error(`Een's stream: ${JSON.stringify(tunerStreams)}`)
 await other.goto(BASE + `/live/${ch.Twee.id}`)
 await playingChannel("Twee", other)
+// Twee's page 888 isn't a subtitle page, so it has no Subtitles button.
+await other.waitForTimeout(3000)
+await other.mouse.move(600, 400)
+await other.getByRole("button", { name: "Guide" }).waitFor()
+if (await other.getByRole("button", { name: "Subtitles" }).count())
+  throw new Error("Twee has a Subtitles button")
 const tunerStates = (await liveApi("/api/livetv/sources")).tuners[0].tuners
 if (tunerStates.filter((t) => t.state === "Watching").length !== 1)
   throw new Error(

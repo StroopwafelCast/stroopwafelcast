@@ -1,7 +1,7 @@
 import type Hls from "hls.js"
 import type { ErrorData } from "hls.js"
 import workerUrl from "hls.js/dist/hls.worker.js?url"
-import type { Cue } from "@/components/player/subtitles"
+import { addCues, type Cue } from "@/components/player/subtitles"
 
 /**
  * Plays an HLS URL (StroopwafelCast's proxy) on a given <video>: hls.js (Chrome, Firefox, Edge, Android), or the browser's
@@ -114,12 +114,18 @@ function hlsEngine(
     events.onTracks(audio, [...subtitles, ...cc])
   }
 
-  const addCues = (key: string, parsed: VTTCue[]) => {
-    const list = cues.get(key) ?? []
-    for (const c of parsed)
-      if (!list.some((x) => x.start === c.startTime && x.text === c.text))
-        list.push({ start: c.startTime, end: c.endTime, text: c.text })
-    list.sort((a, b) => a.start - b.start)
+  const applyText = () => {
+    if (!hls) return
+    const subtitle = text?.startsWith("s") ? Number(text.slice(1)) : -1
+    hls.subtitleTrack = subtitle
+    hls.subtitleDisplay = subtitle >= 0
+  }
+
+  const receiveCues = (key: string, parsed: VTTCue[]) => {
+    const list = addCues(
+      cues.get(key) ?? [],
+      parsed.map((c) => ({ start: c.startTime, end: c.endTime, text: c.text }))
+    )
     const keepFrom = video.currentTime - KEEP_CUES_SECONDS
     const trimmed = list.filter((c) => c.end >= keepFrom)
     cues.set(key, trimmed)
@@ -174,6 +180,7 @@ function hlsEngine(
     load(url, options) {
       hls?.destroy()
       mediaRecovered = false
+      text = null
       cues.clear()
       captions.clear()
       const instance = new HlsClass({
@@ -191,7 +198,13 @@ function hlsEngine(
       instance.on(E.ERROR, onError)
       instance.on(E.MANIFEST_PARSED, reportTracks)
       instance.on(E.AUDIO_TRACKS_UPDATED, reportTracks)
-      instance.on(E.SUBTITLE_TRACKS_UPDATED, reportTracks)
+      instance.on(E.SUBTITLE_TRACKS_UPDATED, () => {
+        reportTracks()
+        // hls.js sets its own choice (off) right after this event, over the one just made from it.
+        queueMicrotask(() => {
+          if (hls === instance) applyText()
+        })
+      })
       instance.on(E.NON_NATIVE_TEXT_TRACKS_FOUND, (_, data) => {
         for (const t of data.tracks)
           if (t.kind === "captions" && t._id) captions.set(`c${t._id}`, t.label)
@@ -202,7 +215,7 @@ function hlsEngine(
           data.type === "captions"
             ? `c${data.track}`
             : `s${data.subtitleTrack?.id ?? 0}`
-        addCues(key, data.cues as VTTCue[])
+        receiveCues(key, data.cues as VTTCue[])
       })
       instance.on(E.LEVEL_LOADED, (_, data) =>
         events.onTimeline({
@@ -219,11 +232,7 @@ function hlsEngine(
     },
     setText(key) {
       text = key
-      if (hls) {
-        const subtitle = key?.startsWith("s") ? Number(key.slice(1)) : -1
-        hls.subtitleTrack = subtitle
-        hls.subtitleDisplay = subtitle >= 0
-      }
+      applyText()
       events.onCues(key ?? "", key ? (cues.get(key) ?? []) : [])
     },
     liveEdge: () => hls?.liveSyncPosition ?? null,
@@ -323,7 +332,9 @@ function nativeEngine(video: HTMLMediaElement, events: EngineEvents): Engine {
         video as unknown as { getStartDate?: () => Date }
       ).getStartDate?.()
       const ms = start?.getTime()
-      return ms != null && Number.isFinite(ms) ? ms + video.currentTime * 1000 : null
+      return ms != null && Number.isFinite(ms)
+        ? ms + video.currentTime * 1000
+        : null
     },
     destroy() {
       video.removeEventListener("error", onError)

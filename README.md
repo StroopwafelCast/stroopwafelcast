@@ -14,7 +14,7 @@ service on Windows, and plays in the browser: on a computer, a phone or a TV.
   Subtitles, chapters, seek previews and Skip intro come from your own files.
 - **Disc images:** plays Blu-ray and DVD `.iso` files, with the menus of DVDs.
 - **Live TV:** bring your own channels if you want them: M3U playlists with XMLTV guides, Xtream Codes accounts, a
-  tvheadend server, or a DVB-T/T2/C tuner stick.
+  tvheadend server, or a DVB-T/T2/C tuner stick. With the subtitles that channels send as teletext.
 - **Recording:** a programme or a whole series, straight from the TV guide.
 - **Radio:** internet stations, and FM and DAB+ with an RTL-SDR stick, in the server or on
   another device in your network. SpyServer and SoapySDR servers work too.

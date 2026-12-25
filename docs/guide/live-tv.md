@@ -49,6 +49,8 @@ their guide from the broadcast.
 - The live player changes channels in the group from which you opened it. Use ↑/↓ (or PageUp/PageDown), press **G** for
   the guide, or type a channel number.
 - You can pause and rewind converted channels, up to half an hour.
+- **Subtitles:** if a channel sends subtitles with its teletext (page 888 in the Netherlands), the player gets a Subtitles
+  menu. Press **C** to turn them on or off. They stay on for the next channel.
 - All people who watch the same channel share one stream from the provider. Thus, they can all watch that channel, even
   if the provider allows only one connection.
 

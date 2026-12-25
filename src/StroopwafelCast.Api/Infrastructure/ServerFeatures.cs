@@ -53,6 +53,12 @@ public static class ServerFeatures
     /// </summary>
     public const string ProviderSignIn = "provider-sign-in";
 
+    /// <summary>
+    /// Subtitles of live channels from teletext: <c>LivePlayInfo.Subtitles</c> and <c>LiveSignalResponse.Subtitles</c> say
+    /// whether a converted channel has them (docs/live-tv-subtitles.md).
+    /// </summary>
+    public const string LiveSubtitles = "live-subtitles";
+
     /// <summary>Every feature this server has.</summary>
-    public static IReadOnlyList<string> All { get; } = [SignInCodes, Downloads, DvdDownloads, DiscProblems, WatchSync, PictureSubtitles, HlsStreams, PictureArea, DeviceNotices, DiscExtras, ProviderSignIn];
+    public static IReadOnlyList<string> All { get; } = [SignInCodes, Downloads, DvdDownloads, DiscProblems, WatchSync, PictureSubtitles, HlsStreams, PictureArea, DeviceNotices, DiscExtras, ProviderSignIn, LiveSubtitles];
 }

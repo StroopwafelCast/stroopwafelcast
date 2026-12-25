@@ -9,7 +9,8 @@ namespace StroopwafelCast.Core.LiveTv.Hls;
 
 /// <summary>
 /// One ffmpeg writing a live HLS stream into a folder: input from a queue on stdin (TS packets, PCM, compressed audio)
-/// or from its own <c>-i</c>; the last stderr lines and the speed for logs and errors; stdout drained.
+/// or from its own <c>-i</c>; the last stderr lines and the speed for logs and errors; stdout drained, or read by the
+/// owner.
 /// </summary>
 public sealed class HlsFfmpeg
 {
@@ -35,8 +36,11 @@ public sealed class HlsFfmpeg
 
     public bool IsGpuBusy => Remuxer.IsGpuBusy(ErrorTail);
 
-    /// <summary>Starts ffmpeg. With <paramref name="input"/>, writes <paramref name="prefill"/> and then the queue to its stdin.</summary>
-    public static HlsFfmpeg Start(string ffmpeg, IEnumerable<string> args, ChannelReader<byte[]>? input, byte[]? prefill = null)
+    /// <summary>
+    /// Starts ffmpeg. With <paramref name="input"/>, writes <paramref name="prefill"/> and then the queue to its stdin.
+    /// <paramref name="output"/> reads its stdout; whatever it leaves (it failed) is drained, so ffmpeg never waits.
+    /// </summary>
+    public static HlsFfmpeg Start(string ffmpeg, IEnumerable<string> args, ChannelReader<byte[]>? input, byte[]? prefill = null, Func<Stream, Task>? output = null)
     {
         var psi = new ProcessStartInfo(ffmpeg)
         {
@@ -47,7 +51,18 @@ public sealed class HlsFfmpeg
         try { process.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception) { }
         var hls = new HlsFfmpeg(process);
         _ = Task.Run(hls.ReadStderrAsync, CancellationToken.None);
-        _ = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, CancellationToken.None);
+        var stdout = process.StandardOutput.BaseStream;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                if (output is not null) await output(stdout);
+            }
+            finally
+            {
+                await stdout.CopyToAsync(Stream.Null, CancellationToken.None);
+            }
+        }, CancellationToken.None);
         if (input is not null)
         {
             var stdin = process.StandardInput.BaseStream;
