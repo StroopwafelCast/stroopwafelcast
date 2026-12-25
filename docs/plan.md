@@ -395,7 +395,7 @@ The user asked for recording: a programme once, and a show continuously. Their c
   - **Not yet:** a recording from the real stick (the dev server holds it): a broadcast's teletext and DVB subtitles are only covered by falling back to no subtitles when ffmpeg can't copy them.
 - **Encoded recordings become MP4** (2026-11-14, the user's ask with the Recorder tab's new labels: "Recording format": Original broadcast / Encoded to H.264 (mp4)): written as MPEG-TS (crash-proof, continued after a restart), copied into an MP4 with its index in front once done, so they play directly instead of through a remux. As broadcast stays MPEG-TS.
 - **Phase 4: docs** (done 2026-11-14). CLAUDE.md → TV recording (now [tv-recording.md](tv-recording.md)); `compose.yaml` and the install guide (now `docs/guide/recording.md` and `truenas.md`) give recordings an optional folder of their own, `/recordings`, made on the host first (Docker would make a missing one owned by root).
-- **Later:** chase play, TMDB metadata for recordings, teletext subtitles.
+- **Later:** chase play, TMDB metadata for recordings, teletext subtitles in recordings.
 
 ### M14 DVD discs with their menus (planned and phases 1–2 done 2026-11-15, phase 3 2026-11-21)
 The user's films are mostly DVD rips, which lose the disc's menu and its artwork. They asked whether a disc copy dropped into a movie folder could keep its interactive menu in the browser. Their choices: decryption stays out of StroopwafelCast (they provide decrypted copies; no libdvdcss in the app or the image: distributing it is what Dutch law's circumvention article covers); **Play on a disc film opens its menu** (the disc's own logic offers resume); opening a disc **skips the intro**. Details in [dvd-discs.md](dvd-discs.md).
@@ -427,7 +427,7 @@ The user asked for a System section in Administration, starting with logs, and p
 - ~~VAAPI/QSV (Intel/AMD) transcoding~~ (done 2026-12-07 as M24: VAAPI on Linux; QSV on Windows later).
 - Parked (the user's call, 2026-12-07: no 5.1 equipment to test with): 5.1 AAC output.
 - Live TV extras: catch-up for M3U playlists (Kodi's `catchup=` attributes, on M12's catch-up playback), reminders.
-- TV tuners: teletext 888 and DVB subtitles, cable (DVB-C) and satellite scans, radio, more audio tracks, a signal meter for aiming the antenna.
+- TV tuners: DVB subtitles, cable (DVB-C) and satellite scans, radio, more audio tracks, a signal meter for aiming the antenna.
 - Radio extras: logos for FM-only stations (RadioDNS: the Dutch broadcasters publish 600×600 logos and official names there; DAB SPI over the air), favourites and presets, recording, several FM windows on one stick, switching DAB↔FM while playing, network SDRs (rtl_tcp from elsewhere), `radio="true"` entries in TV playlists.
 - Guest stars, phone layout tuning. (Parental controls: done 2026-12-22, see Access and Age limit in [users.md](users.md).)
 - ~~**Harden sign-in for servers on the internet**~~ (the user's ask, 2026-12-02; done 2026-12-03 for the Xbox reviewer's demo server, [sign-in-security.md](sign-in-security.md)): setup, codes and administrators' passwords at home only (settings in Administration → Sign-in; setup away from home with a code from the log), HTTPS away from home, a per-account pause that home and known devices skip, passwords of 12+ characters and common ones refused, failed sign-ins listed and logged for fail2ban, security headers. Not done: escalating per-address bans, pauses kept over restarts.
@@ -508,6 +508,12 @@ Brainstormed after LG and Samsung TV apps (no such TV here to try one on). The u
 
 ### M27 tvheadend servers (planned and built 2026-12-14)
 The user wanted tvheadend as another TV backend: an external tvheadend server as a channel source next to playlists, Xtream accounts and the built-in tuner. Their choices: **TV channels and the guide**, recorded by StroopwafelCast's own recorder like any channel ("just a video and guide source like the others"); radio channels, tvheadend's own recordings and its DVR later. Built like an Xtream account (a playlist kind with a login, `tvh:` links, a guide that goes with it), with Digest login answered by `LiveTvHttp`, tags as groups and logos behind the login. Details in [tvheadend.md](tvheadend.md).
+
+### M28 Live TV subtitles (planned and built 2026-12-25)
+The user chose subtitles from teletext as the next step for live TV. Their choices: **no DVB subtitles**, and subtitles in recordings later, in a pull request of their own. Details in [live-tv-subtitles.md](live-tv-subtitles.md).
+
+- **Verified:** `TeletextDecoderTests`, `LiveSubtitlesTests`, `LiveSubtitlesStreamTests`, vitest. Headless Chromium on an isolated server with simulated tuners: the menu, the colours, a rewind, **C**, the choice after a reload, a lost signal and a jump of the clock. With a recorded broadcast in the simulator, 12 of 12 subtitles showed within 40 ms of their time.
+- **Not tried yet:** the iPhone.
 
 ## Verification
 

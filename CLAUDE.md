@@ -73,6 +73,7 @@ The rest of this guidance lives in `docs/`, one file per subject. Read the "Star
 |---|---|
 | [live-tv.md](docs/live-tv.md) | Playlists and guides, parsing, mapping, channel identity and numbers, logos and programme pictures, playing, the shared proxy and its URLs, ad breaks, groups, slates, order and favourites, the guide page. |
 | [live-tv-conversion.md](docs/live-tv-conversion.md) | Playlist channels converted to our own HLS (which, copy or transcode, inputs), connection limits, Xtream Codes accounts. |
+| [live-tv-subtitles.md](docs/live-tv-subtitles.md) | Subtitles from teletext: which channels, the decoder, the clock, the HLS subtitle track, when the menu shows, tests. |
 | [tvheadend.md](docs/tvheadend.md) | External tvheadend servers as a channel source: the API it reads, channels and groups from tags, playing, the Digest login, its guide and logos. |
 | [tv-tuners.md](docs/tv-tuners.md) | The DVB stick: the Linux DVB API, driver quirks, scanning, the guide from the air, watching, viewers, the live player's window, the simulator. |
 | [tv-recording.md](docs/tv-recording.md) | Recording programmes and series: converted and as broadcast, relayed channels, who wins a tuner, recordings as items, rows as history, series rules, conflicts. |
