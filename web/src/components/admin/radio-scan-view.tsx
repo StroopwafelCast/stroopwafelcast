@@ -62,6 +62,14 @@ function countText(stations: RadioFoundStation[]) {
   return `${plural(stations.length, "station")}: FM ${fm}, DAB+ ${dab}${both > 0 ? ` (${both} on both)` : ""}`
 }
 
+/** The stations that the list leaves out: without this, nobody knows that a better place for the antenna gets more. */
+function weakText(count: number) {
+  if (count === 0) return undefined
+  return count === 1
+    ? "1 more station is too weak. Adjust the antenna to get it."
+    : `${count} more stations are too weak. Adjust the antenna to get them.`
+}
+
 /** A tuner's scan: its stations as they are found, to pick the ones to add. */
 export function ScanView({
   tunerId,
@@ -90,6 +98,7 @@ export function ScanView({
           ...scan.data,
           groups: groupsOf(scan.data.stations, scan.data.complete),
           found: countText(scan.data.stations),
+          note: weakText(scan.data.tooWeak),
         }
       }
       error={scan.error}

@@ -348,7 +348,7 @@ public static class RadioEndpoints
             s.Receptions.Where(r => r.Plays).OrderBy(r => r.Band).Select(r => new RadioReceptionResponse(r.Band, r.Label, r.FrequencyHz, r.EnsembleLabel,
                 r.Band == RadioBand.Dab ? SignalBars.Dab(r.SignalDb) : SignalBars.Fm(r.SignalDb), r.Quality)).ToList(),
             matches[i] is not null)).Where(s => s.Receptions.Count > 0).ToList();
-        return TypedResults.Ok(new RadioScanResponse(scanning, found.Complete || !scanning, queue.Progress(id), stations,
+        return TypedResults.Ok(new RadioScanResponse(scanning, found.Complete || !scanning, queue.Progress(id), stations, found.TooWeak,
             found.Problem ?? (stations.Count == 0 && found.Stations.Count > 0 ? "Every station is too weak." : null)));
     }
 

@@ -31,6 +31,8 @@ export type ScanState = {
   groups: PickGroup[]
   /** "5 stations: FM 4, DAB+ 4" */
   found: string
+  /** Under the list, once everything was looked at. */
+  note?: string
 }
 
 /**
@@ -131,6 +133,14 @@ export function ScanWindow({
       )}
       {items.length > 0 && (
         <ScanPicker groups={groups} picked={picked} onChange={setPicked} />
+      )}
+      {items.length > 0 && complete && scan?.note && (
+        <p
+          className="text-xs text-muted-foreground"
+          data-testid={`${testId}-note`}
+        >
+          {scan.note}
+        </p>
       )}
       {gone ? (
         <p className="text-xs text-muted-foreground">

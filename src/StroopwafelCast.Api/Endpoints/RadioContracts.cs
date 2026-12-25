@@ -78,10 +78,10 @@ public sealed record RadioTunerRequest(string? Name, string? DeviceKey, bool? Fm
 
 /// <summary>
 /// A tuner's scan, for the list to pick stations from. <c>Complete</c>: every channel was looked at, so stations can be added
-/// (it may still be waiting for logos).
+/// (it may still be waiting for logos). <c>TooWeak</c>: how many stations it left out, because they don't come in well enough.
 /// </summary>
 public sealed record RadioScanResponse(bool Scanning, bool Complete, RadioScanProgress? Progress, IReadOnlyList<RadioFoundStation> Stations,
-    string? Problem);
+    int TooWeak, string? Problem);
 
 /// <summary>
 /// A station a scan found, with the receptions that are good enough to listen to. <c>Added</c>: the tuner has it already.

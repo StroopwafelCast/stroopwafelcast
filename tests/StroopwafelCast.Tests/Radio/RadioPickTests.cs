@@ -134,6 +134,16 @@ public sealed class RadioPickTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_list_says_how_many_stations_are_too_weak()
+    {
+        await ScanAsync(new RadioScanResult([], [Ensemble("6B", 9, Dab(0x4001, "First"), Dab(0x4002, "Second", noSound: true)),
+            Ensemble("6C", 6, Dab(0x4003, "Third"), Dab(0x4001, "First"))], false, null));
+
+        Assert.Equal(2, _finds.Look(_tuner.Id)!.TooWeak);
+        Assert.Equal(["First"], _finds.Look(_tuner.Id)!.Stations.Where(s => s.Plays).Select(s => s.Name));
+    }
+
+    [Fact]
     public async Task Nothing_can_be_added_without_a_list()
     {
         Assert.False(await _store.AddAsync(_tuner.Id, ["pi:4001"], Ct));
