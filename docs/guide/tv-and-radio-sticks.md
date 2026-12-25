@@ -75,8 +75,8 @@ That program can run on another device, or on the computer of your server. There
 - **SoapySDR server** shares almost every SDR radio: Airspy, HackRF, LimeSDR, RTL-SDR and others.
 - **SpyServer** is a free program from Airspy, for their own radios and for RTL-SDR sticks.
 
-For an RTL-SDR stick, use the RTL-TCP server above or the SoapySDR server. DAB+ comes in a little better than with
-SpyServer.
+For an RTL-SDR stick, use the RTL-TCP server above or the SoapySDR server. With SpyServer, DAB+ comes in weaker, and you
+can lose stations.
 
 #### SoapySDR server
 
