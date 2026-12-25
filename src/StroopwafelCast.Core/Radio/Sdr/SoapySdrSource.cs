@@ -117,7 +117,7 @@ public sealed class SoapySdrSource : ConvertedIqSource
         {
             calls.Dispose();
             if (ex is not (IOException or InvalidDataException or SoapyException or ObjectDisposedException)) throw;
-            logger.LogDebug(ex, "Radio: no SoapySDRServer at {Address}", address);
+            logger.LogDebug("Radio: no SoapySDRServer at {Address}: {Problem}", address, ex.Message);
             throw new RadioTunerException($"What answers at {address} isn't SoapySDRServer.");
         }
         catch

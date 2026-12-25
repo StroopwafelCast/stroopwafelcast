@@ -64,6 +64,13 @@ public sealed class SoapyMessageTests
         Assert.Equal("no device", Assert.Throws<SoapyException>(() => { Read(new SoapyMessage().Exception("no device").ToArray()); }).Message);
 
     [Fact]
+    public void An_error_of_the_server_stays_on_one_line() =>
+        Assert.Equal("lost  [INF] a made-up line   end", Assert.Throws<SoapyException>(() =>
+        {
+            Read(new SoapyMessage().Exception("lost\r\n[INF] a made-up line\u2028\u0085\u001bend").ToArray());
+        }).Message);
+
+    [Fact]
     public void Broken_messages_never_do_more_than_fail()
     {
         var good = new SoapyMessage().Dictionaries([new Dictionary<string, string> { ["driver"] = "madeup" }]).ToArray();

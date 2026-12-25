@@ -292,4 +292,11 @@ public sealed class SoapyMessage
 }
 
 /// <summary>An error that a SoapyRemote server sent.</summary>
-public sealed class SoapyException(string message) : Exception(message);
+public sealed class SoapyException(string message) : Exception(OneLine(message))
+{
+    // The text is the other server's own: with a line break in it, a logged exception could write a line of its own in our log.
+    private static string OneLine(string text) => string.Create(text.Length, text, (line, from) =>
+    {
+        for (var n = 0; n < line.Length; n++) line[n] = char.IsControl(from[n]) || from[n] is '\u2028' or '\u2029' ? ' ' : from[n];
+    });
+}
