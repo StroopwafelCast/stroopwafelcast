@@ -9,6 +9,9 @@ namespace StroopwafelCast.Core.Radio;
 public sealed record FoundReception(RadioBand Band, long FrequencyHz, string Label, int? EnsembleId, string? EnsembleLabel, double SignalDb,
     ReceptionQuality Quality, bool NoSound)
 {
+    /// <summary>It comes in well enough to listen to, so it's in the list to pick from.</summary>
+    public bool Plays => Quality == ReceptionQuality.Good && !NoSound;
+
     public RadioReception ToEntity(Guid stationId, DateTime now) => new()
     {
         StationId = stationId, Band = Band, FrequencyHz = FrequencyHz, Label = Label, EnsembleId = EnsembleId, EnsembleLabel = EnsembleLabel,
@@ -41,9 +44,6 @@ public sealed class FoundStation
 
     public string Name => Limit(_dabName ?? _fmName ?? (_fmFrequency is { } f ? "FM " + Mhz(f) : $"Station {ServiceId:X4}"), 256)!;
     public ChannelIdentity Identity => new(ServiceId is null ? null : Key, Key, Name);
-
-    /// <summary>It's only on DAB+, and its sound came through nowhere.</summary>
-    public bool NoSound => Receptions.Count > 0 && Receptions.All(r => r.NoSound);
 
     public static List<FoundStation> Of(RadioScanResult result)
     {

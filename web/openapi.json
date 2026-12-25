@@ -15554,7 +15554,6 @@
           "name",
           "group",
           "receptions",
-          "noSound",
           "added"
         ],
         "type": "object",
@@ -15576,9 +15575,6 @@
             "items": {
               "$ref": "#/components/schemas/RadioReceptionResponse"
             }
-          },
-          "noSound": {
-            "type": "boolean"
           },
           "added": {
             "type": "boolean"

@@ -145,16 +145,16 @@ public sealed class RadioPickTests : IAsyncLifetime
     }
 
     [Fact]
-    public void A_station_on_both_bands_is_one_and_only_dab_without_sound_says_so()
+    public void A_station_on_both_bands_is_one_and_only_what_comes_in_well_plays()
     {
         var found = FoundStation.Of(new RadioScanResult(
             [new ScannedFmStation(88_900_000, 0x4001, "FIRST FM", false, 10, 20, true), new ScannedFmStation(101_300_000, null, null, false, null, 12, true),
              new ScannedFmStation(90_100_000, 0x4001, "FIRST FM", false, 10, 25, true)],
             [Ensemble("6B", 4, Dab(0x4001, "First", noSound: true), Dab(0x4002, "Second", noSound: true)), Ensemble("6C", 9, Dab(0x4003, "Third", noSound: true)),
-             Ensemble("6D", 9, Dab(0x4003, "Third"))], false, null));
+             Ensemble("6D", 9, Dab(0x4003, "Third")), Ensemble("7A", 6, Dab(0x4004, "Fourth"))], false, null));
 
-        Assert.Equal([("pi:4001", "First", false), ("pi:4002", "Second", true), ("pi:4003", "Third", false), ("fm:101300000", "FM 101.3", false)],
-            found.Select(s => (s.Key, s.Name, s.NoSound)));
+        Assert.Equal([("pi:4001", "First", "90.1 MHz"), ("pi:4002", "Second", ""), ("pi:4003", "Third", "6D"), ("pi:4004", "Fourth", ""), ("fm:101300000", "FM 101.3", "101.3 MHz")],
+            found.Select(s => (s.Key, s.Name, string.Join(' ', s.Receptions.Where(r => r.Plays).Select(r => r.Label)))));
         Assert.Equal(["6B", "90.1 MHz"], found[0].Receptions.Select(r => r.Label));
     }
 

@@ -35,7 +35,8 @@ These are the low-cost, generic radio sticks (RTL2832U).
 6. Select **Scan for stations**. The stations appear in a list while the scan runs. Keep the window open.
 7. Select the stations that you want, or **Select all**. Then select **Add**.
 
-A station with **No sound** is too weak to play. Move the antenna, or do not add the station.
+The list has only the stations that come in well. If a station is missing, select **Adjust antenna**, move the antenna and
+scan again.
 
 > [!TIP]
 > Look at the cable too. Let it leave the antenna sideways, and only then go down. A cable that hangs next to an upright

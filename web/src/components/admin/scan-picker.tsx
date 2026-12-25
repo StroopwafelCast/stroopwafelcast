@@ -10,8 +10,8 @@ export type PickItem = {
   name: string
   /** Before its name: a TV channel's. */
   number?: string | null
-  /** After its name: a second frequency, "No sound". */
-  badges?: string[]
+  /** One for each of the group's columns. */
+  cells?: string[]
   /** It's there already, so it can't be ticked. */
   added: boolean
 }
@@ -20,8 +20,12 @@ export type PickGroup = {
   key: string
   title: ReactNode
   signal?: SignalLevel | null
+  /** Headers of the columns after the name. */
+  columns?: string[]
   items: PickItem[]
 }
+
+const CELL = "w-18 shrink-0 text-right"
 
 /** What a scan found, to tick what to add: nothing is ticked until someone does. */
 export function ScanPicker({
@@ -75,17 +79,24 @@ export function ScanPicker({
               <div className="sticky top-0 z-10 flex h-8 items-center gap-1.5 border-b bg-muted px-2 text-xs font-medium">
                 <span className="truncate">{g.title}</span>
                 {g.signal && <SignalBars level={g.signal} size="sm" />}
-                {keys.length > 0 && (
+                {groups.length > 1 && keys.length > 0 && (
                   <Button
                     variant="ghost"
                     size="xs"
-                    className="ml-auto"
+                    className={cn(!g.columns && "ml-auto")}
                     aria-label={`${full ? "Deselect" : "Select"} all of ${g.key}`}
                     onClick={() => set(keys, !full)}
                   >
                     {full ? "Deselect all" : "Select all"}
                   </Button>
                 )}
+                <span className="ml-auto flex shrink-0 gap-2 font-normal text-muted-foreground">
+                  {g.columns?.map((c) => (
+                    <span key={c} className={CELL}>
+                      {c}
+                    </span>
+                  ))}
+                </span>
               </div>
               {g.items.map((i) => (
                 <label
@@ -109,17 +120,13 @@ export function ScanPicker({
                     </span>
                   )}
                   <span className="truncate">{i.name}</span>
-                  <span className="ml-auto flex shrink-0 gap-1">
-                    {i.badges?.map((b) => (
-                      <Badge
-                        key={b}
-                        variant="outline"
-                        className="text-muted-foreground"
-                      >
-                        {b}
-                      </Badge>
+                  {i.added && <Badge variant="secondary">Added</Badge>}
+                  <span className="ml-auto flex shrink-0 gap-2 text-muted-foreground tabular-nums">
+                    {g.columns?.map((c, n) => (
+                      <span key={c} className={CELL}>
+                        {i.cells?.[n]}
+                      </span>
                     ))}
-                    {i.added && <Badge variant="secondary">Added</Badge>}
                   </span>
                 </label>
               ))}

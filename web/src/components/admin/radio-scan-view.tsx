@@ -14,42 +14,50 @@ export function ensembleText(e: {
   return `${e.channel} · ${e.label} · ${plural(e.stations, "station")}`
 }
 
-/** By DAB+ channel, in the order they were found, then what is only on FM. */
-function groupsOf(stations: RadioFoundStation[]): PickGroup[] {
-  const groups = new Map<string, PickGroup>()
-  const fm: PickGroup = { key: "FM", title: "FM", items: [] }
-  for (const s of stations) {
-    const home = s.receptions.find((r) => r.band === "Dab")
-    let group = fm
-    if (home) {
-      const made: PickGroup = groups.get(home.label) ?? {
-        key: home.label,
-        title: [home.label, home.ensembleLabel].filter(Boolean).join(" · "),
-        signal: home.signal,
-        items: [],
-      }
-      groups.set(home.label, made)
-      group = made
-    }
-    group.items.push({
-      key: s.key,
-      name: s.name,
-      badges: [
-        ...(s.noSound ? ["No sound"] : []),
-        ...s.receptions.filter((r) => r !== home).map((r) => r.label),
-      ],
-      added: s.added,
-    })
-  }
-  return [...groups.values(), ...(fm.items.length > 0 ? [fm] : [])]
+const on = (s: RadioFoundStation, band: "Fm" | "Dab") =>
+  s.receptions.filter((r) => r.band === band)
+
+/**
+ * DAB+ with the channels, then what is only on FM. In the order they were found while the scan runs, so that the list only
+ * grows at its end; by name after it.
+ */
+function groupsOf(stations: RadioFoundStation[], sorted: boolean): PickGroup[] {
+  const list = sorted
+    ? [...stations].sort((a, b) => a.name.localeCompare(b.name))
+    : stations
+  const dab = list.filter((s) => on(s, "Dab").length > 0)
+  const fm = list.filter((s) => on(s, "Dab").length === 0)
+  const both = dab.some((s) => on(s, "Fm").length > 0)
+  const labels = (s: RadioFoundStation, band: "Fm" | "Dab") =>
+    on(s, band)
+      .map((r) => r.label)
+      .join(", ")
+  const item = (s: RadioFoundStation, cells: string[]) => ({
+    key: s.key,
+    name: s.name,
+    cells,
+    added: s.added,
+  })
+  return [
+    {
+      key: "DAB+",
+      title: "DAB+",
+      columns: both ? ["Channel", "FM"] : ["Channel"],
+      items: dab.map((s) => item(s, [labels(s, "Dab"), labels(s, "Fm")])),
+    },
+    {
+      key: "FM",
+      title: "FM",
+      columns: ["Frequency"],
+      items: fm.map((s) => item(s, [labels(s, "Fm")])),
+    },
+  ].filter((g) => g.items.length > 0)
 }
 
 /** "5 stations: FM 4, DAB+ 4 (3 on both)" */
 function countText(stations: RadioFoundStation[]) {
-  const on = (s: RadioFoundStation, band: "Fm" | "Dab") =>
-    s.receptions.some((r) => r.band === band)
-  const fm = stations.filter((s) => on(s, "Fm")).length
-  const dab = stations.filter((s) => on(s, "Dab")).length
+  const fm = stations.filter((s) => on(s, "Fm").length > 0).length
+  const dab = stations.filter((s) => on(s, "Dab").length > 0).length
   const both = fm + dab - stations.length
   return `${plural(stations.length, "station")}: FM ${fm}, DAB+ ${dab}${both > 0 ? ` (${both} on both)` : ""}`
 }
@@ -80,7 +88,7 @@ export function ScanView({
       scan={
         scan.data && {
           ...scan.data,
-          groups: groupsOf(scan.data.stations),
+          groups: groupsOf(scan.data.stations, scan.data.complete),
           found: countText(scan.data.stations),
         }
       }

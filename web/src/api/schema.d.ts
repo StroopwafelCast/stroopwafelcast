@@ -11270,7 +11270,6 @@ export interface components {
             name: string;
             group: null | string;
             receptions: components["schemas"]["RadioReceptionResponse"][];
-            noSound: boolean;
             added: boolean;
         };
         RadioNowResponse: {

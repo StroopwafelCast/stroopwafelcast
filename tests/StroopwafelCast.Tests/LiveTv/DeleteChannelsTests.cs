@@ -119,7 +119,8 @@ public sealed class DeleteChannelsTests : IAsyncLifetime
         var stations = _app.Services.GetRequiredService<RadioFinds>();
         stations.Start(_radio.Id);
         stations.Update(_radio.Id, new RadioFound(FoundStation.Of(new RadioScanResult([],
-            [new ScannedEnsemble("6B", 183_648_000, 0x8001, "Made up", 4, [new ScannedDabService(0x4001, "Station", null, 64), new ScannedDabService(0x4002, "Silent", null, 64, NoSound: true)])],
+            [new ScannedEnsemble("6B", 183_648_000, 0x8001, "Made up", 9, [new ScannedDabService(0x4001, "Station", null, 64), new ScannedDabService(0x4002, "Silent", null, 64, NoSound: true)]),
+             new ScannedEnsemble("6C", 185_360_000, 0x8002, "Made up", 5, [new ScannedDabService(0x4001, "Station", null, 64), new ScannedDabService(0x4003, "Weak", null, 64)])],
             false, null)), true, null));
 
         var found = await _admin.GetFromJsonAsync<JsonElement>(tv, Ct);
@@ -127,8 +128,17 @@ public sealed class DeleteChannelsTests : IAsyncLifetime
             found.GetProperty("channels").EnumerateArray().Select(c => (c.GetProperty("name").GetString()!, c.GetProperty("added").GetBoolean())));
         Assert.True(found.GetProperty("complete").GetBoolean());
         found = await _admin.GetFromJsonAsync<JsonElement>(radio, Ct);
-        Assert.Equal([("Station", true, false), ("Silent", false, true)], found.GetProperty("stations").EnumerateArray()
-            .Select(s => (s.GetProperty("name").GetString()!, s.GetProperty("added").GetBoolean(), s.GetProperty("noSound").GetBoolean())));
+        // Without the silent and the weak one, and without the weak channel of the one that also comes in well.
+        var station = Assert.Single(found.GetProperty("stations").EnumerateArray());
+        Assert.Equal(("Station", true), (station.GetProperty("name").GetString(), station.GetProperty("added").GetBoolean()));
+        Assert.Equal("6B", Assert.Single(station.GetProperty("receptions").EnumerateArray()).GetProperty("label").GetString());
+        Assert.Equal(JsonValueKind.Null, found.GetProperty("problem").ValueKind);
+
+        stations.Update(_radio.Id, new RadioFound(FoundStation.Of(new RadioScanResult([],
+            [new ScannedEnsemble("6C", 185_360_000, 0x8002, "Made up", 5, [new ScannedDabService(0x4003, "Weak", null, 64)])], false, null)), true, null));
+        found = await _admin.GetFromJsonAsync<JsonElement>(radio, Ct);
+        Assert.Empty(found.GetProperty("stations").EnumerateArray());
+        Assert.Equal("Every station is too weak.", found.GetProperty("problem").GetString());
 
         foreach (var url in new[] { tv, radio })
         {
