@@ -80,7 +80,7 @@ public static class RadioEndpoints
         {
             var added = await db.RadioTunerSources.Select(t => t.DeviceKey).ToListAsync(ct);
             var devices = pool.Discover();
-            return new RadioDevicesResponse(devices.Select(d => new RadioDeviceResponse(d.Key, d.Name, added.Contains(d.Key))).ToList(),
+            return new RadioDevicesResponse(devices.Select(d => new RadioDeviceResponse(d.Key, d.Name, added.Contains(d.Key), d.Usb3)).ToList(),
                 devices.Count == 0 ? pool.Backend.Problem : null, DabSound.Problem);
         });
         admin.MapPost("/tuners/network", CheckNetworkStick);
@@ -278,7 +278,7 @@ public static class RadioEndpoints
         {
             return No(ex.Message);
         }
-        return TypedResults.Ok(new RadioDeviceResponse(key, NetworkStick.Device(key).Name, false));
+        return TypedResults.Ok(new RadioDeviceResponse(key, NetworkStick.Device(key).Name, false, false));
     }
 
     private static async Task<Results<Created<RadioTunerResponse>, ValidationProblem>> CreateTuner(

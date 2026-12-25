@@ -27,6 +27,7 @@ public sealed class SimulatedRadioSetup
     {
         public string Key { get; set; } = "";
         public string Name { get; set; } = "";
+        public bool Usb3 { get; set; }
 
         /// <summary>How far its clock is off (the user's stick: 3.1 ppm): DAB+ ensembles are that much off frequency.</summary>
         public double Ppm { get; set; }
@@ -89,7 +90,7 @@ public sealed class SimulatedRadioBackend(SimulatedRadioSetup setup, ILoggerFact
 
     public IReadOnlyList<RadioDevice> Discover()
     {
-        lock (_unplugged) return setup.Devices.Where(d => !_unplugged.Contains(d.Key)).Select(d => new RadioDevice(d.Key, d.Name)).ToList();
+        lock (_unplugged) return setup.Devices.Where(d => !_unplugged.Contains(d.Key)).Select(d => new RadioDevice(d.Key, d.Name, d.Usb3)).ToList();
     }
 
     public IIqSource Open(RadioDevice device)

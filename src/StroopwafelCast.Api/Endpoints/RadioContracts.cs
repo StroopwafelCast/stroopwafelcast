@@ -65,7 +65,8 @@ public sealed record RadioSleepRequest(string Viewer, int? Seconds);
 
 public sealed record NavigationResponse(bool LiveTv, bool Radio, bool MusicApps, bool ListenBrainz);
 
-public sealed record RadioDeviceResponse(string Key, string Name, bool Added);
+/// <summary><c>Usb3</c>: the stick is in a USB 3 port, which can weaken the signal.</summary>
+public sealed record RadioDeviceResponse(string Key, string Name, bool Added, bool Usb3);
 
 /// <summary>Sticks found now, and why none can be used or DAB+ can't be decoded (missing librtlsdr or libfaad2).</summary>
 public sealed record RadioDevicesResponse(IReadOnlyList<RadioDeviceResponse> Devices, string? Problem, string? DabProblem);

@@ -26,7 +26,8 @@ can show two multiplexes at the same time. All people who watch channels of one 
 
 These are the low-cost, generic radio sticks (RTL2832U).
 
-1. Install the `rtl-sdr` package on the host for its udev rules (Debian/Ubuntu: `apt install rtl-sdr`).
+1. Install the `rtl-sdr` package on the host for its udev rules (Debian/Ubuntu: `apt install rtl-sdr`). If the stick is
+   already connected, disconnect it and connect it again. The rules only apply to a stick that you connect after this.
 2. In `compose.yaml`, remove the `#` in front of the `/dev/bus/usb` line under `volumes:`. Also remove it in front of the
    `device_cgroup_rules:` lines.
 3. Run `docker compose up -d`. StroopwafelCast also finds a stick that you connect later.
@@ -37,6 +38,10 @@ These are the low-cost, generic radio sticks (RTL2832U).
 
 The list has only the stations that come in well. If a station is missing, select **Adjust antenna**, move the antenna and
 scan again.
+
+> [!TIP]
+> Connect the stick to a USB 2 port, which is usually black. A USB 3 port, which is often blue, can weaken the signal a lot,
+> most of all for FM. If your computer only has USB 3 ports, try a USB extension cable.
 
 > [!TIP]
 > Look at the cable too. Let it leave the antenna sideways, and only then go down. A cable that hangs next to an upright

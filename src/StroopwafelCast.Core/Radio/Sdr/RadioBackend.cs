@@ -3,8 +3,8 @@ using Microsoft.Extensions.Logging;
 
 namespace StroopwafelCast.Core.Radio.Sdr;
 
-/// <summary>A radio tuner (an RTL-SDR stick) as discovery sees it.</summary>
-public sealed record RadioDevice(string Key, string Name);
+/// <summary>A radio tuner (an RTL-SDR stick) as discovery sees it. <c>Usb3</c>: it is in a USB 3 port, which can weaken the signal.</summary>
+public sealed record RadioDevice(string Key, string Name, bool Usb3 = false);
 
 /// <summary>A radio tuner that can't be used, with the reason to show.</summary>
 public sealed class RadioTunerException(string message) : Exception(message);

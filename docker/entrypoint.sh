@@ -33,6 +33,12 @@ if [ "$(stat -c %u:%g /config)" != "$PUID:$PGID" ]; then
 fi
 
 groups="$PGID"
+# The group that the udev rules of rtl-sdr give a stick (Debian's and Ubuntu's number for it, which this image has too):
+# also without a stick, so that one works that is connected, or gets its rules, after the start.
+if [ -d /dev/bus/usb ]; then
+  plugdev="$(getent group plugdev | cut -d: -f3)"
+  [ -n "$plugdev" ] && [ "$plugdev" != "$PGID" ] && groups="$groups,$plugdev"
+fi
 for dev in /dev/dri/* /dev/dvb/*/* /dev/bus/usb/*/*; do
   [ -c "$dev" ] || continue
   gid="$(stat -c %g "$dev")"
