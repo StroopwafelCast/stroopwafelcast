@@ -1074,6 +1074,28 @@
         }
       }
     },
+    "/api/auth/sign-ins/seen": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeenSignInsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/auth/sign-ins/{id}/seen": {
       "post": {
         "tags": [
@@ -13664,6 +13686,14 @@
           }
         }
       },
+      "NewSignInNotices": {
+        "enum": [
+          "Outside",
+          "Always",
+          "Never"
+        ],
+        "default": "Outside"
+      },
       "NowPlayingItem": {
         "required": [
           "at",
@@ -15741,6 +15771,7 @@
           "complete",
           "progress",
           "stations",
+          "tooWeak",
           "problem"
         ],
         "type": "object",
@@ -15766,6 +15797,10 @@
             "items": {
               "$ref": "#/components/schemas/RadioFoundStation"
             }
+          },
+          "tooWeak": {
+            "type": "integer",
+            "format": "int32"
           },
           "problem": {
             "type": [
@@ -17219,6 +17254,24 @@
           }
         }
       },
+      "SeenSignInsRequest": {
+        "required": [
+          "ids"
+        ],
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
       "SegmentSpan": {
         "required": [
           "start",
@@ -17535,6 +17588,9 @@
           },
           "twoFactor": {
             "$ref": "#/components/schemas/TwoFactorRequirement"
+          },
+          "notices": {
+            "$ref": "#/components/schemas/NewSignInNotices"
           }
         }
       },

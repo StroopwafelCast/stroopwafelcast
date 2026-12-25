@@ -1542,6 +1542,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/sign-ins/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SeenSignInsRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/sign-ins/{id}/seen": {
         parameters: {
             query?: never;
@@ -10819,6 +10856,11 @@ export interface components {
             /** Format: date-time */
             at: string;
         };
+        /**
+         * @default Outside
+         * @enum {unknown}
+         */
+        NewSignInNotices: "Outside" | "Always" | "Never";
         NowPlayingItem: {
             /** Format: date-time */
             at: string;
@@ -11315,6 +11357,8 @@ export interface components {
             complete: boolean;
             progress: null | components["schemas"]["RadioScanProgress"];
             stations: components["schemas"]["RadioFoundStation"][];
+            /** Format: int32 */
+            tooWeak: number;
             problem: null | string;
         };
         RadioScanSummary: {
@@ -11704,6 +11748,9 @@ export interface components {
             /** Format: int32 */
             playedCount: number;
         };
+        SeenSignInsRequest: {
+            ids: null | string[];
+        };
         SegmentSpan: {
             /** Format: double */
             start: number;
@@ -11788,6 +11835,7 @@ export interface components {
             /** @default false */
             adminsNeedTwoFactor: boolean;
             twoFactor?: components["schemas"]["TwoFactorRequirement"];
+            notices?: components["schemas"]["NewSignInNotices"];
         };
         /** @enum {unknown} */
         SignInVia: "Password" | "MusicApp" | "Code";
