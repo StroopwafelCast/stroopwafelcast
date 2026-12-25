@@ -54,4 +54,7 @@ their guide from the broadcast.
 - All people who watch the same channel share one stream from the provider. Thus, they can all watch that channel, even
   if the provider allows only one connection.
 
+**In the phone app,** channels are in the **Live TV** tab. Tap a channel to watch it, or the calendar in its row to see its
+guide. You can pause, rewind and turn on subtitles, as in the browser. On mobile data, the app asks before it plays.
+
 To record programmes and series, see [Recording TV](recording.md).
