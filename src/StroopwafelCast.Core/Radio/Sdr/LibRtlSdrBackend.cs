@@ -16,7 +16,7 @@ public sealed class LibRtlSdrBackend(ILoggerFactory loggers, string sysUsbRoot =
     public bool Simulated => false;
     public string? Problem { get; private set; }
 
-    public sealed record UsbStick(string Path, string Vendor, string Product, string Serial, string Name, int Bus, int Address);
+    public sealed record UsbStick(string Path, string Vendor, string Product, string Serial, string Name, int Bus, int Address, bool Usb3);
 
     public IReadOnlyList<RadioDevice> Discover() => Enumerate().Select(e => e.Device).ToList();
 
@@ -63,7 +63,7 @@ public sealed class LibRtlSdrBackend(ILoggerFactory loggers, string sysUsbRoot =
         var duplicate = sticks.Count(s => s.Serial == serial) > 1;
         return new RadioDevice(stick is null ? $"rtlsdr:index:{index}"
             : $"rtlsdr:{stick.Vendor}:{stick.Product}:{serial}{(duplicate ? ":" + Path.GetFileName(stick.Path) : "")}",
-            name.Length == 0 ? "RTL-SDR" : $"RTL-SDR ({name})");
+            name.Length == 0 ? "RTL-SDR" : $"RTL-SDR ({name})", stick?.Usb3 ?? false);
     }
 
     public IReadOnlyList<UsbStick> UsbSticks()
@@ -77,13 +77,27 @@ public sealed class LibRtlSdrBackend(ILoggerFactory loggers, string sysUsbRoot =
                 var product = Read(dir, "idProduct");
                 if (vendor is null || product is null || !RtlSdr.IsRtlSdr(vendor, product)) continue;
                 sticks.Add(new UsbStick(dir, vendor, product, Read(dir, "serial") ?? "", $"{Read(dir, "manufacturer")} {Read(dir, "product")}".Trim(),
-                    int.TryParse(Read(dir, "busnum"), out var bus) ? bus : 0, int.TryParse(Read(dir, "devnum"), out var dev) ? dev : 0));
+                    int.TryParse(Read(dir, "busnum"), out var bus) ? bus : 0, int.TryParse(Read(dir, "devnum"), out var dev) ? dev : 0, InUsb3Port(dir)));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
         }
         return [.. sticks.OrderBy(s => s.Bus).ThenBy(s => s.Address)];
+    }
+
+    /// <summary>
+    /// Whether the stick's port also has a USB 3 side. Linux links the two sides of such a port (<c>port/peer</c>). It does not
+    /// do that on a Raspberry Pi 4, whose ports are on a USB 2 hub on the board: there, ports 1 and 2 are the USB 3 ones. We know
+    /// that board by its PCIe address, because Docker hides its model.
+    /// </summary>
+    private static bool InUsb3Port(string dir)
+    {
+        if (Directory.Exists(Path.Combine(dir, "port", "peer"))) return true;
+        var real = Directory.ResolveLinkTarget(dir, returnFinalTarget: true)?.FullName;
+        return real is not null && Path.GetFileName(real) is "1-1.1" or "1-1.2"
+            && real.Split(Path.DirectorySeparatorChar).Contains("fd500000.pcie")
+            && Path.GetDirectoryName(real) is { } hub && Read(hub, "idVendor") == "2109" && Read(hub, "idProduct") == "3431";
     }
 
     private static string? Read(string dir, string name)

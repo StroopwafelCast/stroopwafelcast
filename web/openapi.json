@@ -15505,7 +15505,8 @@
         "required": [
           "key",
           "name",
-          "added"
+          "added",
+          "usb3"
         ],
         "type": "object",
         "properties": {
@@ -15516,6 +15517,9 @@
             "type": "string"
           },
           "added": {
+            "type": "boolean"
+          },
+          "usb3": {
             "type": "boolean"
           }
         }

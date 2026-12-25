@@ -11259,6 +11259,7 @@ export interface components {
             key: string;
             name: string;
             added: boolean;
+            usb3: boolean;
         };
         RadioDevicesResponse: {
             devices: components["schemas"]["RadioDeviceResponse"][];

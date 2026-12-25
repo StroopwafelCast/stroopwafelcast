@@ -44,13 +44,15 @@ steps as on another computer. The first start can take more than a minute.
 
 - **Works well:** music, internet radio, and videos that your device can play without picture conversion. Most H.264
   movies are in this group. Sound conversion also works.
+- **Radio sticks:** an [RTL-SDR stick](tv-and-radio-sticks.md#an-rtl-sdr-stick-fm-and-dab) works well for FM and DAB+.
+  Connect it to a black USB port. The blue ports weaken the signal.
 - **Too slow:** picture conversion. The Pi can do this at 480p. At 720p and 1080p, the video stops to buffer. HEVC movies on
   a browser that cannot play HEVC need this conversion. [Video conversion](video-conversion.md) tells you which videos need
   it.
 
 > [!NOTE]
-> Nobody has tested TV and radio sticks in a Raspberry Pi with StroopwafelCast yet. Other ARM computers, such as a Mac with
-> Apple Silicon, are not tested either.
+> Nobody has tested TV sticks in a Raspberry Pi with StroopwafelCast yet. Other ARM computers, such as a Mac with Apple
+> Silicon, are not tested either.
 
 ## The first scan
 

@@ -31,7 +31,7 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Spinner } from "@/components/ui/spinner"
-import { CheckIcon, RadioIcon } from "@/lib/icons"
+import { AlertIcon, CheckIcon, RadioIcon } from "@/lib/icons"
 import { cn } from "@/lib/utils"
 
 type Bands = "both" | "dab" | "fm"
@@ -250,6 +250,17 @@ export function RadioTunerWizard({
                 </div>
               )}
             </Choices>
+            {list.find((d) => d.key === choice)?.usb3 && (
+              <p
+                role="status"
+                data-testid="usb3-port"
+                className="flex gap-1.5 text-xs text-amber-600 dark:text-amber-400"
+              >
+                <Icon icon={AlertIcon} className="mt-0.5 size-3 shrink-0" />
+                This stick is in a USB 3 port, which can weaken the signal. Move
+                it to a USB 2 port, or use a USB extension cable.
+              </p>
+            )}
             {nameField}
           </>
         )}
