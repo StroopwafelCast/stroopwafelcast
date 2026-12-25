@@ -279,14 +279,6 @@ export function RadioTunerWizard({
 
         {step === "server" && server && (
           <>
-            <ol className="flex list-decimal flex-col gap-2 pl-4 text-xs marker:text-muted-foreground">
-              {RADIO_SERVERS[server].steps.map(([text, why], i) => (
-                <li key={i}>
-                  <span className="font-medium">{text}</span>
-                  <span className="block text-muted-foreground">{why}</span>
-                </li>
-              ))}
-            </ol>
             <Field data-invalid={connect.isError || undefined}>
               <div className="flex items-center justify-between gap-2">
                 <FieldLabel htmlFor="radio-tuner-address">Address</FieldLabel>

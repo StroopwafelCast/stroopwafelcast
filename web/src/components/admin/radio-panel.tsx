@@ -29,6 +29,7 @@ import {
   RADIO_PROGRAMS,
   RADIO_SERVERS,
   type RadioProgram,
+  RadioProgramIcon,
 } from "@/components/admin/radio-servers"
 import { RadioTunerDialog } from "@/components/admin/radio-tuner-dialog"
 import {
@@ -81,7 +82,6 @@ import {
   EditIcon,
   GuideIcon,
   RadioIcon,
-  SystemIcon,
 } from "@/lib/icons"
 import { usePlatform } from "@/lib/use-platform"
 import { cn } from "@/lib/utils"
@@ -222,7 +222,7 @@ export function RadioPanel() {
                     key={program}
                     onClick={() => setTunerDialog({ server: program })}
                   >
-                    <Icon icon={SystemIcon} />
+                    <RadioProgramIcon program={program} />
                     {RADIO_SERVERS[program].title}
                   </DropdownMenuItem>
                 ))}
@@ -252,7 +252,14 @@ export function RadioPanel() {
               name: t.name,
               location: (
                 <span className="flex items-center gap-1.5 font-sans text-xs">
-                  <Icon icon={RadioIcon} className="size-3.5" />
+                  {t.program ? (
+                    <RadioProgramIcon
+                      program={t.program}
+                      className="size-3.5"
+                    />
+                  ) : (
+                    <Icon icon={RadioIcon} className="size-3.5" />
+                  )}
                   {[t.fm && "FM", t.dab && "DAB+"].filter(Boolean).join(" · ")}
                   {!t.connected && (
                     <Badge

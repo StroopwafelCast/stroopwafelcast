@@ -1,5 +1,6 @@
-import { type ReactNode } from "react"
-import { type RadioTuner } from "@/api/client"
+import type { RadioTuner } from "@/api/client"
+import { Icon } from "@/components/icon"
+import { RadioServerIcon, SpyIcon } from "@/lib/icons"
 
 /** The programs on other devices that share a radio. */
 export type RadioProgram = NonNullable<RadioTuner["program"]>
@@ -10,78 +11,55 @@ export const RADIO_PROGRAMS: RadioProgram[] = [
   "SoapySdr",
 ]
 
-/** In Add ▾, the name of a new one, and what to do on that device: each step with a line under it. */
+/** In Add ▾, and the name of a new one. */
 export const RADIO_SERVERS: Record<
   RadioProgram,
-  { title: string; name: string; steps: [ReactNode, ReactNode][] }
+  { title: string; name: string }
 > = {
-  RtlTcp: {
-    title: "RTL-TCP server",
-    name: "RTL-TCP",
-    steps: [
-      [
-        <>
-          Install <code>rtl-sdr</code> on that device
-        </>,
-        <>
-          On Debian, Ubuntu or a Raspberry Pi:{" "}
-          <code>sudo apt install rtl-sdr</code>
-        </>,
-      ],
-      [
-        <>
-          Plug the stick in, and run <code>rtl_tcp -a 0.0.0.0</code>
-        </>,
-        "It has no password, so use it only in your home network.",
-      ],
-      [
-        "Use a network cable",
-        "It sends about 33 Mbit/s while someone listens. Wi-Fi often can't keep that up.",
-      ],
-    ],
-  },
-  SpyServer: {
-    title: "SpyServer",
-    name: "SpyServer",
-    steps: [
-      [
-        "Download SpyServer from airspy.com on that device",
-        "For an Airspy or an RTL-SDR stick.",
-      ],
-      [
-        <>
-          Set <code>list_in_directory = 0</code> in{" "}
-          <code>spyserver.config</code>, and run it
-        </>,
-        "Otherwise it is in a public list on the internet. It has no password, so use it only in your home network.",
-      ],
-      [
-        "Use a network cable",
-        "It sends 40 Mbit/s or more while someone listens. Wi-Fi often can't keep that up.",
-      ],
-    ],
-  },
-  SoapySdr: {
-    title: "SoapySDR server",
-    name: "SoapySDR",
-    steps: [
-      [
-        <>
-          Install <code>soapyremote-server</code> on that device
-        </>,
-        <>
-          On Debian, Ubuntu or a Raspberry Pi:{" "}
-          <code>sudo apt install soapyremote-server soapysdr-module-all</code>
-        </>,
-      ],
-      [
-        "Plug the radio in",
-        "The server runs by itself. It has no password, so use it only in your home network.",
-      ],
-      [
-        "Use a network cable",
-        "It sends 33 Mbit/s or more while someone listens. Wi-Fi often can't keep that up.",
-      ],
-    ],
-  },
+  RtlTcp: { title: "RTL-TCP server", name: "RTL-TCP" },
+  SpyServer: { title: "SpyServer", name: "SpyServer" },
+  SoapySdr: { title: "SoapySDR server", name: "SoapySDR" },
+}
+
+export function RadioProgramIcon({
+  program,
+  className,
+}: {
+  program: RadioProgram
+  className?: string
+}) {
+  if (program === "SoapySdr") return <SoapyMark className={className} />
+  return (
+    <Icon
+      icon={program === "SpyServer" ? SpyIcon : RadioServerIcon}
+      className={className}
+    />
+  )
+}
+
+/** SoapySDR's own logo (docs/soapy_sdr_logo.png in its repo, Boost Software License 1.0), redrawn in the text's colour. */
+function SoapyMark({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="2 -5 109 109"
+      fill="currentColor"
+      aria-hidden
+      className={className}
+    >
+      <path
+        fillRule="evenodd"
+        d="M6 78C6 69 9 66 16 62.5C26 58 38 56.5 50 56.5C66 56.5 82 60 90 68.5C93 72 93 78 92 84C90 93 84 96.5 78 96.5C70 96.5 64 91.5 49 91.5C35 91.5 30 96.5 21 96.5C12 96.5 6 89 6 78ZM23.5 74.2A2 2 0 0 1 23 70.4Q37 65.5 51 67A2 2 0 0 1 51 71Q38 69.5 23.5 74.2Z"
+      />
+      <circle cx="84" cy="35.5" r="4.4" />
+      <circle cx="72" cy="49" r="4.5" />
+      <circle cx="89" cy="53.5" r="7.6" />
+      <path
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="5.6"
+        strokeLinecap="round"
+        d="M64.5 14.5Q84 -1.5 104 14.5M70.5 21.3Q84 10.7 98 21.3M76.7 28.5Q84 21.5 92 28.5"
+      />
+    </svg>
+  )
 }
