@@ -1,3 +1,6 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+
 namespace StroopwafelCast.Core.Radio.Dsp;
 
 /// <summary>
@@ -24,7 +27,7 @@ public sealed class RateConverter
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(inputRate);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(outputRate);
-        var divisor = (int)System.Numerics.BigInteger.GreatestCommonDivisor(inputRate, outputRate);
+        var divisor = (int)BigInteger.GreatestCommonDivisor(inputRate, outputRate);
         (_up, _down) = (outputRate / divisor, inputRate / divisor);
         var lowest = Math.Min(inputRate, outputRate);
         // 5.5 / taps is how wide the slope of a Blackman window is. The next multiple of 16, for SIMD.
@@ -58,13 +61,18 @@ public sealed class RateConverter
         _length += i.Length;
 
         var n = 0;
+        var (step, rest) = ((int)(_down / _up), _down % _up);
+        var exact = _phases.Length == _up;
         while (_position + _taps <= _length)
         {
-            var taps = _phases[_between * _phases.Length / _up];
-            outI[n] = Fir.Dot(_i.AsSpan(_position, _taps), taps);
-            outQ[n++] = Fir.Dot(_q.AsSpan(_position, _taps), taps);
-            (var whole, _between) = Math.DivRem(_between + _down, _up);
-            _position += (int)whole;
+            var taps = _phases[exact ? _between : _between * _phases.Length / _up];
+            (outI[n], outQ[n]) = Dot(_i.AsSpan(_position, _taps), _q.AsSpan(_position, _taps), taps);
+            n++;
+            _position += step;
+            _between += rest;
+            if (_between < _up) continue;
+            _between -= _up;
+            _position++;
         }
 
         var keep = _length - _position; // never negative: the filter is longer than a step
@@ -73,5 +81,21 @@ public sealed class RateConverter
         _length = keep;
         _position = 0;
         return n;
+    }
+
+    /// <summary>Σ i·taps and Σ q·taps in one pass; all of the same length, a multiple of 16.</summary>
+    private static (float I, float Q) Dot(ReadOnlySpan<float> i, ReadOnlySpan<float> q, ReadOnlySpan<float> taps)
+    {
+        if (!Vector.IsHardwareAccelerated || Vector<float>.Count > 16) return (Fir.Dot(i, taps), Fir.Dot(q, taps));
+        var vi = MemoryMarshal.Cast<float, Vector<float>>(i);
+        var vq = MemoryMarshal.Cast<float, Vector<float>>(q);
+        var vt = MemoryMarshal.Cast<float, Vector<float>>(taps);
+        var (si, sq) = (Vector<float>.Zero, Vector<float>.Zero);
+        for (var k = 0; k < vt.Length && k < vi.Length && k < vq.Length; k++)
+        {
+            si += vi[k] * vt[k];
+            sq += vq[k] * vt[k];
+        }
+        return (Vector.Sum(si), Vector.Sum(sq));
     }
 }

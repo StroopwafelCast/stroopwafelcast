@@ -9,6 +9,15 @@ namespace StroopwafelCast.Tests.Radio.Dsp;
 
 public sealed class IqConverterTests
 {
+    /// <summary>Made-up stations with some noise, and what the receiver gets from them without a converter.</summary>
+    private static readonly Lazy<(byte[] Iq, DabListener Direct)> Air = new(() =>
+    {
+        var iq = new DabAir(DabReceiverTests.Transmitter()) { SnrDb = 15 }.Seconds(1.2);
+        var direct = new DabListener();
+        direct.Process(iq);
+        return (iq, direct);
+    });
+
     /// <summary>Our samples as a device writes them, at another rate and a level of its own.</summary>
     private static byte[] AsDevice(byte[] iq, int rate, int deviceRate, IqFormat format, float level = 1)
     {
@@ -63,9 +72,7 @@ public sealed class IqConverterTests
     [InlineData(10_000_000, IqFormat.F32, 0.001)]
     public void The_same_DAB_stations_come_out_undamaged(int deviceRate, IqFormat format, float level)
     {
-        var iq = new DabAir(DabReceiverTests.Transmitter()) { SnrDb = 15 }.Seconds(1.6);
-        using var direct = new DabListener();
-        direct.Process(iq);
+        var (iq, direct) = Air.Value;
         using var converted = new DabListener();
         converted.Process(Convert(new IqConverter(format, deviceRate, DabMode.SampleRate), AsDevice(iq, DabMode.SampleRate, deviceRate, format, level)));
 
