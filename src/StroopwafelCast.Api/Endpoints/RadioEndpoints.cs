@@ -333,7 +333,10 @@ public static class RadioEndpoints
         return TypedResults.Ok(TunerResponse(source, queue, pool));
     }
 
-    /// <summary>What a tuner's scan found (so far), to pick from; not found once some were added or the list was closed.</summary>
+    /// <summary>
+    /// What a tuner's scan found (so far), to pick from, without what is too weak to listen to; not found once some were added or
+    /// the list was closed.
+    /// </summary>
     private static async Task<Results<Ok<RadioScanResponse>, NotFound>> Scan(
         Guid id, StroopwafelCastDbContext db, RadioQueue queue, RadioFinds finds, CancellationToken ct)
     {
@@ -341,12 +344,12 @@ public static class RadioEndpoints
         if (finds.Look(id, scanning) is not { } found) return TypedResults.NotFound();
         var existing = await db.RadioStations.AsNoTracking().Where(s => s.RadioTunerSourceId == id).ToListAsync(ct);
         var matches = RadioStore.Match(existing, found.Stations);
-        return TypedResults.Ok(new RadioScanResponse(scanning, found.Complete || !scanning, queue.Progress(id),
-            found.Stations.Select((s, i) => new RadioFoundStation(s.Key, s.Name, s.Group,
-                s.Receptions.OrderBy(r => r.Band).Select(r => new RadioReceptionResponse(r.Band, r.Label, r.FrequencyHz, r.EnsembleLabel,
-                    r.Band == RadioBand.Dab ? SignalBars.Dab(r.SignalDb) : SignalBars.Fm(r.SignalDb), r.Quality)).ToList(),
-                s.NoSound, matches[i] is not null)).ToList(),
-            found.Problem));
+        var stations = found.Stations.Select((s, i) => new RadioFoundStation(s.Key, s.Name, s.Group,
+            s.Receptions.Where(r => r.Plays).OrderBy(r => r.Band).Select(r => new RadioReceptionResponse(r.Band, r.Label, r.FrequencyHz, r.EnsembleLabel,
+                r.Band == RadioBand.Dab ? SignalBars.Dab(r.SignalDb) : SignalBars.Fm(r.SignalDb), r.Quality)).ToList(),
+            matches[i] is not null)).Where(s => s.Receptions.Count > 0).ToList();
+        return TypedResults.Ok(new RadioScanResponse(scanning, found.Complete || !scanning, queue.Progress(id), stations,
+            found.Problem ?? (stations.Count == 0 && found.Stations.Count > 0 ? "Every station is too weak." : null)));
     }
 
     private static async Task<Results<NoContent, NotFound, ValidationProblem>> AddStations(

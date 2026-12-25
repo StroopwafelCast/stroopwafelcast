@@ -2548,7 +2548,8 @@ await page.waitForTimeout(1500)
 await shot("27-radio-tuner-scanning")
 await tunerAdd.getByTestId("radio-scan-done").waitFor({ timeout: 180000 })
 const scanText = await tunerAdd.getByTestId("radio-scan-done").innerText()
-if (!/^5 stations: FM 4, DAB\+ 4 \(3 on both\)/.test(scanText))
+// 12C is weak (SNR 6 dB): its station is in the list as one on FM.
+if (!/^5 stations: FM 4, DAB\+ 3 \(2 on both\)/.test(scanText))
   throw new Error(`radio scan summary: ${scanText}`)
 // Nothing is ticked, so nothing is added until someone picks.
 if (!(await tunerAdd.getByRole("button", { name: /^Add/ }).isDisabled()))
@@ -2557,7 +2558,7 @@ if (!(await tunerAdd.getByRole("button", { name: /^Add/ }).isDisabled()))
 await tunerAdd
   .getByTestId("radio-scan")
   .waitFor({ state: "detached", timeout: 120000 })
-await tunerAdd.getByRole("button", { name: "Select all of 11C" }).click()
+await tunerAdd.getByRole("button", { name: "Select all of DAB+" }).click()
 await tunerAdd.getByRole("button", { name: "Add 3 stations" }).waitFor()
 await tunerAdd.getByRole("button", { name: "Select all", exact: true }).click()
 await shot("28-radio-tuner-done")
@@ -2572,7 +2573,7 @@ await stationRow("NPO Radio 1")
   .waitFor()
 await stationRow("NPO Radio 1").filter({ hasText: "98.9 MHz" }).waitFor()
 step(
-  "radio tuner: antenna placed with a live signal, scanned, FM and DAB+ merged into one station each (5 stations, 3 on both), and picked"
+  "radio tuner: antenna placed with a live signal, scanned, FM and DAB+ merged into one station each (5 stations, 2 on both), and picked"
 )
 
 // The DAB+ stations have the logos their slideshow sent; Regio FM (FM only) has its initials.

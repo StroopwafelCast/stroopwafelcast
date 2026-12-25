@@ -83,9 +83,9 @@ public sealed record RadioScanResponse(bool Scanning, bool Complete, RadioScanPr
     string? Problem);
 
 /// <summary>
-/// A station a scan found. <c>NoSound</c>: the tuner reads that it's there, but not its sound. <c>Added</c>: the tuner has it already.
+/// A station a scan found, with the receptions that are good enough to listen to. <c>Added</c>: the tuner has it already.
 /// </summary>
-public sealed record RadioFoundStation(string Key, string Name, string? Group, IReadOnlyList<RadioReceptionResponse> Receptions, bool NoSound, bool Added);
+public sealed record RadioFoundStation(string Key, string Name, string? Group, IReadOnlyList<RadioReceptionResponse> Receptions, bool Added);
 
 /// <summary>The stations to add from a scan, by their <c>Key</c>.</summary>
 public sealed record AddStationsRequest(IReadOnlyList<string>? Stations);
