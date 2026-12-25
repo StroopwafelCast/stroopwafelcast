@@ -69,7 +69,7 @@ Lines that stay the same, for fail2ban or CrowdSec (the guide's filter matches `
 - `Paused password sign-in for {Username} from outside until {Until}: too many wrong passwords` (Warning)
 - `Signed {Username} in from {Address} ({Where})`, `Signed {Username} in on {Device} from {Address} with a code`, `Signed {Username} in on {Device} from {Address} ({Where}) in the app`, `Set up by {Username} from {Address}` (Information)
 
-Typed usernames are logged with control characters replaced (no forged lines) and cut at 64 (`SignInLog.Name`); the address is the client's, IPv4 unwrapped.
+Typed usernames are logged with control characters replaced (no forged lines) and cut at 64 (`SignInLog.Name`). `Infrastructure/OneLineValues` does this for every value in every log message, also file names: a line break becomes ` | `, another control character a space. CodeQL does not see that, so its "Log entries created from user input" is a false positive here; the address is the client's, IPv4 unwrapped.
 
 ## Administration → Users → Security
 
