@@ -106,6 +106,7 @@ builder.Services.AddSerilog(lc =>
 {
     lc.ReadFrom.Configuration(builder.Configuration)
       .Enrich.FromLogContext()
+      .Enrich.With<OneLineValues>()
       .WriteTo.Console(outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] {SourceContext}: {Message:lj}{NewLine}{Exception}");
     if (!isGeneratingOpenApi)
         // The category too (Administration → System → Logs shows and filters it); LogFiles reads this format.
