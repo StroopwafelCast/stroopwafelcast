@@ -70,9 +70,9 @@ internal sealed class SoapyServer : IAsyncDisposable
                     await calls.WriteAsync(answer, _stop.Token);
                 }
             }
-            catch (Exception ex) when (ex is IOException or OperationCanceledException or SocketException or ObjectDisposedException)
+            catch (Exception ex) when (ex is IOException or InvalidDataException or OperationCanceledException or SocketException or ObjectDisposedException)
             {
-                if (_stop.IsCancellationRequested) return; // else the client went away
+                if (_stop.IsCancellationRequested) return; // else the client went away, or it speaks something else
             }
             finally
             {

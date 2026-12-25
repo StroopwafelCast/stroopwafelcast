@@ -76,7 +76,7 @@ The rest of this guidance lives in `docs/`, one file per subject. Read the "Star
 | [tvheadend.md](docs/tvheadend.md) | External tvheadend servers as a channel source: the API it reads, channels and groups from tags, playing, the Digest login, its guide and logos. |
 | [tv-tuners.md](docs/tv-tuners.md) | The DVB stick: the Linux DVB API, driver quirks, scanning, the guide from the air, watching, viewers, the live player's window, the simulator. |
 | [tv-recording.md](docs/tv-recording.md) | Recording programmes and series: converted and as broadcast, relayed channels, who wins a tuner, recordings as items, rows as history, series rules, conflicts. |
-| [radio.md](docs/radio.md) | Radio playlists and the RTL-SDR: one station on FM and DAB+, playing, the stick and rtl_tcp, the FM demodulator and RDS, our own DAB+ decoder, logos, frequency correction, scans, the player bar, the simulator. |
+| [radio.md](docs/radio.md) | Radio playlists and the RTL-SDR: one station on FM and DAB+, playing, the stick, rtl_tcp and other SDR servers, the FM demodulator and RDS, our own DAB+ decoder, logos, frequency correction, scans, the player bar, the simulator. |
 
 ### Music
 

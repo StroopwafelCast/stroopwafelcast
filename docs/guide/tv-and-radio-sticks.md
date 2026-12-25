@@ -67,6 +67,43 @@ enough. A scan takes longer than with a stick in the server.
 > [!WARNING]
 > `rtl_tcp` has no password. Use it only in your home network, and do not open its port to the internet.
 
+### Other radios: Airspy, HackRF and more
+
+StroopwafelCast can also receive FM and DAB+ from other SDR radios. Another program must share the radio in your network.
+That program can run on another device, or on the computer of your server. There are two:
+
+- **SoapySDR server** shares almost every SDR radio: Airspy, HackRF, LimeSDR, RTL-SDR and others.
+- **SpyServer** is a free program from Airspy, for their own radios and for RTL-SDR sticks.
+
+For an RTL-SDR stick, use the RTL-TCP server above or the SoapySDR server. DAB+ comes in a little better than with
+SpyServer.
+
+#### SoapySDR server
+
+1. Install the server on the device that has the radio (Debian, Ubuntu, Raspberry Pi OS):
+   `sudo apt install soapyremote-server soapysdr-module-all`. It starts by itself.
+2. Connect the radio to that device.
+3. Go to Administration → **Radio** → **Add** → **SoapySDR server**, and enter the IP address of that device.
+
+#### SpyServer
+
+1. Download SpyServer from [airspy.com](https://airspy.com/download/) on the device that has the radio, and unpack it.
+   For an RTL-SDR stick on Debian, Ubuntu or Raspberry Pi OS, also run `sudo apt install librtlsdr-dev`.
+2. Open `spyserver.config`, and set `list_in_directory = 0`. If you do not, your server appears in a public list on the
+   internet.
+3. Run `./spyserver spyserver.config`. Keep it running.
+4. Go to Administration → **Radio** → **Add** → **SpyServer**, and enter the IP address of that device.
+
+> [!WARNING]
+> These programs have no password. Use them only in your home network, and do not open their ports to the internet.
+
+Use a network cable: a radio sends 33 to 100 Mbit/s while a person listens. Let only one program use the radio at a time,
+or the sound breaks up. An Airspy HF+ receives only FM, because it is too narrow for DAB+.
+
+> [!NOTE]
+> We tested both programs with an RTL-SDR stick only. If you use another radio, tell us on
+> [GitHub](https://github.com/StroopwafelCast/stroopwafelcast/issues) if it works.
+
 ### Sharing the stick
 
 StroopwafelCast opens a stick only while a person uses it. Other programs can use the stick at all other times.
