@@ -38,6 +38,12 @@ public sealed class IqConverter
     /// <summary>The bytes of one sample, I and Q.</summary>
     public int SampleBytes { get; }
 
+    /// <summary>What it makes the signal stronger by now, in dB.</summary>
+    public double GainDb => _gain > 0 ? 20 * Math.Log10(_gain) : 0;
+
+    /// <summary>The power of the last block as it came in: the mean square of I and of Q, of 1.</summary>
+    public double InputPower { get; private set; }
+
     public static int BytesOf(IqFormat format) => format switch { IqFormat.S16 => 4, IqFormat.F32 => 8, _ => 2 };
 
     /// <summary>Converts a block of any length; empty while there is no whole sample.</summary>
@@ -62,6 +68,7 @@ public sealed class IqConverter
         raw[whole..].CopyTo(_cut);
         _cutLength = raw.Length - whole;
 
+        InputPower = count == 0 ? 0 : (Fir.Dot(_i.AsSpan(0, count), _i.AsSpan(0, count)) + Fir.Dot(_q.AsSpan(0, count), _q.AsSpan(0, count))) / (2.0 * count);
         if (_converter is null) return Write(_i.AsSpan(0, count), _q.AsSpan(0, count));
         Ensure(ref _oi, _converter.MaxOutput(count));
         Ensure(ref _oq, _oi.Length);

@@ -48,7 +48,7 @@ public sealed class RadioScanner(ILogger<RadioScanner> logger)
         var codes = new HashSet<int>(); // a station on FM and DAB+ counts once
         // One count over both bands, so the progress never goes back. FM: half for measuring the band, half for listening
         // to its carriers (how many isn't known before).
-        var fmWindows = fm ? FmWindows().Count : 0;
+        var fmWindows = fm ? FmWindows(tuner.Source.FmReach).Count : 0;
         var fmSteps = 2 * fmWindows;
         var steps = fmSteps + (dab ? DabChannels.All.Count : 0);
         var cancelled = false;
@@ -63,24 +63,13 @@ public sealed class RadioScanner(ILogger<RadioScanner> logger)
                 // A fixed gain for FM (~30 dB, as rtl_power found every station with); the tuner's AGC overloads on
                 // strong local transmitters and lifts the floor.
                 tuner.Source.SetGain(RadioPool.FmGain);
-                var windows = FmWindows();
-                var spectrum = new Dictionary<long, double>();
-                for (var w = 0; w < windows.Count; w++)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    var centre = windows[w];
-                    progress(new RadioScanProgress(w, steps, $"FM {Mhz(centre)} MHz", found));
-                    var iq = await tuner.CaptureAsync(centre, RadioPool.FmRate, 0.25, ct);
-                    // Windows overlap: a channel keeps its strongest measurement.
-                    foreach (var (f, db) in ChannelPowers(iq, centre, RadioPool.FmRate))
-                        spectrum[f] = spectrum.TryGetValue(f, out var existing) ? Math.Max(existing, db) : db;
-                }
+                var spectrum = await FmSpectrumAsync(tuner, (w, centre) => progress(new RadioScanProgress(w, steps, $"FM {Mhz(centre)} MHz", found)), ct);
                 var candidates = Peaks(spectrum);
                 var floor = spectrum.Count == 0 ? 0 : spectrum.Values.Order().ElementAt(spectrum.Count / 2);
                 logger.LogDebug("Radio scan: FM floor {Floor:0.0} dB; strongest {Channels}", floor,
                     string.Join(", ", spectrum.OrderByDescending(kv => kv.Value).Take(25).Select(kv => $"{Mhz(kv.Key)} +{kv.Value - floor:0}")));
                 logger.LogInformation("Radio scan: FM carriers at {Frequencies}", string.Join(", ", candidates.Select(c => Mhz(c.Frequency))));
-                var groups = Groups(candidates);
+                var groups = Groups(candidates, tuner.Source.FmReach);
                 for (var g = 0; g < groups.Count; g++)
                 {
                     ct.ThrowIfCancellationRequested();
@@ -137,20 +126,40 @@ public sealed class RadioScanner(ILogger<RadioScanner> logger)
 
     private static string Mhz(long hz) => (hz / 1e6).ToString("0.0#", CultureInfo.InvariantCulture);
 
-    /// <summary>Window centres every 1.6 MHz over 87.5–108 MHz.</summary>
-    public static List<long> FmWindows()
+    /// <summary>Window centres over 87.5–108 MHz: every 1.6 MHz, or closer together for a radio with a narrower band.</summary>
+    public static List<long> FmWindows(double reach = RadioPool.FmReach)
     {
         var list = new List<long>();
-        for (var c = 88_300_000L; c - 800_000 < 108_000_000; c += 1_600_000) list.Add(c);
+        for (var c = 87_500_000L + (long)reach; c - reach < 108_000_000; c += 2 * (long)reach) list.Add(c);
         return list;
     }
 
-    /// <summary>The power (dB) of each 100 kHz raster channel within ±0.75 MHz of the centre.</summary>
-    public static IEnumerable<(long Frequency, double Db)> ChannelPowers(byte[] iq, long centre, int rate)
+    /// <summary>The power (dB) of every channel in the FM band; <paramref name="window"/> gets the number and centre of each window before it is measured.</summary>
+    public static async Task<Dictionary<long, double>> FmSpectrumAsync(RadioPool.ScanTuner tuner, Action<int, long> window, CancellationToken ct)
     {
+        var reach = tuner.Source.FmReach;
+        var windows = FmWindows(reach);
+        var spectrum = new Dictionary<long, double>();
+        for (var w = 0; w < windows.Count; w++)
+        {
+            ct.ThrowIfCancellationRequested();
+            window(w, windows[w]);
+            var iq = await tuner.CaptureAsync(windows[w], RadioPool.FmRate, 0.25, ct);
+            var level = tuner.Source.LevelDb;
+            // Windows overlap: a channel keeps its strongest measurement.
+            foreach (var (f, db) in ChannelPowers(iq, windows[w], RadioPool.FmRate, reach))
+                spectrum[f] = Math.Max(spectrum.GetValueOrDefault(f, double.NegativeInfinity), db - level);
+        }
+        return spectrum;
+    }
+
+    /// <summary>The power (dB) of each 100 kHz raster channel, to 50 kHz before the end of the reach on both sides of the centre.</summary>
+    public static IEnumerable<(long Frequency, double Db)> ChannelPowers(byte[] iq, long centre, int rate, double reach = RadioPool.FmReach)
+    {
+        var edge = (long)reach - 50_000;
         var spectrum = Fft.PowerSpectrum(iq, FftSize);
         var binHz = (double)rate / FftSize;
-        for (var f = (centre - 750_000) / 100_000 * 100_000; f <= centre + 750_000; f += 100_000)
+        for (var f = (centre - edge) / 100_000 * 100_000; f <= centre + edge; f += 100_000)
         {
             if (f < 87_500_000 || f > 108_000_000) continue;
             var middle = FftSize / 2 + (int)Math.Round((f - centre) / binHz);
@@ -182,16 +191,17 @@ public sealed class RadioScanner(ILogger<RadioScanner> logger)
         return [.. peaks.OrderBy(p => p.Item1)];
     }
 
-    /// <summary>Candidates grouped into windows that hold as many as possible (each 0.15–0.8 MHz from its centre).</summary>
-    public static List<(long Centre, List<(long Frequency, double Db)> Members)> Groups(List<(long Frequency, double Db)> candidates)
+    /// <summary>Candidates grouped into windows that hold as many as possible (each 0.15 MHz to <paramref name="reach"/> from its centre).</summary>
+    public static List<(long Centre, List<(long Frequency, double Db)> Members)> Groups(List<(long Frequency, double Db)> candidates,
+        double reach = RadioPool.FmReach)
     {
         var left = candidates.OrderBy(c => c.Frequency).ToList();
         var groups = new List<(long, List<(long, double)>)>();
         while (left.Count > 0)
         {
             var first = left[0];
-            var centre = RadioPool.Centre(first.Frequency, [.. left.Select(c => c.Frequency)]);
-            var window = new RadioPool.FmWindow(centre);
+            var centre = RadioPool.Centre(first.Frequency, [.. left.Select(c => c.Frequency)], reach);
+            var window = new RadioPool.FmWindow(centre, reach);
             var members = left.Where(c => window.Fits(c.Frequency)).ToList();
             if (!members.Contains(first)) members.Add(first);
             groups.Add((centre, members));
