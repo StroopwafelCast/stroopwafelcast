@@ -17,8 +17,9 @@ public sealed class SoapySdrSource : ConvertedIqSource
     private const byte Rx = 1; // the direction: receiving
     private const int StreamHeader = 24, BlockLength = 32 * 1024, Window = 4 << 20;
 
-    // What a driver still has of the old frequency after it says that it tuned: two of its buffers.
-    private const double SettleSeconds = 0.05;
+    // What a driver still has of the old frequency after it says that it tuned. An RTL-SDR: 31 ms, measured, with the
+    // small buffers that we ask for. Others choose their own.
+    private const double RtlSettleSeconds = 0.05, SettleSeconds = 0.15;
 
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(4);
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(8); // opening a device takes some
@@ -31,7 +32,7 @@ public sealed class SoapySdrSource : ConvertedIqSource
     private static readonly string[] NoRadios = ["audio", "null", "remote"];
 
     private readonly SoapyConnection _calls;
-    private readonly bool _automatic;
+    private readonly bool _rtl, _automatic;
     private readonly SoapyRange _gains;
     private readonly List<SoapyRange> _rates;
     private readonly string _format;
@@ -56,7 +57,7 @@ public sealed class SoapySdrSource : ConvertedIqSource
     private SoapySdrSource(string name, SoapyConnection calls, bool rtl, bool automatic, SoapyRange gains, List<SoapyRange> rates, string format, double fullScale, ILogger logger)
         : base(name, new GainControl((int)((gains.High - gains.Low) / GainStep), rtl ? (int)((RadioPool.FmGain / 10.0 - gains.Low) / GainStep) : null), fixedFm: rtl, logger)
     {
-        (_calls, _automatic, _gains, _rates) = (calls, automatic, gains, rates);
+        (_calls, _rtl, _automatic, _gains, _rates) = (calls, rtl, automatic, gains, rates);
         // What we can't read, the server converts.
         (_format, _fullScale) = format is "CU8" or "CS8" or "CS16" or "CF32" && fullScale > 0 ? (format, fullScale) : ("CS16", 32768);
     }
@@ -145,7 +146,7 @@ public sealed class SoapySdrSource : ConvertedIqSource
                 ApplyGain(gain);
                 OpenStream();
             }
-            Arrived((long)(SettleSeconds * rate));
+            Arrived((long)((_rtl ? RtlSettleSeconds : SettleSeconds) * rate));
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or SoapyException or ObjectDisposedException or RadioTunerException)
         {
@@ -213,9 +214,15 @@ public sealed class SoapySdrSource : ConvertedIqSource
         if (_stream is not { } stream) return;
         _stream = null;
         stream.Ending = true;
-        // We keep reading until the server closed its side: it may be waiting to send.
-        _calls.Call(new SoapyMessage(SoapyCall.CloseStream).Int(stream.Id));
-        stream.Dispose();
+        try
+        {
+            // We keep reading until the server closed its side: it may be waiting to send.
+            _calls.Call(new SoapyMessage(SoapyCall.CloseStream).Int(stream.Id));
+        }
+        finally
+        {
+            stream.Dispose();
+        }
     }
 
     private async Task ReadAsync(OpenedStream from)
@@ -273,8 +280,18 @@ public sealed class SoapySdrSource : ConvertedIqSource
 
     protected override void Close()
     {
+        try
+        {
+            // In the right order, or the server fills its log with errors.
+            _calls.Hurry();
+            CloseStream();
+            _calls.Call(new SoapyMessage(SoapyCall.HangUp));
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or SoapyException or ObjectDisposedException)
+        {
+            // It is gone, or busy: closing the connection ends it too.
+        }
         _stream?.Dispose();
-        _calls.HangUp();
         _calls.Dispose();
     }
 }
@@ -332,17 +349,8 @@ internal sealed class SoapyConnection : IDisposable
         }
     }
 
-    public void HangUp()
-    {
-        try
-        {
-            _stream.Write(new SoapyMessage(SoapyCall.HangUp).ToArray());
-        }
-        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
-        {
-            // gone already
-        }
-    }
+    /// <summary>From now on it waits a second for an answer, no longer.</summary>
+    public void Hurry() => _stream.ReadTimeout = _stream.WriteTimeout = 1000;
 
     public void Dispose() => _client.Dispose();
 }

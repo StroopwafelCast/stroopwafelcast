@@ -34,6 +34,7 @@ public sealed class RadioScanner(ILogger<RadioScanner> logger)
 {
     public static double FmListenSeconds { get; set; } = 15;
     public static TimeSpan DabListen { get; set; } = TimeSpan.FromSeconds(8);
+    public const string TooNarrow = "This radio can't receive DAB+: it takes in too little at once.";
     private const int FftSize = 2048;
     private const double MonoQualityDb = 18;
     private const double SoundRight = 0.5; // less than this of a station's sound: nothing to listen to
@@ -45,6 +46,8 @@ public sealed class RadioScanner(ILogger<RadioScanner> logger)
         var fmStations = new List<ScannedFmStation>();
         var ensembles = new List<ScannedEnsemble>();
         var found = 0;
+        string? problem = null;
+        if (dab && !tuner.Source.CanDab) (dab, problem) = (false, TooNarrow);
         var codes = new HashSet<int>(); // a station on FM and DAB+ counts once
         // One count over both bands, so the progress never goes back. FM: half for measuring the band, half for listening
         // to its carriers (how many isn't known before).
@@ -53,7 +56,6 @@ public sealed class RadioScanner(ILogger<RadioScanner> logger)
         var steps = fmSteps + (dab ? DabChannels.All.Count : 0);
         var cancelled = false;
         var complete = false;
-        string? problem = null;
         void Tell(ScannedEnsemble? reading = null) =>
             soFar?.Invoke(new RadioScanResult([.. fmStations], reading is null ? [.. ensembles] : [.. ensembles, reading], false, null), complete);
         try

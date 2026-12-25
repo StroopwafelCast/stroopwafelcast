@@ -155,7 +155,8 @@ public sealed class AntennaMeter(RadioPool pool, ILogger<AntennaMeter> logger) :
         var ensembles = new List<(string Channel, long Hz, double Snr)>();
         var nextDab = 0;
         int fmProgress = 0, dabProgress = 0;
-        bool fmMissed = false, dabMissed = false;
+        var canDab = tuner.Source.CanDab;
+        bool fmMissed = false, dabMissed = !canDab;
 
         void Publish()
         {
@@ -189,7 +190,7 @@ public sealed class AntennaMeter(RadioPool pool, ILogger<AntennaMeter> logger) :
                 fmMissed = fm is null;
                 Publish();
             }
-            if (session.Dab && dab.Count == 0)
+            if (session.Dab && canDab && dab.Count == 0)
             {
                 // In steps, so an FM station found before stays current meanwhile.
                 tuner.Source.SetGain(null);

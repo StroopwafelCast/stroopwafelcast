@@ -25,6 +25,11 @@ import {
   EditChannelDialog,
 } from "@/components/admin/channel-edit"
 import { ensembleText } from "@/components/admin/radio-scan-view"
+import {
+  RADIO_PROGRAMS,
+  RADIO_SERVERS,
+  type RadioProgram,
+} from "@/components/admin/radio-servers"
 import { RadioTunerDialog } from "@/components/admin/radio-tuner-dialog"
 import {
   movedOrder,
@@ -130,7 +135,7 @@ export function RadioPanel() {
   const [tunerDialog, setTunerDialog] = useState<{
     tuner?: RadioTuner
     step?: "antenna" | "scan"
-    server?: boolean
+    server?: RadioProgram
   } | null>(null)
   const [resumed, endResumed] = useResumedScan("radio", !!tunerDialog)
   const resumedTuner = sources.data?.tuners.find((t) => t.id === resumed)
@@ -211,14 +216,16 @@ export function RadioPanel() {
                   RTL-SDR stick
                 </DropdownMenuItem>
               )}
-              {platform?.networkRadio && (
-                <DropdownMenuItem
-                  onClick={() => setTunerDialog({ server: true })}
-                >
-                  <Icon icon={SystemIcon} />
-                  RTL-TCP server
-                </DropdownMenuItem>
-              )}
+              {platform?.networkRadio &&
+                RADIO_PROGRAMS.map((program) => (
+                  <DropdownMenuItem
+                    key={program}
+                    onClick={() => setTunerDialog({ server: program })}
+                  >
+                    <Icon icon={SystemIcon} />
+                    {RADIO_SERVERS[program].title}
+                  </DropdownMenuItem>
+                ))}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

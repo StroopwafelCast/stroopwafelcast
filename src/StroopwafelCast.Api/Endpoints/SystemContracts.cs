@@ -29,7 +29,7 @@ public sealed record AppStatus(string Version, string? Commit, DateTime StartedA
 /// <param name="Os">"windows" or "linux".</param>
 /// <param name="Separator">The path separator: "/" or "\".</param>
 /// <param name="Container">In a container (Docker), where media is usually mounted under <c>/media</c>.</param>
-/// <param name="NetworkRadio">RTL-SDR sticks on other devices (rtl_tcp) can be added; also where this server's own can't.</param>
+/// <param name="NetworkRadio">Radios on other devices (rtl_tcp, SpyServer, SoapySDRServer) can be added; also where this server's own can't.</param>
 public sealed record PlatformResponse(string Os, string Separator, bool TvTuners, bool RadioTuners, bool Container, bool NetworkRadio);
 
 /// <summary>Warnings and errors in today's log file (0 before anything was logged today).</summary>

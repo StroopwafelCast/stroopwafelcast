@@ -204,9 +204,9 @@ public sealed class SpyServerSource : ConvertedIqSource
     {
         if (type is Message.Pong)
         {
-            // The device's own buffers come after the answer: 30 ms, measured with an RTL-SDR.
+            // The device's own buffers come after the answer: 39 ms at most, measured with an RTL-SDR.
             if (body.Length >= 8 && BinaryPrimitives.ReadUInt64LittleEndian(body) == Interlocked.Read(ref _ping))
-                Arrived(_info.Rate(_decimation) * 3L / 100);
+                Arrived(_info.Rate(_decimation) / 20L);
             return;
         }
         if (type is not (Message.U8 or Message.S16 or Message.F32)) return;

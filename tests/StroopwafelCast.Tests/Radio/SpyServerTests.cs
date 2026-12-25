@@ -55,6 +55,8 @@ public sealed class SpyServerTests
         using var pool = Pool();
         Assert.False(await pool.CheckAsync(Key(server.Address)));
         await using var tuner = await pool.TakeForScanAsync(Key(server.Address), Ct);
+        var scan = await new RadioScanner(NullLogger<RadioScanner>.Instance).ScanAsync(tuner, fm: false, dab: true, _ => { }, Ct);
+        Assert.Equal((RadioScanner.TooNarrow, 0), (scan.Problem, scan.Dab.Count));
         var reach = tuner.Source.FmReach;
         Assert.InRange(reach, 200_000, 260_000);
 
@@ -123,7 +125,7 @@ public sealed class SpyServerTests
             {
                 for (var n = 0; n < 40; n++) stream.Write(SpyServer.Message(100, old)); // half a second that waited in the network
                 stream.Write(SpyServer.Message(2, ping));
-                for (var n = 0; n < 3; n++) stream.Write(SpyServer.Message(100, old)); // the device's own buffers
+                for (var n = 0; n < 5; n++) stream.Write(SpyServer.Message(100, old)); // the device's own buffers
                 for (var n = 0; n < 20; n++) stream.Write(SpyServer.Message(100, now));
             },
         };
@@ -191,7 +193,7 @@ public sealed class SpyServerTests
                 stream.Write(SpyServer.Message(2, ping));
                 stream.Write(SpyServer.Message(999, new byte[5])); // one we don't know, which is no problem
                 stream.Write(SpyServer.Message(2, [])); // nor a short one
-                for (var n = 0; n < 10; n++) stream.Write(SpyServer.Message(100, new byte[48_001])); // half a sample too many
+                for (var n = 0; n < 20; n++) stream.Write(SpyServer.Message(100, new byte[48_001])); // half a sample too many
                 switch (how)
                 {
                     case "closes": stream.Close(); break;
@@ -199,7 +201,6 @@ public sealed class SpyServerTests
                         var nonsense = new byte[200_000];
                         new Random(5).NextBytes(nonsense);
                         stream.Write(nonsense);
-                        stream.Close();
                         break;
                     case "stops in a message": stream.Write(SpyServer.Message(100, new byte[48_000])[..1000]); break;
                     case "says a wrong length":
@@ -218,6 +219,7 @@ public sealed class SpyServerTests
         await using var _ = source.Lost.Register(lost.SetResult);
         await lost.Task.WaitAsync(TimeSpan.FromSeconds(9), Ct);
         if (how == "closes") return;
-        while (Volatile.Read(ref got) < 250_000) await Task.Delay(20, Ct); // what came before it is not lost
+        for (var n = 0; n < 200 && Volatile.Read(ref got) < 500_000; n++) await Task.Delay(20, Ct);
+        Assert.InRange(got, 500_000, 768_000); // what came before it is not lost
     }
 }

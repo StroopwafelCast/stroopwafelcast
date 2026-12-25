@@ -261,24 +261,25 @@ public static class RadioEndpoints
     private static RadioTunerResponse TunerResponse(RadioTunerSource t, RadioQueue queue, RadioPool pool, int fm = 0, int dab = 0, bool logos = false) => new(
         t.Id, t.Name, t.DeviceKey, t.DeviceName, pool.IsConnected(t.DeviceKey), t.ScanFm, t.ScanDab, t.StationCount, t.LastScanAt, t.LastError,
         queue.IsScanning(t.Id), queue.Progress(t.Id), RadioStore.Summary(t.ScanSummaryJson), pool.Describe(t.DeviceKey),
-        NetworkStick.Address(t.DeviceKey), fm, dab, logos, t.AlwaysOn);
+        NetworkStick.Address(t.DeviceKey), fm, dab, logos, t.AlwaysOn, NetworkStick.KindOf(t.DeviceKey));
 
-    /// <summary>Whether rtl_tcp answers at an address; its key is what a radio tuner is then added (or moved) with.</summary>
+    /// <summary>Whether a radio is shared at an address; its key is what a radio tuner is then added (or moved) with.</summary>
     private static async Task<Results<Ok<RadioDeviceResponse>, ValidationProblem>> CheckNetworkStick(
         NetworkStickRequest request, StroopwafelCastDbContext db, RadioPool pool, CancellationToken ct)
     {
         static ValidationProblem No(string why) => TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["address"] = [why] });
-        if (NetworkStick.KeyOf(request.Address) is not { } key) return No("An address like 192.168.1.20, or with a port: 192.168.1.20:1234.");
+        var program = request.Program ?? NetworkStickKind.RtlTcp;
+        if (NetworkStick.KeyOf(request.Address, program) is not { } key)
+            return No($"An address like 192.168.1.20, or with a port: 192.168.1.20:{NetworkStick.DefaultPort(program)}.");
         if (await db.RadioTunerSources.AnyAsync(t => t.DeviceKey == key, ct)) return No("That radio tuner is added already.");
         try
         {
-            await pool.CheckAsync(key);
+            return TypedResults.Ok(new RadioDeviceResponse(key, NetworkStick.Device(key).Name, false, false, await pool.CheckAsync(key)));
         }
         catch (RadioTunerException ex)
         {
             return No(ex.Message);
         }
-        return TypedResults.Ok(new RadioDeviceResponse(key, NetworkStick.Device(key).Name, false, false));
     }
 
     private static async Task<Results<Created<RadioTunerResponse>, ValidationProblem>> CreateTuner(
@@ -314,8 +315,8 @@ public static class RadioEndpoints
                 return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["name"] = ["A name of 1 to 128 characters."] });
             source.Name = name;
         }
-        // A stick on another device can get another address; it stays the same tuner.
-        if (request.DeviceKey is { } key && key != source.DeviceKey && NetworkStick.IsKey(key) && NetworkStick.IsKey(source.DeviceKey))
+        // A radio on another device can get another address; it stays the same tuner, shared by the same program.
+        if (request.DeviceKey is { } key && key != source.DeviceKey && NetworkStick.IsKey(key) && NetworkStick.KindOf(key) == NetworkStick.KindOf(source.DeviceKey))
         {
             if (await db.RadioTunerSources.AnyAsync(t => t.DeviceKey == key, ct))
                 return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["address"] = ["That radio tuner is added already."] });
