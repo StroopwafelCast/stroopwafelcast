@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using StroopwafelCast.Core.LiveTv.Hls;
+using StroopwafelCast.Core.LiveTv.Tuners.Si;
 using StroopwafelCast.Core.Playback;
 using StroopwafelCast.Core.Probing;
 using StroopwafelCast.Tests.LiveTv.Teletext;
@@ -65,6 +66,7 @@ public sealed partial class LiveSubtitlesStreamTests : IDisposable
                 InputBack();
                 await Task.Delay(600);
             }
+            else await FirstSegment; // the server has looked at the start by then
             await SendAsync(second);
         }
 
@@ -105,10 +107,28 @@ public sealed partial class LiveSubtitlesStreamTests : IDisposable
         var text = Path.Combine(_dir, "text.ts");
         await File.WriteAllBytesAsync(text, TeletextWriter.Stream(pages), Ct);
         var path = Path.Combine(_dir, "channel.ts");
-        await FfmpegAsync(["-nostdin", "-v", "error", "-f", "lavfi", "-i", "color=black:size=320x180:rate=25:d=16,drawbox=color=white:t=fill:enable='between(t,5,6.97)',format=yuv420p",
+        await FfmpegAsync(["-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "color=black:size=320x180:rate=25:d=16,drawbox=color=white:t=fill:enable='between(t,5,6.97)',format=yuv420p",
             "-f", "lavfi", "-i", "sine=f=440:r=48000:d=16", "-fix_teletext_pts", "0", "-i", text, "-map", "0:v", "-map", "1:a", .. teletext ? new[] { "-map", "2:s", "-c:s", "copy" } : [],
             "-c:v", "libx264", "-preset", "veryfast", "-g", "25", "-c:a", "mp2", "-output_ts_offset", $"{clock}", "-f", "mpegts", path]);
         return await File.ReadAllBytesAsync(path, Ct);
+    }
+
+    /// <summary>
+    /// The first two teletext packets before all picture and sound: ffmpeg only corrects the clock from those on, so
+    /// after a jump these still have the wrong time. (It drops the first one: its packet counter doesn't go on.)
+    /// </summary>
+    private static byte[] TeletextFirst(byte[] stream)
+    {
+        List<byte[]> ahead = [], rest = [];
+        var started = 0;
+        foreach (var packet in stream.Chunk(TsPacket.Size))
+        {
+            var teletext = TsPacket.Pid(packet) == 0x102;
+            if (teletext && TsPacket.PayloadUnitStart(packet)) started++;
+            (teletext && started <= 2 ? ahead : rest).Add(packet);
+        }
+        Assert.True(started > 2);
+        return [.. ahead.Concat(rest).SelectMany(p => p)];
     }
 
     /// <param name="jump">How far the broadcast's clock jumps halfway (s), without a lost signal; null: the signal is lost instead.</param>
@@ -120,7 +140,7 @@ public sealed partial class LiveSubtitlesStreamTests : IDisposable
             Assert.Skip("ffmpeg is missing (npm run get-ffmpeg).");
         }
         var first = await ChannelAsync(teletext, 80_000);
-        var second = jump is { } seconds ? await ChannelAsync(teletext, 80_016 + seconds) : first;
+        var second = jump is { } seconds ? TeletextFirst(await ChannelAsync(teletext, 80_016 + seconds)) : first;
         var channel = new MadeUpChannel(Path.Combine(_dir, "live"),
             new ConversionHost(_tools, null!, new TranscodeSlots(), TimeProvider.System, NullLogger.Instance), first, second, lost: jump is null);
         channel.Start();
