@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 namespace StroopwafelCast.Core.Radio.Sdr;
 
 /// <summary>The programs on other devices that share a radio.</summary>
-public enum NetworkStickKind { RtlTcp, SpyServer }
+public enum NetworkStickKind { RtlTcp, SpyServer, SoapySdr }
 
 /// <summary>A radio on another device, reached through a program there. Its key is the program's prefix, <c>host:port</c> (<c>rtltcp:pi.local:1234</c>).</summary>
 public static class NetworkStick
@@ -16,6 +16,7 @@ public static class NetworkStick
     {
         [NetworkStickKind.RtlTcp] = new("rtltcp:", 1234, "RTL-SDR"),
         [NetworkStickKind.SpyServer] = new("spyserver:", 5555, "SpyServer"),
+        [NetworkStickKind.SoapySdr] = new("soapysdr:", 55132, "SoapySDR"),
     };
 
     public static int DefaultPort(NetworkStickKind kind) => Programs[kind].Port;
@@ -76,6 +77,7 @@ public sealed class NetworkRadioBackend(IRadioBackend sticks, ILoggerFactory log
     {
         NetworkStickKind.RtlTcp => RtlTcpSource.Open(device, loggers.CreateLogger<RtlTcpSource>()),
         NetworkStickKind.SpyServer => SpyServerSource.Open(device, loggers.CreateLogger<SpyServerSource>()),
+        NetworkStickKind.SoapySdr => SoapySdrSource.Open(device, loggers.CreateLogger<SoapySdrSource>()),
         _ => sticks.Open(device),
     };
 }

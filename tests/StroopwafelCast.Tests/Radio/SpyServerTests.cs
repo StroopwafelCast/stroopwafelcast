@@ -42,7 +42,7 @@ public sealed class SpyServerTests
         await using var tuner = await pool.TakeForScanAsync(Key(server.Address), Ct);
         var result = await new RadioScanner(NullLogger<RadioScanner>.Instance).ScanAsync(tuner, fm: true, dab: false, _ => { }, Ct);
         Assert.Null(result.Problem);
-        Assert.Equal((88_900_000, "MADE UP"), result.Fm.Select(s => (s.FrequencyHz, s.Name)).Single());
+        Assert.Equal(["88900000 MADE UP True"], result.Fm.Select(s => $"{s.FrequencyHz} {s.Name} {s.Stereo}" + (s.Name is null ? $" {s.SignalDb} {s.Pi}" : "")));
         Assert.Equal((0u, 1u), (server.Settings[102], server.Settings[100])); // as the stick gives them: nothing to win with more bits
     }
 
@@ -97,6 +97,8 @@ public sealed class SpyServerTests
         using var pool = Pool();
         await using var tuner = await pool.TakeForScanAsync(Key(server.Address), Ct);
         Assert.True(tuner.Source.CanDab);
+        tuner.Source.SetGain(null);
+        await tuner.CaptureAsync(hz, RadioPool.DabRate, 0.3, Ct); // as a scan does: the gain settles meanwhile
         using (var decoder = tuner.Decode("11C", hz))
         {
             while (decoder.Ensemble is not { CorrectionHz: not null } e || e.Services.Count(s => s is { Label.Length: > 0, SoundRight: > 0.9 }) < 2) await Task.Delay(100, Ct);

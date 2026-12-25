@@ -14,6 +14,7 @@ internal sealed class MadeUpRadio(IIqSource source, double levelDb, double dbPer
 {
     private readonly Lock _gate = new();
     private IDisposable? _subscription;
+    private volatile int _tuning;
 
     public int Gain { get; set; }
     public long Hz { get; private set; }
@@ -29,8 +30,10 @@ internal sealed class MadeUpRadio(IIqSource source, double levelDb, double dbPer
         source.Tune(channel, stickRate);
         var mixer = new Mixer(hz - channel, stickRate);
         var converter = new RateConverter(stickRate, rate);
+        var tuning = _tuning;
         var subscription = source.Subscribe(iq =>
         {
+            if (tuning != _tuning) return; // what still waited of the last frequency
             var count = iq.Length / 2;
             var (i, q, mi, mq) = (new float[count], new float[count], new float[count], new float[count]);
             for (var k = 0; k < count; k++) (i[k], q[k]) = ((iq[2 * k] - 127.5f) / 127.5f, (iq[2 * k + 1] - 127.5f) / 127.5f);
@@ -39,7 +42,7 @@ internal sealed class MadeUpRadio(IIqSource source, double levelDb, double dbPer
             var n = converter.Process(mi, mq, oi, oq);
             var level = (float)Math.Pow(10, (levelDb + Gain * dbPerStep) / 20);
             // In parts of 10 ms, as a device gives them.
-            for (var at = 0; at < n; at += rate / 100) send(Write(oi.AsSpan(at, Math.Min(rate / 100, n - at)), oq.AsSpan(at, Math.Min(rate / 100, n - at)), level, format));
+            for (var at = 0; at < n && tuning == _tuning; at += rate / 100) send(Write(oi.AsSpan(at, Math.Min(rate / 100, n - at)), oq.AsSpan(at, Math.Min(rate / 100, n - at)), level, format));
         }, "made-up radio");
         lock (_gate) _subscription = subscription;
     }
@@ -48,6 +51,7 @@ internal sealed class MadeUpRadio(IIqSource source, double levelDb, double dbPer
     {
         lock (_gate)
         {
+            _tuning++;
             _subscription?.Dispose();
             _subscription = null;
         }

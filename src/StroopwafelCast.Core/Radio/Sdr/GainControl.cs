@@ -11,29 +11,29 @@ public sealed class GainControl
 
     private const int MostAtOnce = 8;
 
-    private readonly int _last;
+    private readonly int _last, _start;
     private double _dbPerStep = 2;
     private (int Step, double Rms)? _before;
 
     /// <param name="last">The highest step; they count from 0.</param>
-    public GainControl(int last)
+    /// <param name="start">Where it starts; without it at 60%: about 30 dB on an RTL-SDR, which suits FM.</param>
+    public GainControl(int last, int? start = null)
     {
         _last = Math.Max(0, last);
-        Step = Middle;
+        Step = _start = Math.Clamp(start ?? (int)Math.Round(_last * 0.6), 0, _last);
     }
-
-    /// <summary>Where it starts, and what suits FM: about 30 dB on an RTL-SDR.</summary>
-    public int Middle => (int)Math.Round(_last * 0.6);
 
     public int Step { get; private set; }
 
     /// <summary>Up when the signal is too weak too. Without it (FM) the gain only goes down, when the signal clips.</summary>
     public bool Up { get; set; } = true;
 
-    public void Set(int step)
+    /// <summary>Back to where it started; true when that is another step.</summary>
+    public bool Restart()
     {
-        Step = Math.Clamp(step, 0, _last);
-        _before = null;
+        if (Step == _start) return false;
+        (Step, _before) = (_start, null);
+        return true;
     }
 
     /// <summary>What a measurement at the current step says; true when there is a new step.</summary>

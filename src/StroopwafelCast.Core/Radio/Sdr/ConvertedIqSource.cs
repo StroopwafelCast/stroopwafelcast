@@ -22,20 +22,23 @@ public abstract class ConvertedIqSource : IIqSource
     private readonly IqFanout _fanout;
     private readonly CancellationTokenSource _lost = new();
     private readonly GainControl _gain;
+    private readonly bool _fixedFm;
     private IqConverter? _converter;
     private IqFormat _format;
     private int _deviceRate;
     private int _ppm;
+    private bool? _fm; // which of the two gains; not set yet
     private bool _here; // the samples that come in are of the current frequency
     private long _skip; // samples
     private double _power;
     private long _measured, _wait;
+    private long _warnedAt = -60_000;
 
-    protected ConvertedIqSource(string name, int lastGain, ILogger logger)
+    /// <param name="fixedFm">On FM the gain stays where it starts, unless the signal clips.</param>
+    protected ConvertedIqSource(string name, GainControl gain, bool fixedFm, ILogger logger)
     {
-        (Name, Logger) = (name, logger);
+        (Name, _gain, _fixedFm, Logger) = (name, gain, fixedFm, logger);
         _fanout = new IqFanout(logger);
-        _gain = new GainControl(lastGain);
     }
 
     protected ILogger Logger { get; }
@@ -49,7 +52,7 @@ public abstract class ConvertedIqSource : IIqSource
     public CancellationToken Lost => _lost.Token;
     public double FmReach => Math.Min(RadioPool.FmReach, BandwidthFor(RadioPool.FmRate) / 2.0 - 100_000);
     public bool CanDab => BandwidthFor(RadioPool.DabRate) >= DabBandwidth;
-    public double LevelDb { get { lock (_gate) return _converter?.GainDb ?? 0; } }
+    public double LevelDb { get { lock (_gate) return (_converter?.GainDb ?? 0) + GainDb(_gain.Step); } }
 
     /// <summary>The bandwidth without the slopes of its filters, at the device's rate for one of ours.</summary>
     protected abstract int BandwidthFor(int sampleRate);
@@ -58,9 +61,15 @@ public abstract class ConvertedIqSource : IIqSource
     /// Sends a frequency and the settings for one of our sample rates. Returns the rate that the samples come in. Call
     /// <see cref="Arrived"/> when they do.
     /// </summary>
-    protected abstract int Send(long hz, int sampleRate, int gain);
+    protected abstract int Send(long hz, int sampleRate, int? gain);
 
-    protected abstract void SendGain(int gain);
+    /// <summary>Sends a step of the gain, or null for the device's own automatic gain (<see cref="HasAutomaticGain"/>).</summary>
+    protected abstract void SendGain(int? gain);
+
+    protected virtual bool HasAutomaticGain => false;
+
+    /// <summary>What a step of the gain is in dB, when the device says so.</summary>
+    protected virtual double GainDb(int step) => 0;
 
     public void Tune(long centerHz, int sampleRate)
     {
@@ -72,18 +81,21 @@ public abstract class ConvertedIqSource : IIqSource
         }
     }
 
+    /// <summary>Automatic: the device's own gain or ours. A number is for FM, where it says no more than that.</summary>
     public void SetGain(int? tenthsDb)
     {
         lock (_gate)
         {
-            var up = tenthsDb is null;
-            if (_gain.Up == up) return;
-            _gain.Up = up;
-            if (up || _gain.Step == _gain.Middle) return;
-            _gain.Set(_gain.Middle);
-            if (CenterHz != 0) ChangeGain();
+            var fm = tenthsDb is not null;
+            if (_fm == fm) return;
+            _fm = fm;
+            _gain.Up = !fm || !_fixedFm;
+            var other = fm && _fixedFm && _gain.Restart();
+            if (CenterHz != 0 && (other || HasAutomaticGain)) ChangeGain();
         }
     }
+
+    private bool Automatic => HasAutomaticGain && _fm != true;
 
     /// <summary>These servers don't correct a frequency themselves, so we ask for one that is as much off.</summary>
     public void SetFrequencyCorrection(int ppm)
@@ -101,13 +113,13 @@ public abstract class ConvertedIqSource : IIqSource
     private void Retune()
     {
         (_here, _converter) = (false, null);
-        _deviceRate = Send(CenterHz - (long)Math.Round(CenterHz * (_ppm / 1e6)), SampleRate, _gain.Step);
+        _deviceRate = Send(CenterHz - (long)Math.Round(CenterHz * (_ppm / 1e6)), SampleRate, Automatic ? null : _gain.Step);
         (_power, _measured, _wait) = (0, 0, 0);
     }
 
     private void ChangeGain()
     {
-        SendGain(_gain.Step);
+        SendGain(Automatic ? null : _gain.Step);
         (_power, _measured, _wait) = (0, 0, (long)(WaitSeconds * _deviceRate));
     }
 
@@ -133,7 +145,7 @@ public abstract class ConvertedIqSource : IIqSource
             // Handed out under the lock: after Tune returns, nothing of the old frequency comes out any more.
             var iq = _converter.Process(raw);
             if (iq.Length > 0) _fanout.Publish(iq);
-            Follow(count, _converter.InputPower * scale * scale);
+            if (!Automatic) Follow(count, _converter.InputPower * scale * scale);
         }
     }
 
@@ -152,6 +164,14 @@ public abstract class ConvertedIqSource : IIqSource
         if (!_gain.Update(rms)) return;
         Logger.LogDebug("Radio: {Device} to gain {Gain}, the signal was at {Level:0.000}", Name, _gain.Step, rms);
         ChangeGain();
+    }
+
+    /// <summary>Samples got lost on the way: says so in the log, once a minute at most.</summary>
+    protected void Missing()
+    {
+        if (Environment.TickCount64 - _warnedAt < 60_000) return;
+        _warnedAt = Environment.TickCount64;
+        Logger.LogWarning("Radio: samples of {Device} are missing: the network or the device is too slow", Name);
     }
 
     /// <summary>The device or its server is gone.</summary>

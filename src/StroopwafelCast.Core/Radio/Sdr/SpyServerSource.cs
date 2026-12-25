@@ -60,9 +60,8 @@ public sealed class SpyServerSource : ConvertedIqSource
     private ulong _ping;
     private bool _streaming;
     private uint? _sequence;
-    private long _warnedAt;
 
-    private SpyServerSource(TcpClient client, string name, Info info, ILogger logger) : base(name, info.LastGain, logger)
+    private SpyServerSource(TcpClient client, string name, Info info, ILogger logger) : base(name, new GainControl(info.LastGain), fixedFm: true, logger)
     {
         _client = client;
         _stream = client.GetStream();
@@ -146,8 +145,9 @@ public sealed class SpyServerSource : ConvertedIqSource
         return Frame(Command.Set, body);
     }
 
-    protected override int Send(long hz, int sampleRate, int gain)
+    protected override int Send(long hz, int sampleRate, int? step)
     {
+        var gain = step ?? 0;
         _decimation = _info.DecimationFor(sampleRate);
         var ping = new byte[8];
         BinaryPrimitives.WriteUInt64LittleEndian(ping, Interlocked.Increment(ref _ping)); // the answer comes after what was still under way
@@ -161,8 +161,8 @@ public sealed class SpyServerSource : ConvertedIqSource
         return _info.Rate(_decimation);
     }
 
-    protected override void SendGain(int gain) =>
-        Write([.. Set(Setting.DigitalGain, _info.DigitalGain(_decimation, gain)), .. Set(Setting.Gain, gain)]);
+    protected override void SendGain(int? step) =>
+        Write([.. Set(Setting.DigitalGain, _info.DigitalGain(_decimation, step ?? 0)), .. Set(Setting.Gain, step ?? 0)]);
 
     private void Write(byte[] commands)
     {
@@ -210,11 +210,7 @@ public sealed class SpyServerSource : ConvertedIqSource
             return;
         }
         if (type is not (Message.U8 or Message.S16 or Message.F32)) return;
-        if (_sequence is { } last && sequence != last + 1 && Environment.TickCount64 - _warnedAt > 60_000)
-        {
-            _warnedAt = Environment.TickCount64;
-            Logger.LogWarning("Radio: samples of {Device} are missing: the network or the device is too slow", Name);
-        }
+        if (_sequence is { } last && sequence != last + 1) Missing();
         _sequence = sequence;
         Receive(body, type switch { Message.U8 => IqFormat.U8, Message.S16 => IqFormat.S16, _ => IqFormat.F32 }, Math.Pow(10, -digitalGain / 20.0));
     }
