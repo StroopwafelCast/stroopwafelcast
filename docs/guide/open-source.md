@@ -20,7 +20,7 @@ The image includes these programs, unchanged. Their licenses are in `/usr/share/
   - Its version is in `scripts/get-ffmpeg.sh`. Its source, with every library built into it, is the jellyfin-ffmpeg tag
     for that version.
   - One of those libraries is fdk-aac-stripped (AAC-LC only, under the Fraunhofer FDK AAC license), as in the ffmpeg of
-    Fedora. StroopwafelCast does not use it.
+    Fedora. StroopwafelCast converts radio with it.
 - [libfaad2](https://github.com/knik0/faad2) 2.11 (GPL-2.0-or-later), for the sound of DAB+.
 - [librtlsdr](https://gitea.osmocom.org/sdr/rtl-sdr) 2.0 (GPL-2.0-or-later).
 
