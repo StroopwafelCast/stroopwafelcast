@@ -14,7 +14,7 @@ namespace StroopwafelCast.Api.Auth;
 /// that its device is still signed in, and signing one out ends its cookie or token at once. Cached, since every image
 /// and stream request asks; last use is written at most once an hour, and a new address at most once a minute.
 /// </summary>
-public sealed class Devices(IDbContextFactory<StroopwafelCastDbContext> dbFactory, TimeProvider time)
+public sealed class Devices(IDbContextFactory<StroopwafelCastDbContext> dbFactory, HomeNetwork homeNetwork, SignInSettingsStore settings, TimeProvider time)
 {
     /// <summary>The device a cookie or token belongs to.</summary>
     public const string Claim = "stroopwafelcast:device";
@@ -46,15 +46,25 @@ public sealed class Devices(IDbContextFactory<StroopwafelCastDbContext> dbFactor
     /// <summary>The id for a cookie from before devices were kept: always the same one, so a copy of it ends with it.</summary>
     public static Guid IdOfOldCookie(string cookie) => new(SHA256.HashData(Encoding.UTF8.GetBytes(cookie)).AsSpan(0, 16));
 
-    /// <summary>Adds the device a request signs in on. Nothing changes when it is there already.</summary>
+    /// <summary>
+    /// Adds the device a request signs in on. Nothing changes when it is there already. <paramref name="isNew"/>: this person
+    /// had not signed in on it before, so administrators get a notice, if the settings ask for one.
+    /// </summary>
     public async Task<Guid> AddAsync(HttpContext http, Guid userId, SignInMethod method, bool isNew, CancellationToken ct,
         Guid? id = null, string name = "", Guid? approvedBy = null, bool external = false)
     {
         var now = Now;
+        // Decided now: its address changes later, when it is used somewhere else.
+        var notice = isNew && (await settings.GetAsync(ct)).Notices switch
+        {
+            NewSignInNotices.Always => true,
+            NewSignInNotices.Never => false,
+            _ => !homeNetwork.IsHome(http),
+        };
         var device = new Device
         {
             Id = id ?? Guid.CreateVersion7(), UserId = userId, Name = name, UserAgent = UserAgentOf(http), Address = HomeNetwork.AddressOf(http),
-            Method = method, ApprovedBy = approvedBy, External = external, IsNew = isNew, CreatedAt = now, LastUsedAt = now,
+            Method = method, ApprovedBy = approvedBy, External = external, IsNew = notice, CreatedAt = now, LastUsedAt = now,
         };
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         // Several requests at once with the same old cookie each add its device. SQLite skips the ones after the first:

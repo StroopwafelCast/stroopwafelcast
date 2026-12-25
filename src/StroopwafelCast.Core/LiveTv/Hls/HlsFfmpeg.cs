@@ -116,7 +116,7 @@ public sealed class HlsFfmpeg
             if (Process.HasExited)
                 throw new ChannelUnavailableException(ErrorTail is { Length: > 0 } tail ? tail : $"ffmpeg exited with code {Process.ExitCode}.");
             if (clock.Elapsed > timeout) throw new ChannelUnavailableException(tooLong);
-            await Task.Delay(100, ct);
+            await Task.Delay(40, ct);
         }
     }
 

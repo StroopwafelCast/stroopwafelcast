@@ -78,6 +78,7 @@ graphics, or Processor. The change applies to the next video.
 
 Without a graphics card, the processor converts the video. It converts a maximum of two movies at the same time, at a
 maximum of 1080p. A recent desktop processor is fast enough. A small NAS processor can be too slow for a 4K or HEVC movie.
+A [Raspberry Pi 4](install.md#raspberry-pi) is only fast enough for 480p.
 
 To change the maximum number, go to Administration → System → **Transcoding**.
 

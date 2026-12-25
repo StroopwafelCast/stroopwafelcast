@@ -48,6 +48,10 @@ jobs:
 
       - run: npm ci --prefix web
 
+      # Without it the tests of DAB+ sound are skipped.
+      - name: libfaad2
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libfaad2
+
       - name: Build
         run: dotnet build
 
@@ -82,6 +86,8 @@ jobs:
 
       # The quick tier: everything but Category=Media (docs/development.md).
       - name: .NET tests
+        env:
+          STROOPWAFELCAST_REQUIRE_TOOLS: "1"
         run: dotnet test --project tests/StroopwafelCast.Tests --no-build --filter-not-trait "Category=Media"
 
       - name: Lint
@@ -122,8 +128,8 @@ jobs:
       - run: bash scripts/get-ffmpeg.sh
       - run: npm ci --prefix web
 
-      - name: DVD authoring tools (the test DVD, scripts/make-test-dvd.sh)
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq dvdauthor genisoimage
+      - name: DVD authoring tools (the test DVD, scripts/make-test-dvd.sh) and libfaad2 (DAB+)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq dvdauthor genisoimage libfaad2
 
       - name: Chromium
         working-directory: web

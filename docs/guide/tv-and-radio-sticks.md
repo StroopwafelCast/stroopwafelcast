@@ -13,25 +13,42 @@ card, and StroopwafelCast does not support them.
    `linux-firmware` package of your distribution usually has it. If not, look on the website of the manufacturer.
 2. In `compose.yaml`, remove the `#` in front of `devices:` and in front of the `/dev/dvb` line.
 3. Run `docker compose up -d`.
-4. Go to Administration → **Live TV** → **Add** → **TV tuner**, choose the stick, and select **Scan**.
+4. Go to Administration → **Live TV** → **Add** → **TV tuner**, choose the stick, and select **Add and scan**. The
+   channels appear in a list while the scan runs. Keep the window open.
+5. Select the channels that you want, or **Select all**. Then select **Add**.
 
-The scan finds the available channels with their numbers. The guide comes from the broadcast. A stick with two tuners
+To look for new channels later, select the round arrow next to the tuner. A new scan keeps the channels that you have.
+
+The guide comes from the broadcast. A stick with two tuners
 can show two multiplexes at the same time. All people who watch channels of one multiplex share a tuner.
 
 ## An RTL-SDR stick (FM and DAB+)
 
 These are the low-cost, generic radio sticks (RTL2832U).
 
-1. Install the `rtl-sdr` package on the host for its udev rules (Debian/Ubuntu: `apt install rtl-sdr`).
+1. Install the `rtl-sdr` package on the host for its udev rules (Debian/Ubuntu: `apt install rtl-sdr`). If the stick is
+   already connected, disconnect it and connect it again. The rules only apply to a stick that you connect after this.
 2. In `compose.yaml`, remove the `#` in front of the `/dev/bus/usb` line under `volumes:`. Also remove it in front of the
    `device_cgroup_rules:` lines.
 3. Run `docker compose up -d`. StroopwafelCast also finds a stick that you connect later.
 4. Go to Administration → **Radio** → **Add** → **RTL-SDR stick**. Choose the stick, the bands and your antenna.
 5. Place the antenna as the drawing shows. Move it until the signal is as strong as possible.
-6. Select **Scan for stations**.
+6. Select **Scan for stations**. The stations appear in a list while the scan runs. Keep the window open.
+7. Select the stations that you want, or **Select all**. Then select **Add**.
+
+The list has only the stations that come in well. A line under it says how many stations are too weak. To get them, select
+**Adjust antenna**, move the antenna and scan again.
+
+> [!TIP]
+> Connect the stick to a USB 2 port, which is usually black. A USB 3 port, which is often blue, can weaken the signal a lot,
+> most of all for FM. If your computer only has USB 3 ports, try a USB extension cable.
+
+> [!TIP]
+> Look at the cable too. Let it leave the antenna sideways, and only then go down. A cable that hangs next to an upright
+> antenna can weaken the signal so much that DAB+ stops.
 
 If you move the antenna later, select the antenna icon next to the tuner. You see the signal again, and a new scan
-finds the stations. Nobody can listen to the stick during this time.
+finds the stations. Nobody can listen to the stick during this time. A new scan keeps the stations that you have.
 
 While a channel or station of a stick plays, bars next to its name show the signal. Turn the antenna to get more bars.
 
@@ -55,6 +72,6 @@ enough. A scan takes longer than with a stick in the server.
 StroopwafelCast opens a stick only while a person uses it. Other programs can use the stick at all other times.
 StroopwafelCast never uses an RTL-SDR stick as a TV tuner.
 
-> [!NOTE]
-> In `compose.yaml`, use the normal (bridge) network, not `network_mode: host`. The DAB+ decoder has a small web server
-> that must stay in the container.
+A radio stick can also stay on, so that the first station starts sooner. Go to **Administration → Radio**, edit the tuner
+and turn on **Always on**. Other programs cannot use the stick then. A stick on another device sends approximately
+33 Mbit/s all the time.

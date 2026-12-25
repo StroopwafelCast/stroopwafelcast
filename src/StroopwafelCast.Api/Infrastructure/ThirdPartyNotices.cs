@@ -15,8 +15,8 @@ namespace StroopwafelCast.Api.Infrastructure;
 /// with the .nuspec and license files the build copied to <c>third-party/{id}/{version}/</c>
 /// (<c>CollectThirdPartyNotices</c> in the project file); a package without a license file gets the standard text of
 /// its license, MIT with the .nuspec's copyright line;</item>
-/// <item>the programs next to it whose notices are on disk: .NET's, and in the image jellyfin-ffmpeg's, welle-cli's
-/// and the apt packages the Dockerfile adds (their Debian copyright files, plus the common licenses they point to); in
+/// <item>the programs next to it whose notices are on disk: .NET's, and in the image jellyfin-ffmpeg's and
+/// the apt packages the Dockerfile adds (their Debian copyright files, plus the common licenses they point to); in
 /// the Windows and Synology packages the same from their own folder.</item>
 /// </list>
 /// Read once. Identical texts are stored once, keyed by their hash.
@@ -53,16 +53,9 @@ public sealed class ThirdPartyNotices
     static readonly ProgramEntry[] ProgramEntries =
     [
         new("jellyfin-ffmpeg", "jellyfin-ffmpeg", "GPL-3.0-or-later", "https://github.com/jellyfin/jellyfin-ffmpeg"),
-        new("welle.io", "welle-cli (welle.io)", "GPL-2.0-or-later", "https://github.com/AlbrechtL/welle.io"),
         new("librtlsdr0", "librtlsdr", "GPL-2.0-or-later", "https://gitea.osmocom.org/sdr/rtl-sdr"),
-        // welle-cli's libraries, and the rest of the Dockerfile's apt line: their copyright files name their licenses.
-        new("libairspy0", "libairspy0", null, null),
-        new("libfaad2", "libfaad2", null, null),
-        new("libsoapysdr0.8", "libsoapysdr0.8", null, null),
-        new("libfftw3-single3", "libfftw3-single3", null, null),
-        new("libmp3lame0", "libmp3lame0", null, null),
-        new("libmpg123-0t64", "libmpg123-0t64", null, null),
-        new("libasound2t64", "libasound2t64", null, null),
+        new("libfaad2", "libfaad2", "GPL-2.0-or-later", "https://github.com/knik0/faad2"),
+        // The rest of the Dockerfile's apt line: their copyright files name their licenses.
         new("tini", "tini", null, null),
         new("curl", "curl", null, null),
         new("tzdata", "tzdata", null, null),

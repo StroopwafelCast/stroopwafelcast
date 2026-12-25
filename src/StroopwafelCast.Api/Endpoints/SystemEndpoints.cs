@@ -121,7 +121,7 @@ public static partial class SystemEndpoints
     }
 
     private static SystemStatus Status(StroopwafelCastPaths paths, FfmpegLocator ffmpeg, TranscodeHardware hardware, Remuxer remuxer, MetadataService metadata,
-        TmdbStatus tmdb, IDabDecoders dab, TunerPool tuners, RadioPool radio, IOptions<StroopwafelCastOptions> options, TimeProvider time)
+        TmdbStatus tmdb, TunerPool tuners, RadioPool radio, IOptions<StroopwafelCastOptions> options, TimeProvider time)
     {
         using var process = Process.GetCurrentProcess();
         var app = new AppStatus(AppVersion.Version, AppVersion.Commit, process.StartTime.ToUniversalTime(), RuntimeInformation.FrameworkDescription,
@@ -138,8 +138,9 @@ public static partial class SystemEndpoints
         }
 
         var radioOn = options.Value.Radio.Tuners.Usable;
+        var dabProblem = radioOn ? DabSound.Problem : null;
         var tools = new ToolsStatus(ffmpeg.FfmpegPath, ffmpeg.FfprobePath, ffmpeg.Version, ScanEndpoints.TranscodingOf(ffmpeg, hardware, remuxer),
-            ScanEndpoints.TmdbOf(metadata, tmdb), radioOn, radioOn && dab is WelleDecoders welle ? welle.Locate().Exe : null, radioOn ? dab.Problem : null,
+            ScanEndpoints.TmdbOf(metadata, tmdb), radioOn, dabProblem, null, dabProblem,
             HardwareChoice(hardware, options.Value, ffmpeg));
 
         var tvTuners = options.Value.LiveTv.Tuners.Usable

@@ -28,8 +28,8 @@ public sealed record TrickplayState(TrickplayManifest Manifest, string Version, 
 /// <summary>
 /// Makes seek previews (trickplay) in the background: per video a thumbnail every <c>IntervalSeconds</c>, 10 × 10 to a
 /// WebP sheet (<see cref="TrickplayStore"/>). Scan fast, prepare later: a scan only asks (<see cref="Request"/>); the pass
-/// takes one video at a time, newest first, one thumbnail at a time (<see cref="TrickplayPlan"/>), and slows down while
-/// someone watches. Two rounds: every video gets a few thumbnails first, and only then more of them
+/// takes one video at a time, newest first, a few thumbnails at a time (<see cref="TrickplayPlan.AtOnce"/>), and only one, with
+/// pauses, while someone watches. Two rounds: every video gets a few thumbnails first, and only then more of them
 /// (<c>FineIntervalSeconds</c>); players get the second round's once they're all made. While anything is converted it stops.
 /// A video someone plays before the pass got to it is done next (<see cref="Prefer"/>): the video in
 /// hand is set aside after its current sheet (its manifest keeps its place), and the viewer's previews come sheet by sheet.
@@ -275,7 +275,7 @@ public sealed class TrickplayService(
     /// A video to make previews of, in the first round or the second (<see cref="Fine"/>); a disc's <see cref="Title"/> is
     /// one of its own.
     /// </summary>
-    private sealed record Candidate(Guid Id, string FullPath, long Size, DateTime Modified, double Duration, ProbeStream Video, string? Container,
+    private sealed record Candidate(Guid Id, string Name, string FullPath, long Size, DateTime Modified, double Duration, ProbeStream Video, string? Container,
         DateTime Added, DvdTitleRef? Title = null, bool Fine = false)
     {
         public (Guid, DvdTitleRef?) Key => (Id, Title);
@@ -324,9 +324,10 @@ public sealed class TrickplayService(
                 todo.AddFirst(next); // nothing played after all: wait for a turn
                 continue;
             }
-            var total = done + todo.Count + 1;
+            // A video in the first round comes back in the second: counted from the start, so the total does not grow.
+            var total = done + todo.Prepend(next).Sum(c => TwoRounds && !c.Fine ? 2 : 1);
             run?.Report(done, total);
-            var outcome = await MakeAsync(next, preferred, () => StandStillAsync(turn, run, done, total, ct), ct);
+            var outcome = await MakeAsync(next, preferred, run, () => StandStillAsync(turn, run, done, total, ct), ct);
             if (outcome == Outcome.SetAside)
             {
                 todo.AddFirst(next);
@@ -425,6 +426,8 @@ public sealed class TrickplayService(
         return TrickplayStore.FailedLately(dir, now) ? null : c with { Fine = false };
     }
 
+    private bool TwoRounds => options.Value.Trickplay is { FineIntervalSeconds: > 0 } t && t.FineIntervalSeconds < t.IntervalSeconds;
+
     /// <summary>Whether a video whose first round is done still needs the second.</summary>
     private bool WantsFine(string dir, TrickplayManifest first, DateTime now)
     {
@@ -448,18 +451,24 @@ public sealed class TrickplayService(
             where f.MissingSince == null && f.ProbeError == null && !folder.IsOffline &&
                   f.DurationTicks > 0 && f.StreamsJson != null && Kinds.Contains(f.Item.Kind) &&
                   (library.SeekPreviews || library.Type == LibraryType.Recordings)
-            select new { f.Id, Folder = folder.Path, f.RelativePath, f.Size, f.ModifiedAt, f.DurationTicks, f.StreamsJson, f.Container, f.Item.DateAdded };
+            select new
+            {
+                f.Id, Folder = folder.Path, f.RelativePath, f.Size, f.ModifiedAt, f.DurationTicks, f.StreamsJson, f.Container, f.Item.DateAdded,
+                f.Item.Title, f.Item.SeasonNumber, f.Item.EpisodeNumber,
+                Series = db.Items.Where(s => s.Id == f.Item.SeriesId).Select(s => s.Title).FirstOrDefault(),
+            };
         if (only is { } id) query = query.Where(f => f.Id == id);
         var rows = await query.OrderByDescending(f => f.DateAdded).ToListAsync(ct);
         List<Candidate> candidates = [];
         foreach (var f in rows)
         {
             var path = Path.Combine(f.Folder, f.RelativePath);
+            var name = TaskItem.NameOf(f.Title, f.Series, f.SeasonNumber, f.EpisodeNumber);
             if (f.Container == "dvd")
                 candidates.AddRange(DiscTitles(path, f.Size, f.ModifiedAt)
-                    .Select(t => new Candidate(f.Id, path, f.Size, f.ModifiedAt, t.Duration, t.Video, f.Container, f.DateAdded, t.Title)));
+                    .Select(t => new Candidate(f.Id, name, path, f.Size, f.ModifiedAt, t.Duration, t.Video, f.Container, f.DateAdded, t.Title)));
             else if (VideoOf(f.StreamsJson) is { } video)
-                candidates.Add(new Candidate(f.Id, path, f.Size, f.ModifiedAt, f.DurationTicks!.Value / (double)TimeSpan.TicksPerSecond, video, f.Container, f.DateAdded));
+                candidates.Add(new Candidate(f.Id, name, path, f.Size, f.ModifiedAt, f.DurationTicks!.Value / (double)TimeSpan.TicksPerSecond, video, f.Container, f.DateAdded));
         }
         return candidates;
     }
@@ -513,7 +522,7 @@ public sealed class TrickplayService(
 
     // ---- One video -----------------------------------------------------------------------------
 
-    private async Task<Outcome> MakeAsync(Candidate c, bool preferred, Func<Task> standStill, CancellationToken ct)
+    private async Task<Outcome> MakeAsync(Candidate c, bool preferred, TaskRun? run, Func<Task> standStill, CancellationToken ct)
     {
         var trickplay = options.Value.Trickplay;
         var firstDir = store.DirOf(c.Id, c.Size, c.Modified, c.Title);
@@ -535,10 +544,11 @@ public sealed class TrickplayService(
             ? new MadeThumbnails(firstDir, made) : null;
         var ffmpeg = locator.FfmpegPath!;
         var filters = TrickplayPlan.Filters(c.Video, width, height);
-        var frame = new byte[width * height * 4];
+        // A buffer for each thumbnail made at the same time.
+        var frames = Enumerable.Range(0, c.Piped ? 1 : TrickplayPlan.AtOnce(Environment.ProcessorCount)).Select(_ => new byte[width * height * 4]).ToArray();
         byte[]? last = null;
         var misses = 0;
-        var quick = c.Title is null && TrickplayPlan.QuickOpen(c.Container);
+        var way = c.Piped || !TrickplayPlan.QuickOpen(c.Container) ? Way.Usual : TrickplayPlan.OneFrame(c.Container, c.Video) ? Way.OneFrame : Way.Quick;
         var from = manifest.Count;
         var started = Stopwatch.GetTimestamp();
         for (var sheet = manifest.Count / TrickplayPlan.PerSheet; !manifest.Complete; sheet++)
@@ -547,40 +557,50 @@ public sealed class TrickplayService(
             var rows = (tiles + TrickplayPlan.Columns - 1) / TrickplayPlan.Columns;
             using var bitmap = new SKBitmap(new SKImageInfo(TrickplayPlan.Columns * width, rows * height, SKColorType.Rgba8888, SKAlphaType.Opaque));
             bitmap.Erase(SKColors.Black);
-            for (var i = 0; i < tiles; i++)
+            for (var next = 0; next < tiles;)
             {
-                var index = sheet * TrickplayPlan.PerSheet + i;
-                if (first is not null && TrickplayPlan.FromFirstRound(index, interval, first.Interval, c.Duration) is { } same && first.Read(same, frame))
-                {
-                    last ??= new byte[frame.Length];
-                    Buffer.BlockCopy(frame, 0, last, 0, frame.Length);
-                    Paste(bitmap, last, i % TrickplayPlan.Columns * width, i / TrickplayPlan.Columns * height, width, height);
-                    continue;
-                }
                 await standStill();
+                run?.Item(c.Name, sheet * TrickplayPlan.PerSheet + next, total);
                 if (!preferred || c.Fine) await GiveWayAsync(ct);
-                var at = TrickplayPlan.PointAt(index, interval, c.Duration);
-                var (ok, error) = await GrabAsync(ffmpeg, c, at, filters, quick, frame, ct);
-                if (!ok && quick)
+                var atOnce = GiveWay.Needed(activity, slots) ? 1 : frames.Length;
+                // The next few to make. The first round's thumbnails between them are read back instead.
+                List<(int Tile, Task<(bool Ok, string Error, Way Way)>? Grab, byte[] Frame)> batch = [];
+                for (var grabs = 0; next < tiles && grabs < atOnce; next++)
                 {
-                    // Its header didn't tell ffmpeg enough after all: the usual open, for the rest of this video too.
-                    (ok, error) = await GrabAsync(ffmpeg, c, at, filters, false, frame, ct);
-                    if (ok) quick = false;
+                    var index = sheet * TrickplayPlan.PerSheet + next;
+                    if (first is not null && TrickplayPlan.FromFirstRound(index, interval, first.Interval, c.Duration) is { } same)
+                    {
+                        var copy = new byte[width * height * 4];
+                        if (first.Read(same, copy))
+                        {
+                            batch.Add((next, null, copy));
+                            continue;
+                        }
+                    }
+                    var frame = frames[grabs++];
+                    batch.Add((next, GrabAsync(ffmpeg, c, TrickplayPlan.PointAt(index, interval, c.Duration), filters, way, frame, ct), frame));
                 }
-                if (ok)
+                await Task.WhenAll(batch.Select(b => b.Grab ?? Task.CompletedTask));
+                foreach (var (tile, grab, frame) in batch)
                 {
-                    misses = 0;
-                    last ??= new byte[frame.Length];
-                    Buffer.BlockCopy(frame, 0, last, 0, frame.Length);
+                    var (ok, error, used) = grab is null ? (true, "", way) : await grab;
+                    if (ok)
+                    {
+                        // A way that gave no picture isn't tried again for this video.
+                        if (used > way) way = used;
+                        if (grab is not null) misses = 0;
+                        last ??= new byte[frame.Length];
+                        Buffer.BlockCopy(frame, 0, last, 0, frame.Length);
+                    }
+                    else if (++misses >= MissesBeforeFailing)
+                    {
+                        logger.LogWarning("No seek previews for {Path}{Title}: {Error}", c.FullPath, c.Title is { } t ? $" (title {t})" : "", error);
+                        TrickplayStore.Fail(dir, error);
+                        return Outcome.Failed;
+                    }
+                    // A moment that gives no picture shows the one before.
+                    if (last is not null) Paste(bitmap, last, tile % TrickplayPlan.Columns * width, tile / TrickplayPlan.Columns * height, width, height);
                 }
-                else if (++misses >= MissesBeforeFailing)
-                {
-                    logger.LogWarning("No seek previews for {Path}{Title}: {Error}", c.FullPath, c.Title is { } t ? $" (title {t})" : "", error);
-                    TrickplayStore.Fail(dir, error);
-                    return Outcome.Failed;
-                }
-                // A moment that gives no picture shows the one before.
-                if (last is not null) Paste(bitmap, last, i % TrickplayPlan.Columns * width, i / TrickplayPlan.Columns * height, width, height);
             }
 
             using (var image = SKImage.FromBitmap(bitmap))
@@ -650,40 +670,98 @@ public sealed class TrickplayService(
         if (GiveWay.Needed(activity, slots)) await Task.Delay(GiveWayDelay, ct);
     }
 
-    /// <summary>One thumbnail into <paramref name="frame"/> (RGBA); false with ffmpeg's error when there's no picture.</summary>
-    private async Task<(bool Ok, string Error)> GrabAsync(string ffmpeg, Candidate c, double at, string filters, bool quick,
-        byte[] frame, CancellationToken ct)
+    /// <summary>How a thumbnail is read, the quickest first: its keyframe alone, from the file without reading into it, the usual way.</summary>
+    private enum Way { OneFrame, Quick, Usual }
+
+    /// <summary>
+    /// One thumbnail into <paramref name="frame"/> (RGBA), the usual way when <paramref name="way"/> gives none; the way that
+    /// worked, or ffmpeg's error when there's no picture.
+    /// </summary>
+    private async Task<(bool Ok, string Error, Way Way)> GrabAsync(string ffmpeg, Candidate c, double at, string filters, Way way, byte[] frame, CancellationToken ct)
     {
-        var psi = new ProcessStartInfo(ffmpeg)
+        for (;; way++)
         {
-            RedirectStandardError = true, RedirectStandardOutput = true, RedirectStandardInput = c.Piped, UseShellExecute = false,
-        };
-        foreach (var arg in !c.Piped ? TrickplayPlan.Arguments(c.FullPath, c.Video, at, filters, quick) : TrickplayPlan.DiscArguments(filters, c.IsBluray ? "mpegts" : "mpeg"))
-            psi.ArgumentList.Add(arg);
-        using var process = Process.Start(psi.Utf8()) ?? throw new InvalidOperationException("Could not start ffmpeg.");
-        try { process.PriorityClass = ProcessPriorityClass.BelowNormal; }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
-        var errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
+            var (ok, error) = await GrabOnceAsync(ffmpeg, c, at, filters, way, frame, ct);
+            if (ok || way == Way.Usual) return (ok, error, way);
+        }
+    }
+
+    private async Task<(bool Ok, string Error)> GrabOnceAsync(string ffmpeg, Candidate c, double at, string filters, Way way, byte[] frame, CancellationToken ct)
+    {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(GrabTimeout);
-        var feed = c.Piped ? Task.Run(() => DiscFeed.Run(process, () => OpenDisc(c, at), timeout.Token), CancellationToken.None) : Task.FromResult<string?>(null);
         try
         {
-            var read = await process.StandardOutput.BaseStream.ReadAtLeastAsync(frame, frame.Length, throwOnEndOfStream: false, timeout.Token);
-            await process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, timeout.Token);
-            await process.WaitForExitAsync(timeout.Token);
-            var discError = await feed;
-            if (read == frame.Length) return (true, "");
-            var error = (await errors).Trim();
-            return (false, discError ?? (error.Length > 0 ? error : $"ffmpeg gave no picture at {at:0.#} s."));
+            string? error;
+            int read;
+            if (c.Piped)
+                (read, error) = await RunAsync(ffmpeg, TrickplayPlan.DiscArguments(filters, c.IsBluray ? "mpegts" : "mpeg"), () => OpenDisc(c, at), frame, timeout.Token);
+            else if (way == Way.OneFrame)
+            {
+                using var key = new MemoryStream();
+                error = await CopyKeyframeAsync(ffmpeg, TrickplayPlan.CopyArguments(c.FullPath, c.Video, at), key, timeout.Token);
+                if (key.Length == 0) return (false, error ?? $"ffmpeg gave no picture at {at:0.#} s.");
+                key.Position = 0;
+                (read, error) = await RunAsync(ffmpeg, TrickplayPlan.FrameArguments(filters), () => key, frame, timeout.Token);
+            }
+            else
+                (read, error) = await RunAsync(ffmpeg, TrickplayPlan.Arguments(c.FullPath, c.Video, at, filters, way == Way.Quick), null, frame, timeout.Token);
+            return read == frame.Length ? (true, "") : (false, error ?? $"ffmpeg gave no picture at {at:0.#} s.");
+        }
+        catch (OperationCanceledException)
+        {
+            ct.ThrowIfCancellationRequested();
+            return (false, $"ffmpeg took too long at {at:0.#} s.");
+        }
+    }
+
+    /// <summary>Runs ffmpeg for one picture: how much of <paramref name="frame"/> it filled, and what went wrong.</summary>
+    private static async Task<(int Read, string? Error)> RunAsync(string ffmpeg, List<string> args, Func<Stream>? input, byte[] frame, CancellationToken ct)
+    {
+        using var process = Start(ffmpeg, args, input is not null);
+        var errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
+        var feed = input is null ? Task.FromResult<string?>(null) : Task.Run(() => DiscFeed.Run(process, input, ct), CancellationToken.None);
+        try
+        {
+            var read = await process.StandardOutput.BaseStream.ReadAtLeastAsync(frame, frame.Length, throwOnEndOfStream: false, ct);
+            await process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, ct);
+            await process.WaitForExitAsync(ct);
+            return (read, await feed ?? ((await errors).Trim() is { Length: > 0 } error ? error : null));
         }
         catch (OperationCanceledException)
         {
             try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
             await feed;
-            ct.ThrowIfCancellationRequested();
-            return (false, $"ffmpeg took too long at {at:0.#} s.");
+            throw;
         }
+    }
+
+    /// <summary>Copies one keyframe into <paramref name="key"/>; ffmpeg's error, if any.</summary>
+    private static async Task<string?> CopyKeyframeAsync(string ffmpeg, List<string> args, MemoryStream key, CancellationToken ct)
+    {
+        using var process = Start(ffmpeg, args, input: false);
+        var errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
+        try
+        {
+            await process.StandardOutput.BaseStream.CopyToAsync(key, ct);
+            await process.WaitForExitAsync(ct);
+            return (await errors).Trim() is { Length: > 0 } error ? error : null;
+        }
+        catch (OperationCanceledException)
+        {
+            try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+            throw;
+        }
+    }
+
+    private static Process Start(string ffmpeg, List<string> args, bool input)
+    {
+        var psi = new ProcessStartInfo(ffmpeg) { RedirectStandardError = true, RedirectStandardOutput = true, RedirectStandardInput = input, UseShellExecute = false };
+        foreach (var arg in args) psi.ArgumentList.Add(arg);
+        var process = Process.Start(psi.Utf8()) ?? throw new InvalidOperationException("Could not start ffmpeg.");
+        try { process.PriorityClass = ProcessPriorityClass.BelowNormal; }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        return process;
     }
 
     /// <summary>A disc title from the VOBU at or before <paramref name="at"/>; of a Blu-ray, that one picture.</summary>

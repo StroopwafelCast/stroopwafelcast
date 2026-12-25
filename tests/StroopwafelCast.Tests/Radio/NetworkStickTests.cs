@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using StroopwafelCast.Core.Radio;
+using StroopwafelCast.Core.Radio.Dab;
 using StroopwafelCast.Core.Radio.Sdr;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -137,7 +138,7 @@ public sealed class NetworkStickTests
         }, loggers);
         using var stick = simulated.Open(simulated.Discover()[0]);
         await using var server = new RtlTcpServer(stick, NullLogger.Instance);
-        using var pool = new RadioPool(new NetworkRadioBackend(new NoRadioBackend(), loggers), new SimulatedDabDecoders(simulated), TimeProvider.System, loggers);
+        using var pool = new RadioPool(new NetworkRadioBackend(new NoRadioBackend(), loggers), TimeProvider.System, loggers);
         using var meter = new AntennaMeter(pool, NullLogger<AntennaMeter>.Instance);
         var key = NetworkStick.KeyOf($"127.0.0.1:{server.Port}")!;
 

@@ -31,6 +31,7 @@ import {
   SortableRow,
   SortableRows,
 } from "@/components/admin/sortable-rows"
+import { useResumedScan } from "@/components/admin/use-resumed-scan"
 import { ChannelLogo } from "@/components/live/channel-logo"
 import { problemMessage } from "@/components/metadata/use-refresh-item"
 import {
@@ -105,6 +106,20 @@ export function RadioPanel() {
     if (wasBusy.current && !busy) invalidateRadio(queryClient)
     wasBusy.current = busy
   }, [busy, queryClient])
+  // Logos come in after the stations.
+  const gettingLogos = !!sources.data?.tuners.some((t) => t.gettingLogos)
+  useEffect(() => {
+    if (!gettingLogos) return
+    const refresh = () => {
+      for (const path of ["/api/radio/admin/stations", "/api/radio/stations"])
+        void queryClient.invalidateQueries({ queryKey: ["get", path] })
+    }
+    const timer = setInterval(refresh, 3000)
+    return () => {
+      clearInterval(timer)
+      refresh()
+    }
+  }, [gettingLogos, queryClient])
 
   const [dialog, setDialog] = useState<{ source?: LivePlaylist } | null>(null)
   const [removing, setRemoving] = useState<{
@@ -114,9 +129,14 @@ export function RadioPanel() {
   } | null>(null)
   const [tunerDialog, setTunerDialog] = useState<{
     tuner?: RadioTuner
-    antenna?: boolean
+    step?: "antenna" | "scan"
     server?: boolean
   } | null>(null)
+  const [resumed, endResumed] = useResumedScan("radio", !!tunerDialog)
+  const resumedTuner = sources.data?.tuners.find((t) => t.id === resumed)
+  const shownTuner =
+    tunerDialog ??
+    (resumedTuner ? { tuner: resumedTuner, step: "scan" as const } : null)
 
   const refresh = useMutation({
     mutationFn: ({ kind, id }: { kind: "Playlist" | "Tuner"; id: string }) =>
@@ -131,12 +151,21 @@ export function RadioPanel() {
               params: { path: { id } },
             })
           ),
-    onSuccess: () => {
+    onSuccess: (_, { kind, id }) => {
       for (const path of ["/api/radio/sources", "/api/system/tasks"])
         void queryClient.invalidateQueries({ queryKey: ["get", path] })
+      const tuner = tuners.find((t) => t.id === id)
+      if (kind === "Tuner" && tuner) setTunerDialog({ tuner, step: "scan" })
     },
-    onError: (e) =>
-      toast.error(problemMessage(e, "Couldn't start the refresh")),
+    onError: (e, { kind }) =>
+      toast.error(
+        problemMessage(
+          e,
+          kind === "Tuner"
+            ? "Couldn't start the scan"
+            : "Couldn't start the refresh"
+        )
+      ),
   })
   const remove = useMutation({
     mutationFn: ({ kind, id }: { kind: "Playlist" | "Tuner"; id: string }) =>
@@ -238,9 +267,10 @@ export function RadioPanel() {
                 ) ?? []),
               ].join("\n"),
               count: plural(t.stationCount, "station"),
-              extra: t.summary
-                ? `FM ${t.summary.fm} · DAB+ ${t.summary.dab}`
-                : undefined,
+              extra:
+                t.fmStations && t.dabStations
+                  ? `FM ${t.fmStations} · DAB+ ${t.dabStations}`
+                  : undefined,
               lastRefreshAt: t.lastScanAt,
               lastError: t.lastError,
               busy: t.scanning ? (t.progress?.current ?? "Scanning…") : null,
@@ -248,7 +278,7 @@ export function RadioPanel() {
               refreshLabel: `Scan ${t.name} again`,
               onRefresh: () => refresh.mutate({ kind: "Tuner", id: t.id }),
               onAntenna: t.connected
-                ? () => setTunerDialog({ tuner: t, antenna: true })
+                ? () => setTunerDialog({ tuner: t, step: "antenna" })
                 : undefined,
               onEdit: () => setTunerDialog({ tuner: t }),
               onRemove: () =>
@@ -261,12 +291,14 @@ export function RadioPanel() {
       <StationsTable />
 
       <RadioTunerDialog
-        open={!!tunerDialog}
-        tuner={tunerDialog?.tuner}
-        antenna={tunerDialog?.antenna}
-        server={tunerDialog?.server}
+        open={!!shownTuner}
+        tuner={shownTuner?.tuner}
+        step={shownTuner?.step}
+        server={shownTuner?.server}
+        onScan={(tuner) => setTunerDialog({ tuner, step: "scan" })}
         onClose={() => {
           setTunerDialog(null)
+          endResumed()
           invalidateRadio(queryClient)
         }}
       />

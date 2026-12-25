@@ -147,6 +147,8 @@ const LONG_PAUSE = 9 * 60_000
 const TRANSCODE_LONG_PAUSE = 2.5 * 60_000
 /** Every transcode is H.264 High (level 5.1 covers 4K): one codec string, so changing quality keeps the media source. */
 const TRANSCODE_VIDEO = "avc1.640033"
+/** Seeks outside the buffer this close together (ms) become one new stream. */
+const SEEK_MERGE = 400
 
 const QUALITIES: Quality[] = ["auto", "1440", "1080", "720", "480"]
 /** After Auto changes size, the new stream gets this long before Auto judges it. */
@@ -586,6 +588,10 @@ function PlayerView({
     recoveries: [] as number[],
     seekTarget: null as number | null,
     seekTimer: 0,
+    /** When the last seek outside the buffer came in: more of them within SEEK_MERGE become one. */
+    seekedAt: -Infinity,
+    /** Counts loads: one that a newer load overtook while it looked up its keyframe stops there. */
+    loads: 0,
     startTimer: 0,
     /** When a stall began (waiting while playing, not for a seek or a new stream); 0 when there's none. */
     stalledSince: 0,
@@ -667,9 +673,14 @@ function PlayerView({
       }: { splice?: boolean; fresh?: boolean } = {}
     ) => {
       const s = st.current
+      const mine = ++s.loads
       s.method = method
       // A splice follows what's buffered: the clock, the picture and playback simply go on.
       if (!splice) {
+        window.clearTimeout(s.seekTimer)
+        s.seekTarget = null
+        // Now, not when the new stream is there: the old one's download slows down the keyframe lookup.
+        feed_.current?.drop()
         s.startingAt = at
         s.pictureFrom = null
         s.hasPicture = false
@@ -713,6 +724,7 @@ function PlayerView({
               query: { t: at, title: discTitle },
             },
           })
+          if (mine !== s.loads) return
           start = data?.time ?? at
         }
         const params = new URLSearchParams({
@@ -760,6 +772,9 @@ function PlayerView({
       const v = videoRef.current
       const feed = feed_.current
       if (!v || v.error || !feed || st.current.method === "direct") return null
+      // A seek is on its way: what's buffered is about to go.
+      if (st.current.startingAt !== null || st.current.seekTarget !== null)
+        return null
       const method = methods.find((m) => m !== "direct")
       if (!method) return null
       const mime = mimeFor(method)
@@ -775,6 +790,8 @@ function PlayerView({
           query: { t: end, title: discTitle },
         },
       })
+      if (st.current.startingAt !== null || st.current.seekTarget !== null)
+        return null // someone seeked meanwhile
       if (data === undefined || data.time < v.currentTime + 2) return null
       return { method, at: data.time }
     },
@@ -1292,31 +1309,42 @@ function PlayerView({
 
   /**
    * Direct play, and a fed stream within what's buffered, seek in place; otherwise a converted stream restarts at the
-   * keyframe before the target (presses merged).
+   * keyframe before the target: the first seek at once, those that follow quickly (a held key) merged into one.
+   * `settle` always waits for more: the iPhone's own player reports every step of a drag.
    */
-  const seek = (target: number) => {
+  const seek = (target: number, settle = false) => {
     const v = videoRef.current
     const s = st.current
     const t = Math.min(Math.max(0, target), Math.max(0, info.duration - 0.5))
     setTime(t)
     progress.seeked()
     if (!v) return
-    if (s.method === "direct" || (stream?.fed && isBuffered(v, t))) {
+    if (
+      s.method === "direct" ||
+      (stream?.fed && s.startingAt === null && isBuffered(v, t))
+    ) {
       window.clearTimeout(s.seekTimer)
       s.seekTarget = null
       s.expectSeek = t
       v.currentTime = t
       return
     }
-    s.seekTarget = t
+    const now = performance.now()
+    const merge = settle || now - s.seekedAt < SEEK_MERGE
+    s.seekedAt = now
     window.clearTimeout(s.seekTimer)
-    s.seekTimer = window.setTimeout(() => {
-      s.seekTarget = null
+    if (!merge) {
       void load(s.method ?? "audio", t)
-    }, 400)
+      return
+    }
+    s.seekTarget = t
+    s.seekTimer = window.setTimeout(
+      () => void load(s.method ?? "audio", t),
+      SEEK_MERGE
+    )
   }
   const seekBy = (delta: number) =>
-    seek((st.current.seekTarget ?? time) + delta)
+    seek((st.current.seekTarget ?? st.current.startingAt ?? time) + delta)
 
   /** The default rate too, so a new source (a seek past the buffer, another quality) keeps it. */
   const changeRate = (r: number) => {
@@ -1334,7 +1362,7 @@ function PlayerView({
   /** The next episode keeps the speed. */
   const nextSearch = () => (rate !== 1 ? { rate } : {})
   useEffect(() => {
-    handlers.current.seeked = seek
+    handlers.current.seeked = (t) => seek(t, true)
   })
 
   // The whole page where possible, so menus (rendered in a portal) still show; on iPhone the system player.

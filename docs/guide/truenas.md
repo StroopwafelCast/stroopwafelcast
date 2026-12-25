@@ -16,9 +16,6 @@ StroopwafelCast is in the app catalog of TrueNAS SCALE 24.10 or newer.
 
 If you do not find the app, select **Refresh Catalog** in Discover Apps.
 
-> [!WARNING]
-> Keep **Host Network** off. With it, a part of the DAB+ radio is open to your whole network without a password.
-
 ## More media datasets
 
 Add each one under **Additional Storage**, with the type **Host Path** and **Read Only** on. Use a **Mount Path** outside

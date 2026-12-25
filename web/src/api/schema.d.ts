@@ -1542,6 +1542,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/sign-ins/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SeenSignInsRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/sign-ins/{id}/seen": {
         parameters: {
             query?: never;
@@ -7090,7 +7127,35 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TunerScanResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         put?: never;
         post: {
             parameters: {
@@ -7119,7 +7184,26 @@ export interface paths {
                 };
             };
         };
-        delete?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -7147,6 +7231,61 @@ export interface paths {
             responses: {
                 /** @description No Content */
                 204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/livetv/tuners/{id}/scan/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AddChannelsRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -8437,7 +8576,35 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RadioScanResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         put?: never;
         post: {
             parameters: {
@@ -8466,7 +8633,26 @@ export interface paths {
                 };
             };
         };
-        delete?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -8494,6 +8680,61 @@ export interface paths {
             responses: {
                 /** @description No Content */
                 204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/radio/tuners/{id}/scan/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AddStationsRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -9175,6 +9416,12 @@ export interface components {
             /** Format: date-time */
             end: string;
         };
+        AddChannelsRequest: {
+            channels: null | string[];
+        };
+        AddStationsRequest: {
+            stations: null | string[];
+        };
         AdminChannel: {
             /** Format: uuid */
             id: string;
@@ -9206,6 +9453,9 @@ export interface components {
             chosenNumber: null | string;
             customLogo: boolean;
             ownLogo: null | components["schemas"]["ImageRef"];
+            canDelete: boolean;
+            /** Format: int32 */
+            planned: number;
         };
         AdminRadioStation: {
             /** Format: uuid */
@@ -10606,6 +10856,11 @@ export interface components {
             /** Format: date-time */
             at: string;
         };
+        /**
+         * @default Outside
+         * @enum {unknown}
+         */
+        NewSignInNotices: "Outside" | "Always" | "Never";
         NowPlayingItem: {
             /** Format: date-time */
             at: string;
@@ -11046,11 +11301,19 @@ export interface components {
             key: string;
             name: string;
             added: boolean;
+            usb3: boolean;
         };
         RadioDevicesResponse: {
             devices: components["schemas"]["RadioDeviceResponse"][];
             problem: null | string;
             dabProblem: null | string;
+        };
+        RadioFoundStation: {
+            key: string;
+            name: string;
+            group: null | string;
+            receptions: components["schemas"]["RadioReceptionResponse"][];
+            added: boolean;
         };
         RadioNowResponse: {
             entries: components["schemas"]["NowPlayingItem"][];
@@ -11088,6 +11351,15 @@ export interface components {
             current: null | string;
             /** Format: int32 */
             found: number;
+        };
+        RadioScanResponse: {
+            scanning: boolean;
+            complete: boolean;
+            progress: null | components["schemas"]["RadioScanProgress"];
+            stations: components["schemas"]["RadioFoundStation"][];
+            /** Format: int32 */
+            tooWeak: number;
+            problem: null | string;
         };
         RadioScanSummary: {
             /** Format: date-time */
@@ -11149,6 +11421,7 @@ export interface components {
             deviceKey: null | string;
             fm: null | boolean;
             dab: null | boolean;
+            alwaysOn?: null | boolean;
         };
         RadioTunerResponse: {
             /** Format: uuid */
@@ -11169,6 +11442,12 @@ export interface components {
             summary: null | components["schemas"]["RadioScanSummary"];
             state: null | string;
             address: null | string;
+            /** Format: int32 */
+            fmStations: number;
+            /** Format: int32 */
+            dabStations: number;
+            gettingLogos: boolean;
+            alwaysOn: boolean;
         };
         /** @enum {unknown} */
         ReceptionQuality: "Good" | "Weak";
@@ -11469,6 +11748,9 @@ export interface components {
             /** Format: int32 */
             playedCount: number;
         };
+        SeenSignInsRequest: {
+            ids: null | string[];
+        };
         SegmentSpan: {
             /** Format: double */
             start: number;
@@ -11553,6 +11835,7 @@ export interface components {
             /** @default false */
             adminsNeedTwoFactor: boolean;
             twoFactor?: components["schemas"]["TwoFactorRequirement"];
+            notices?: components["schemas"]["NewSignInNotices"];
         };
         /** @enum {unknown} */
         SignInVia: "Password" | "MusicApp" | "Code";
@@ -11610,9 +11893,19 @@ export interface components {
             /** Format: date-time */
             nextRunAt: null | string;
             next: null | string;
+            item?: null | components["schemas"]["TaskItem"];
+            /** @default true */
+            canRun: boolean;
         };
         /** @enum {unknown} */
         SystemTaskState: "Idle" | "Queued" | "Running" | "Off";
+        TaskItem: {
+            name: string;
+            /** Format: int32 */
+            done: number;
+            /** Format: int32 */
+            total: number;
+        };
         /** @enum {unknown} */
         TaskResult: "Ok" | "Partial" | "Failed" | null;
         ThirdPartyList: {
@@ -11655,6 +11948,7 @@ export interface components {
             transcoding: components["schemas"]["TranscodingStatus"];
             tmdb: components["schemas"]["TmdbStatusResponse"];
             dab: boolean;
+            dabProblem: null | string;
             welleCliPath: null | string;
             welleCliProblem: null | string;
             hardware: components["schemas"]["TranscodingChoice"];
@@ -11769,6 +12063,15 @@ export interface components {
             error: null | string;
             tuners: string[];
         };
+        TunerFoundChannel: {
+            key: string;
+            name: string;
+            number: null | string;
+            group: null | string;
+            frequency: string;
+            signal: components["schemas"]["SignalLevel"];
+            added: boolean;
+        };
         TunerScanFound: {
             name: string;
             frequency: string;
@@ -11781,6 +12084,17 @@ export interface components {
             total: number;
             current: null | string;
             found: components["schemas"]["TunerScanFound"][];
+        };
+        TunerScanResponse: {
+            scanning: boolean;
+            complete: boolean;
+            progress: null | components["schemas"]["TunerScanProgress"];
+            channels: components["schemas"]["TunerFoundChannel"][];
+            /** Format: int32 */
+            encrypted: number;
+            /** Format: int32 */
+            radio: number;
+            problem: null | string;
         };
         TunerScanSummary: {
             /** Format: date-time */

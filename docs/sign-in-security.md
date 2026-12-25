@@ -69,13 +69,13 @@ Lines that stay the same, for fail2ban or CrowdSec (the guide's filter matches `
 - `Paused password sign-in for {Username} from outside until {Until}: too many wrong passwords` (Warning)
 - `Signed {Username} in from {Address} ({Where})`, `Signed {Username} in on {Device} from {Address} with a code`, `Signed {Username} in on {Device} from {Address} ({Where}) in the app`, `Set up by {Username} from {Address}` (Information)
 
-Typed usernames are logged with control characters replaced (no forged lines) and cut at 64 (`SignInLog.Name`); the address is the client's, IPv4 unwrapped.
+Typed usernames are logged with control characters replaced (no forged lines) and cut at 64 (`SignInLog.Name`). `Infrastructure/OneLineValues` does this for every value in every log message, also file names: a line break becomes ` | `, another control character a space. CodeQL does not see that, so its "Log entries created from user input" is a false positive here; the address is the client's, IPv4 unwrapped.
 
 ## Administration → Users → Security
 
 - `GET /api/admin/sign-in` (admins): `settings`, `you` (address, atHome), `paused` (key, username, until, pauses), `failures` (newest first). `PUT /api/admin/sign-in` the settings (`ServerSetting` `signIn`, `SignInSettingsStore`, cached). `POST /api/admin/sign-in/unpause {key}`: 204, 404 when it isn't paused.
 - `components/admin/sign-in-panel.tsx`, and `users-tabs.tsx` (on `panel-tabs.tsx`, the row of tabs inside a panel, also for Live TV's Recording), which has the four tabs of Administration → Users (the user's ask): Users, Security, Authentication provider and Failed sign-ins. The address keeps the tab as `?part=`, so linking comes back to Authentication provider. The old `?tab=sign-in` opens Security. Refetched every 10 s.
-  - **Security** (`?part=security`): This device, and three radio groups (shadcn `radio-group`, added for this) saved as picked.
+  - **Security** (`?part=security`): This device, and four radio groups (shadcn `radio-group`, added for this) saved as picked.
   - **Authentication provider** (`?part=provider`): [Signing in through a provider](sign-in-provider.md). Saving **StroopwafelCast authentication** removes the provider, after a question.
   - **Failed sign-ins** (`?part=failed`): Paused accounts with Unpause (when any), and the list (When, Name, Address, Where, With). The tab shows how many accounts are paused.
 

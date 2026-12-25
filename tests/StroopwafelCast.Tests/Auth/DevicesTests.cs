@@ -109,11 +109,12 @@ public sealed class DevicesTests : IAsyncLifetime
 
     private int _clients;
 
-    private HttpClient Client(string agent = Firefox)
+    private HttpClient Client(string agent = Firefox, string? address = null)
     {
         var client = _app.CreateClient();
+        if (address is not null) client.BaseAddress = new Uri("https://localhost"); // from outside, signing in needs it
         client.DefaultRequestHeaders.Add("X-StroopwafelCast-Request", "1");
-        client.DefaultRequestHeaders.Add("X-Test-Address", $"192.168.7.{++_clients + 10}");
+        client.DefaultRequestHeaders.Add("X-Test-Address", address ?? $"192.168.7.{++_clients + 10}");
         client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", agent);
         return client;
     }
@@ -121,9 +122,12 @@ public sealed class DevicesTests : IAsyncLifetime
     private static async Task LoginAsync(HttpClient client, string username, string password = Password) => Assert.Equal(HttpStatusCode.OK,
         (await client.PostAsJsonAsync("/api/auth/login", new { username, password, rememberMe = true })).StatusCode);
 
-    private async Task<HttpClient> SignedInAsync(string username, string agent = Firefox)
+    private Task NoticesAsync(NewSignInNotices notices) =>
+        _app.Services.GetRequiredService<SignInSettingsStore>().SaveAsync(new SignInSettings(Notices: notices), default);
+
+    private async Task<HttpClient> SignedInAsync(string username, string agent = Firefox, string? address = null)
     {
-        var client = Client(agent);
+        var client = Client(agent, address);
         await LoginAsync(client, username);
         return client;
     }
@@ -295,6 +299,7 @@ public sealed class DevicesTests : IAsyncLifetime
     [Fact]
     public async Task Administrators_hear_of_a_sign_in_on_a_new_device_until_they_close_it()
     {
+        await NoticesAsync(NewSignInNotices.Always);
         using var admin = await SignedInAsync("beheerder");
         using var adminsPhone = await SignedInAsync("beheerder");
         using var user = await SignedInAsync("bakker");
@@ -322,8 +327,43 @@ public sealed class DevicesTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Only_new_devices_from_outside_give_a_notice_unless_the_settings_say_otherwise()
+    {
+        using var admin = await SignedInAsync("beheerder");
+        async Task<List<string?>> Addresses() => [.. (await ListAsync(admin, "/api/auth/sign-ins")).Select(n => n.GetProperty("address").GetString())];
+
+        using var atHome = await SignedInAsync("bakker");
+        Assert.Empty(await Addresses());
+        using var away = await SignedInAsync("bakker", address: "203.0.113.5");
+        Assert.Equal(["203.0.113.5"], await Addresses());
+
+        await NoticesAsync(NewSignInNotices.Never);
+        using var quiet = await SignedInAsync("bakker", address: "203.0.113.6");
+        Assert.Empty(await Addresses());
+
+        await NoticesAsync(NewSignInNotices.Always);
+        using var alsoAtHome = await SignedInAsync("bakker", address: "192.168.7.200");
+        Assert.Equal(["192.168.7.200", "203.0.113.5"], await Addresses());
+    }
+
+    [Fact]
+    public async Task Several_notices_are_closed_at_once()
+    {
+        using var admin = await SignedInAsync("beheerder");
+        for (var i = 1; i <= 5; i++) (await SignedInAsync("bakker", address: $"203.0.113.{i}")).Dispose();
+        var ids = (await ListAsync(admin, "/api/auth/sign-ins")).Select(n => n.GetProperty("id").GetGuid()).ToList();
+        Assert.Equal(5, ids.Count);
+
+        // Also one that is not there, and twice.
+        for (var i = 0; i < 2; i++)
+            Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsJsonAsync("/api/auth/sign-ins/seen", new { ids = ids.Take(4).Append(Guid.NewGuid()) })).StatusCode);
+        Assert.Equal(ids[4], Assert.Single(await ListAsync(admin, "/api/auth/sign-ins")).GetProperty("id").GetGuid());
+    }
+
+    [Fact]
     public async Task The_device_that_approved_a_code_gets_no_notice_of_it()
     {
+        await NoticesAsync(NewSignInNotices.Always);
         using var admin = await SignedInAsync("beheerder");
         using var otherAdminDevice = await SignedInAsync("beheerder");
         using var tv = Client();

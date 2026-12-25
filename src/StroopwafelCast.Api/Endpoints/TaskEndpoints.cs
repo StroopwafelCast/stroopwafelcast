@@ -32,11 +32,11 @@ public enum SystemTaskState
 /// <summary>
 /// A background job for Administration → System → Tasks. <c>Group</c>: "Media" or "Live TV &amp; radio".
 /// <c>Description</c>: what it's for, in a sentence or two. <c>Done</c>
-/// of <c>Total</c> and <c>Progress</c> while it runs. <c>NextRunAt</c> when it's scheduled, else <c>Next</c> says when
-/// ("After the next scan", "Every 15 minutes").
+/// of <c>Total</c> and <c>Progress</c> while it runs, and <c>Item</c>: what it works on now. <c>NextRunAt</c> when it's scheduled, else <c>Next</c> says when
+/// ("After the next scan", "Every 15 minutes"). <c>CanRun</c>: it can be started here.
 /// </summary>
 public sealed record SystemTask(string Key, string Group, string Name, string Description, SystemTaskState State, int? Done, int? Total, string? Progress,
-    DateTime? LastRunAt, TaskResult? LastResult, string? LastSummary, DateTime? NextRunAt, string? Next);
+    DateTime? LastRunAt, TaskResult? LastResult, string? LastSummary, DateTime? NextRunAt, string? Next, TaskItem? Item = null, bool CanRun = true);
 
 public static class TaskEndpoints
 {
@@ -116,6 +116,8 @@ public static class TaskEndpoints
                     g.LastError, $"{g.ProgrammeCount} programmes",
                     auto ? LiveTvRefreshService.NextDue(g.LastAttemptAt, g.LastError, g.RefreshHours) ?? DateTime.UtcNow : null, auto));
         }
+        foreach (var t in await db.TunerSources.AsNoTracking().OrderBy(t => t.Name).ToListAsync(ct))
+            list.Add(TunerScan(t, tunerQueue));
         foreach (var t in await db.RadioTunerSources.AsNoTracking().OrderBy(t => t.Name).ToListAsync(ct))
             list.Add(RadioScan(t, radioQueue));
         if (playlists.Any(p => p.Purpose == SourcePurpose.Tv) || await db.TunerSources.AnyAsync(ct))
@@ -139,13 +141,27 @@ public static class TaskEndpoints
         if (running is { Waiting: true }) running = null; // queued: no progress to show
         return new SystemTask(key, group, name, description, state, running?.Total > 0 ? running.Done : null, running?.Total > 0 ? running.Total : null,
             running?.Total > 0 ? $"{running.Done} of {running.Total}" : null, last?.FinishedAt, last?.Result, last?.Summary,
-            enabled ? retryAt : null, enabled ? (retryAt is null ? next : null) : "Off");
+            enabled ? retryAt : null, enabled ? (retryAt is null ? next : null) : "Off", running?.Item);
     }
 
     private static SystemTask Source(string key, string name, string description, bool busy, DateTime? lastAttempt, string? error, string summary, DateTime? next, bool auto) =>
         new(key, Live, name, description, busy ? SystemTaskState.Running : SystemTaskState.Idle, null, null, null, lastAttempt,
             lastAttempt is null ? null : error is null ? TaskResult.Ok : TaskResult.Failed, lastAttempt is null ? null : error ?? summary, next,
             auto ? null : "Off");
+
+    private static SystemTask TunerScan(TunerSource t, TunerQueue queue)
+    {
+        var scanning = queue.IsScanning(t.Id);
+        var progress = queue.Progress(t.Id) is { Total: > 0 } p ? p : null; // without a total, it still waits for the tuners
+        TaskResult? last = t.LastScanAt is null ? null : t.LastError is null ? TaskResult.Ok
+            : t.LastError != TunerStore.NoChannelsMessage && TunerStore.Summary(t.ScanSummaryJson)?.At == t.LastScanAt ? TaskResult.Partial : TaskResult.Failed;
+        return new SystemTask($"tuner-scan:{t.Id}", Live, $"Scan {t.Name}", "Looks for the TV channels that the stick receives.",
+            !scanning ? SystemTaskState.Idle : progress is null ? SystemTaskState.Queued : SystemTaskState.Running, progress?.Done, progress?.Total,
+            progress?.Found.Count switch { null => null, 0 => progress.Current ?? "Looking for channels", 1 => "1 channel found", var n => $"{n} channels found" },
+            t.LastScanAt, last, t.LastScanAt is null ? null : t.LastError ?? $"{t.ChannelCount} channels", null, "When you start it",
+            // Someone has to be there to pick channels: Administration → Live TV starts it.
+            CanRun: false);
+    }
 
     private static SystemTask RadioScan(RadioTunerSource t, RadioQueue queue)
     {
@@ -160,7 +176,9 @@ public static class TaskEndpoints
             progress?.Done, progress?.Total,
             // Where it is, until there is something to count: FM is measured whole before the first station.
             progress?.Found switch { null => null, 0 => progress.Current, 1 => "1 station found", var n => $"{n} stations found" },
-            t.LastScanAt, last, t.LastScanAt is null ? null : t.LastError ?? $"{t.StationCount} stations", null, "When you start it");
+            t.LastScanAt, last, t.LastScanAt is null ? null : t.LastError ?? $"{t.StationCount} stations", null, "When you start it",
+            // Someone has to be there to pick stations: Administration → Radio starts it.
+            CanRun: false);
     }
 
     private static string ScanDescription(LibraryType type, bool online) => type switch
@@ -215,7 +233,7 @@ public static class TaskEndpoints
 
     private static async Task<Results<Accepted, NotFound, Conflict<string>>> RunAsync(string key, StroopwafelCastDbContext db, ScanQueue scans,
         ArtworkPrefetcher artwork, MusicInfoService music, DvdMenuPreparer discs, TrickplayService trickplay, SegmentService segments,
-        LoudnessService loudness, LiveTvQueue liveTv, TunerQueue tunerQueue, RadioQueue radioQueue, CancellationToken ct)
+        LoudnessService loudness, LiveTvQueue liveTv, TunerQueue tunerQueue, CancellationToken ct)
     {
         var colon = key.IndexOf(':');
         var (kind, idText) = colon < 0 ? (key, null) : (key[..colon], key[(colon + 1)..]);
@@ -258,9 +276,6 @@ public static class TaskEndpoints
                                   && await db.EpgSources.Where(s => s.Id == air && s.Kind == EpgSourceKind.OverTheAir).Select(s => s.TunerSourceId)
                                       .FirstOrDefaultAsync(ct) is { } tuner:
                 tunerQueue.Enqueue(new TunerJob(TunerJobKind.Grab, tuner));
-                break;
-            case "radio-scan" when id is { } radio && await db.RadioTunerSources.AnyAsync(t => t.Id == radio, ct):
-                radioQueue.Enqueue(radio);
                 break;
             case "plan-recordings":
                 liveTv.Enqueue(new LiveTvJob(LiveTvJobKind.PlanRecordings));

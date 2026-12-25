@@ -35,10 +35,13 @@ public sealed record PlatformResponse(string Os, string Separator, bool TvTuners
 /// <summary>Warnings and errors in today's log file (0 before anything was logged today).</summary>
 public sealed record LogCounts(int Warnings, int Errors);
 
-/// <param name="Dab">Whether radio tuners are on (welle-cli only matters then).</param>
+/// <param name="Dab">Whether radio tuners are on (DAB+ only matters then).</param>
+/// <param name="DabProblem">Why DAB+ doesn't work; null when it does, or when radio tuners are off.</param>
+/// <param name="WelleCliPath">Always null: DAB+ is decoded by StroopwafelCast itself. Kept because the API only grows.</param>
+/// <param name="WelleCliProblem">The same as <paramref name="DabProblem"/>, for the same reason.</param>
 /// <param name="Hardware">The choice of what converts video, and what there is to choose from.</param>
 public sealed record ToolsStatus(string? FfmpegPath, string? FfprobePath, string? FfmpegVersion, TranscodingStatus Transcoding, TmdbStatusResponse Tmdb,
-    bool Dab, string? WelleCliPath, string? WelleCliProblem, TranscodingChoice Hardware);
+    bool Dab, string? DabProblem, string? WelleCliPath, string? WelleCliProblem, TranscodingChoice Hardware);
 
 /// <param name="Choice"><c>auto</c>, <c>nvenc</c>, <c>vaapi:&lt;PCI address&gt;</c> or <c>cpu</c>: the saved choice, else the configuration's.</param>
 /// <param name="Options">What was found, the CPU last; null while the hardware is still being tested.</param>

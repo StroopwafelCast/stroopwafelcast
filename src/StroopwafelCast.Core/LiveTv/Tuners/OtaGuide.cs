@@ -113,12 +113,13 @@ public sealed class EitCollector(long frequencyHz)
 /// </summary>
 public sealed class TunerInbox
 {
-    private readonly ConcurrentDictionary<Guid, TunerScanResult> _scans = new();
+    private readonly ConcurrentDictionary<Guid, (TunerScanResult Result, IReadOnlySet<string> Add)> _scans = new();
     private readonly ConcurrentDictionary<Guid, ConcurrentDictionary<string, ServiceEvents>> _guides = new();
 
-    public void PutScan(Guid sourceId, TunerScanResult result) => _scans[sourceId] = result;
+    /// <param name="add">The channels an admin picked from it (<see cref="FoundChannel.Key"/>); without any, it updates the ones there are.</param>
+    public void PutScan(Guid sourceId, TunerScanResult result, IReadOnlySet<string>? add = null) => _scans[sourceId] = (result, add ?? new HashSet<string>());
 
-    public bool TakeScan(Guid sourceId, out TunerScanResult result) => _scans.TryRemove(sourceId, out result!);
+    public bool TakeScan(Guid sourceId, out (TunerScanResult Result, IReadOnlySet<string> Add) scan) => _scans.TryRemove(sourceId, out scan);
 
     public bool HasScan(Guid sourceId) => _scans.ContainsKey(sourceId);
 

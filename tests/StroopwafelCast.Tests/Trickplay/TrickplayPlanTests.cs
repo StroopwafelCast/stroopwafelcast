@@ -73,8 +73,9 @@ public sealed class TrickplayPlanTests
     public void One_keyframe_at_the_moment_as_raw_RGBA()
     {
         var args = TrickplayPlan.Arguments("/films/A: B.mkv", Video(1920, 1080, index: 2), 12.5, "f");
-        Assert.Equal(["-noaccurate_seek", "-ss", "12.5", "-skip_frame", "nokey", "-i", "file:/films/A: B.mkv"], args[4..11]);
-        Assert.Equal(["-map", "0:2", "-frames:v", "1"], args[11..15]);
+        Assert.Equal(["-noaccurate_seek", "-ss", "12.5", "-skip_frame", "nokey", "-threads", "1", "-flags", "low_delay", "-i", "file:/films/A: B.mkv"], args[4..15]);
+        Assert.Equal(["-map", "0:2", "-frames:v", "1"], args[15..19]);
+        Assert.Contains("passthrough", args);
         Assert.Equal(["-vf", "f", "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"], args[^7..]);
         Assert.DoesNotContain("-probesize", args);
     }
@@ -88,6 +89,34 @@ public sealed class TrickplayPlanTests
         var at = args.IndexOf("-i");
         Assert.Equal(["-probesize", "32768", "-analyzeduration", "0"], args[(at - 4)..at]);
     }
+
+    [Fact]
+    public void One_ffmpeg_copies_the_keyframe_out_and_another_decodes_it()
+    {
+        var copy = TrickplayPlan.CopyArguments("/films/A: B.mkv", Video(1920, 1080, index: 2), 12.5);
+        Assert.Equal(["-noaccurate_seek", "-ss", "12.5"], copy[4..7]);
+        Assert.Equal(["-i", "file:/films/A: B.mkv", "-map", "0:2", "-c", "copy", "-frames:v", "1"], copy[11..19]);
+        Assert.Equal(["-f", "matroska", "pipe:1"], copy[^3..]);
+        var frame = TrickplayPlan.FrameArguments("f");
+        Assert.DoesNotContain("-ss", frame);
+        Assert.Equal(["-vf", "f", "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"], frame[^7..]);
+    }
+
+    [Theory]
+    [InlineData("mkv", null, true)]
+    [InlineData("mp4", 0, true)]
+    [InlineData("mp4", 90, false)] // the copy may lose the turn
+    [InlineData("ts", null, false)]
+    [InlineData(null, null, false)]
+    public void A_keyframe_is_taken_alone_where_the_header_tells_enough(string? container, int? rotation, bool alone) =>
+        Assert.Equal(alone, TrickplayPlan.OneFrame(container, Video(1920, 1080, rotation: rotation)));
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 1)]
+    [InlineData(4, 2)]
+    [InlineData(12, 4)]
+    public void Half_the_cores_make_thumbnails_at_most_four(int cores, int atOnce) => Assert.Equal(atOnce, TrickplayPlan.AtOnce(cores));
 
     [Fact]
     public void A_disc_title_comes_in_on_stdin_as_a_program_stream()

@@ -123,7 +123,7 @@ IPTV_PID=$!
 # TV tuners: a simulated two-tuner stick (the real one is never touched): three multiplexes, looped (e2e/make-dvb.mjs).
 mkdir -p "$WORK/tuner"
 if [ -x "$FF" ]; then (cd "$ROOT/web" && node e2e/make-dvb.mjs "$FF" "$WORK/tuner"); else echo '{"devices":[]}' > "$WORK/tuner/tuners.json"; fi
-# Radio: a simulated RTL-SDR (real FM I/Q through StroopwafelCast's demodulator; DAB+ from MP3s), e2e/make-radio.mjs.
+# Radio: a simulated RTL-SDR (FM and DAB+ as real I/Q through StroopwafelCast's own decoders), e2e/make-radio.mjs.
 mkdir -p "$WORK/radio"
 if [ -x "$FF" ]; then (cd "$ROOT/web" && node e2e/make-radio.mjs "$FF" "$WORK/radio"); else echo '{"devices":[]}' > "$WORK/radio/radio.json"; fi
 

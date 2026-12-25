@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query"
-import { $api, fetchClient, unwrap } from "./client"
+import { $api, ApiError, fetchClient, unwrap } from "./client"
 
 /**
  * Query options shared by route loaders (which prefetch on hover) and components, so both build the same cache key.
@@ -361,6 +361,52 @@ export function radioDevicesQuery() {
     {},
     { refetchInterval: 3000, staleTime: 0 }
   )
+}
+
+/**
+ * For what a tuner's scan found so far (admin), an error with status 404 when there is no list. The server forgets a list
+ * that nobody asks for, so this goes on asking after the scan, also from a tab in the background.
+ */
+const scanPolling = {
+  refetchInterval: (query: {
+    state: { status: string; data?: { scanning: boolean } }
+  }) =>
+    query.state.status === "error"
+      ? (false as const)
+      : query.state.data?.scanning === false
+        ? 60_000
+        : 1000,
+  refetchIntervalInBackground: true,
+  staleTime: 0,
+  gcTime: 0,
+  retry: (failures: number, error: Error) =>
+    !(error instanceof ApiError && error.status === 404) && failures < 5,
+}
+
+export function radioScanQuery(id: string) {
+  return queryOptions({
+    queryKey: ["radio-scan", id],
+    queryFn: () =>
+      unwrap(
+        fetchClient.GET("/api/radio/tuners/{id}/scan", {
+          params: { path: { id } },
+        })
+      ),
+    ...scanPolling,
+  })
+}
+
+export function tunerScanQuery(id: string) {
+  return queryOptions({
+    queryKey: ["tuner-scan", id],
+    queryFn: () =>
+      unwrap(
+        fetchClient.GET("/api/livetv/tuners/{id}/scan", {
+          params: { path: { id } },
+        })
+      ),
+    ...scanPolling,
+  })
 }
 
 /** A stick's signal while its antenna is placed. Asking keeps the server measuring, so it stops with the page. */

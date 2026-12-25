@@ -9,12 +9,22 @@
 # GET_FFMPEG_PLATFORM=deb only downloads jellyfin-ffmpeg's .deb for the image's Ubuntu (GET_FFMPEG_DISTRO, resolute)
 # into the destination, for the Dockerfile to install: unlike the portable build it carries the Intel and AMD GPU
 # drivers (VAAPI) and vainfo. Its notices add the license file of every library and driver bundled in it.
+# GET_FFMPEG_ARCH=arm64 takes the .deb for arm64 (amd64 by default). It can differ from this machine's: nothing in the
+# package is run here.
 # No root needed. The version lives only here.
-#   Usage: [GET_FFMPEG_PLATFORM=win64|deb] scripts/get-ffmpeg.sh [destination [notices]]
+#   Usage: [GET_FFMPEG_PLATFORM=win64|deb] [GET_FFMPEG_ARCH=arm64] scripts/get-ffmpeg.sh [destination [notices]]
 set -euo pipefail
 
 VERSION="${JELLYFIN_FFMPEG_VERSION:-8.1.3-2}"
 PLATFORM="${GET_FFMPEG_PLATFORM:-linux64}"
+ARCH="${GET_FFMPEG_ARCH:-amd64}"
+case "$ARCH:$PLATFORM" in
+  amd64:* | arm64:deb) ;;
+  *)
+    echo "GET_FFMPEG_ARCH is amd64, or arm64 with GET_FFMPEG_PLATFORM=deb, not $ARCH with $PLATFORM" >&2
+    exit 1
+    ;;
+esac
 case "$PLATFORM" in
   linux64)
     ASSET="jellyfin-ffmpeg_${VERSION}_portable_linux64-gpl.tar.xz"
@@ -28,9 +38,9 @@ case "$PLATFORM" in
     ;;
   deb)
     DISTRO="${GET_FFMPEG_DISTRO:-resolute}"
-    ASSET="jellyfin-ffmpeg${VERSION%%.*}_${VERSION}-${DISTRO}_amd64.deb"
+    ASSET="jellyfin-ffmpeg${VERSION%%.*}_${VERSION}-${DISTRO}_${ARCH}.deb"
     EXE=""
-    BUILT="ffmpeg, ffprobe and vainfo in /usr/lib/jellyfin-ffmpeg, with the libraries and GPU drivers in its lib folder, are its .deb for Ubuntu (${DISTRO})"
+    BUILT="ffmpeg, ffprobe and vainfo in /usr/lib/jellyfin-ffmpeg, with the libraries and GPU drivers in its lib folder, are its .deb for Ubuntu (${DISTRO}, ${ARCH})"
     ;;
   *)
     echo "GET_FFMPEG_PLATFORM is linux64, win64 or deb, not $PLATFORM" >&2
@@ -49,23 +59,33 @@ fetch() { curl -fsSL --retry 3 "$@"; }
 
 # Where a library keeps its license, first match wins (fdk-aac's is its NOTICE; Mesa's is docs/license.rst).
 LICENSE_FILES=(LICENSE LICENSE.md LICENSE.txt LICENSE.TXT LICENCE COPYING COPYING.LIB COPYING.LGPL COPYING.txt
-  License.txt docs/license.rst Copyright COPYRIGHT NOTICE)
+  License.txt docs/license.rst Copyright COPYRIGHT LICENSES/Apache-2.0 NOTICE)
+# A second license next to the first.
+declare -A SECOND_LICENSE=([rkmpp]=LICENSES/MIT)
 # Libraries with no license file, only the license at the top of their sources (MIT): that comment from one file.
 declare -A LICENSE_IN_SOURCE=([libdrm]=xf86drm.c [nv-codec-headers]=include/ffnvcodec/nvEncodeAPI.h)
 
 # The .deb's docker-build.sh builds what the package bundles, each pinned (`git clone -b <ref> <repo>`, or a
 # `<name>_link=` archive). Every one's license file is fetched at that ref into the notices as bundled-<name>-<file>
 # (plus its NOTICE, which Apache-2.0 asks to go along), and listed in the README. One without a license fails.
+# What only the other processor's package bundles (Intel's drivers, Rockchip's libraries) is left out.
 write_bundled_notices() {
-  local script line key ref url kind name base found file member listing="" missing=""
+  local script line key ref url kind name dir base found file member other listing="" missing=""
   local assign_re='^[[:space:]]*([a-z0-9_]+)="([^"]*)"[[:space:]]*$'
-  local clone_re='git clone(.*) (https://[^[:space:]]+)'
+  local clone_re='git clone(.*) (https://[^[:space:]]+)([[:space:]]+([a-z0-9_-]+))?'
   local branch_re='-b ([^[:space:]]+)'
   local gitlab_archive_re='^(https://[^/]+/.+)/-/archive/([^/]+)/'
   local github_release_re='^https://github\.com/([^/]+/[^/]+)/releases/download/([^/]+)/'
   local -A vars=()
   local sources=()
   script="$(fetch "$RAW/docker-build.sh")"
+  other=prepare_extra_arm
+  if [[ "$ARCH" == arm64 ]]; then other=prepare_extra_amd64; fi
+  if ! grep -q "^$other() {" <<< "$script"; then
+    echo "docker-build.sh has no $other: can't tell what $ASSET bundles" >&2
+    exit 1
+  fi
+  script="$(sed "/^$other() {/,/^}/d" <<< "$script")"
 
   expand() {
     local text="$1" k pattern
@@ -80,14 +100,13 @@ write_bundled_notices() {
     if [[ "$line" =~ $assign_re ]]; then
       key="${BASH_REMATCH[1]}"
       vars[$key]="$(expand "${BASH_REMATCH[2]}")"
-      if [[ "$key" == *_link ]]; then sources+=("archive ${vars[$key]} -"); fi
+      if [[ "$key" == *_link ]]; then sources+=("archive ${vars[$key]} - -"); fi
     elif [[ "$line" =~ $clone_re ]]; then
       url="${BASH_REMATCH[2]}"
+      dir="${BASH_REMATCH[4]:--}"
       ref=HEAD
       if [[ "${BASH_REMATCH[1]}" =~ $branch_re ]]; then ref="$(expand "${BASH_REMATCH[1]}")"; fi
-      # Rockchip's libraries are only in the arm64 package.
-      [[ "$url" == *rk-mirrors* ]] && continue
-      sources+=("git ${url%.git} $ref")
+      sources+=("git ${url%.git} $ref $dir")
     fi
   done <<< "$script"
 
@@ -112,7 +131,7 @@ write_bundled_notices() {
 
   local entry
   for entry in "${sources[@]}"; do
-    read -r kind url ref <<< "$entry"
+    read -r kind url ref dir <<< "$entry"
     if [[ "$kind" == archive ]]; then
       if [[ "$url" =~ $gitlab_archive_re ]]; then
         url="${BASH_REMATCH[1]}"; ref="${BASH_REMATCH[2]}"; kind=raw; base="$url/-/raw/$ref"
@@ -134,6 +153,8 @@ write_bundled_notices() {
     name="$(basename "$url")"
     name="${name%%.tar*}"
     name="${name%%-[0-9]*}"
+    # Cloned into a folder of its own name: one repository holds more than one library.
+    if [[ "$dir" != - ]]; then name="$dir"; fi
 
     found=""
     for file in "${LICENSE_FILES[@]}"; do
@@ -146,6 +167,10 @@ write_bundled_notices() {
     # A NOTICE of a few bytes only points at the license ("LICENSE"): nothing to add.
     if [[ -n "$found" && "$found" != NOTICE ]] && get NOTICE && (($(wc -c < "$tmp/l") > 64)); then
       mv "$tmp/l" "$NOTICES/bundled-$name-NOTICE"
+    fi
+    file="${SECOND_LICENSE[$name]:-}"
+    if [[ -n "$file" ]]; then
+      if get "$file"; then mv "$tmp/l" "$NOTICES/bundled-$name-${file##*/}"; else found=""; fi
     fi
     file="${LICENSE_IN_SOURCE[$name]:-}"
     if [[ -z "$found" && -n "$file" ]] && get "$file"; then

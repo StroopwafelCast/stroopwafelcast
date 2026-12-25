@@ -8,8 +8,8 @@ the sidebar when there is a station.
 Go to Administration → **Radio** → **Add** and choose a source:
 
 - **M3U playlist:** a link or a file on the server (M3U or PLS) with internet stations.
-- **RTL-SDR stick:** a USB stick for FM and DAB+. The steps help you to place the antenna. The scan then finds the
-  stations that you can receive, with their names and logos. For the stick itself, see
+- **RTL-SDR stick:** a USB stick for FM and DAB+. The steps help you to place the antenna. The scan then lists the
+  stations that you can receive, and you choose which ones to add. For the stick itself, see
   [TV and radio sticks](tv-and-radio-sticks.md).
 - **RTL-TCP server:** an RTL-SDR stick on another device in your network.
 
@@ -21,8 +21,9 @@ You can also change the list that everyone sees:
 - Drag the stations into the order that you want.
 - To change the name, genre or logo of a station, click the pencil in its row. The change stays after a refresh or a scan.
   To get the original back, make the field empty, or click **Reset logo**.
-- To delete a station, click the bin. It does not come back after a refresh or a scan. To get it back, click **Restore**
-  below the table.
+- To delete a station, click the bin. It does not come back by itself.
+  - A station from a playlist: to get it back, click **Restore** below the table.
+  - A station from a stick: to get it back, scan again and choose it.
 
 ## Listening
 

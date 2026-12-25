@@ -66,8 +66,11 @@ public sealed class TunerScanner(ILogger<TunerScanner> logger)
     public static TimeSpan NitTimeout { get; set; } = TimeSpan.FromSeconds(10);
     public static TimeSpan PmtTimeout { get; set; } = TimeSpan.FromSeconds(2);
 
-    public async Task<TunerScanResult> ScanAsync(IReadOnlyList<ITuner> tuners, IReadOnlyCollection<DeliverySystem> systems, Action<ChannelScanProgress> progress, CancellationToken ct)
+    /// <param name="soFar">Gets every multiplex found so far, each time there is another one.</param>
+    public async Task<TunerScanResult> ScanAsync(IReadOnlyList<ITuner> tuners, IReadOnlyCollection<DeliverySystem> systems, Action<ChannelScanProgress> progress, CancellationToken ct,
+        Action<IReadOnlyList<ScannedMux>>? soFar = null)
     {
+        var telling = new Lock();
         var passes = FrequencyPlan.Passes(systems);
         var found = new ConcurrentBag<ScannedMux>();
         var announced = new ConcurrentQueue<ChannelScanFound>();
@@ -97,6 +100,7 @@ public sealed class TunerScanner(ILogger<TunerScanner> logger)
                         {
                             found.Add(mux);
                             foreach (var s in mux.Services) announced.Enqueue(new ChannelScanFound(s.Name, Label(request), mux.Signal));
+                            lock (telling) soFar?.Invoke(Deduplicate(found.OrderBy(m => m.FrequencyHz).ToList()));
                         }
                         progress(new ChannelScanProgress(Volatile.Read(ref tried), total, null, [.. announced]));
                     }
