@@ -13082,7 +13082,8 @@
         "required": [
           "channel",
           "url",
-          "converted"
+          "converted",
+          "subtitles"
         ],
         "type": "object",
         "properties": {
@@ -13097,12 +13098,16 @@
           },
           "converted": {
             "type": "boolean"
+          },
+          "subtitles": {
+            "type": "boolean"
           }
         }
       },
       "LiveSignalResponse": {
         "required": [
-          "signal"
+          "signal",
+          "subtitles"
         ],
         "type": "object",
         "properties": {
@@ -13115,6 +13120,9 @@
                 "$ref": "#/components/schemas/SignalLevel"
               }
             ]
+          },
+          "subtitles": {
+            "type": "boolean"
           }
         }
       },

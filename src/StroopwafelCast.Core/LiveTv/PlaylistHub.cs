@@ -59,6 +59,7 @@ public sealed class PlaylistHub(
     public static TimeSpan FirstSegmentTimeout { get; set; } = TimeSpan.FromSeconds(20);
 
     private readonly HlsStreams<PlaylistConversion> _streams = new(Path.Combine(paths.CacheDir, "live"), time, loggers.CreateLogger<PlaylistHub>());
+    private readonly ConcurrentDictionary<Guid, bool> _subtitled = new();
     private readonly ConcurrentDictionary<Guid, SemaphoreSlim> _sourceGates = new();
 
     private ConversionHost Host { get; } = new(locator, hardware, slots, time, loggers.CreateLogger<PlaylistHub>());
@@ -215,6 +216,16 @@ public sealed class PlaylistHub(
 
     /// <summary>A file of a converted channel (only the playlist and its segments), counting the viewer.</summary>
     public string? FileFor(Guid channelId, string name, string viewer) => _streams.FileFor(channelId, name, viewer);
+
+    /// <summary>Subtitles came by on this channel, now or earlier since the server started (so the player offers them at once).</summary>
+    public bool HasSubtitles(Guid channelId)
+    {
+        if (_streams.Get(channelId) is { HasSubtitles: true }) _subtitled[channelId] = true;
+        return _subtitled.ContainsKey(channelId);
+    }
+
+    /// <summary>A playlist or WebVTT file of a converted channel's subtitle track, counting the viewer.</summary>
+    public Task<string?> TextFor(Guid channelId, string name, string viewer, CancellationToken ct) => _streams.TextFor(channelId, name, viewer, ct);
 
     /// <summary>The viewer left (changed channel, closed the player): its connection is free at once.</summary>
     public void Leave(Guid channelId, string viewer)

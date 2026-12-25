@@ -1,3 +1,4 @@
+using System.Text;
 using StroopwafelCast.Api.Infrastructure;
 using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.Configuration;
@@ -41,16 +42,16 @@ public static class LiveTvProxyEndpoint
                 ? TypedResults.Problem(statusCode: StatusCodes.Status410Gone, title: "This stream link has expired.")
                 : TypedResults.NotFound();
         // A radio station: our own HLS, from its conversion folder.
-        if (target.Url.Scheme == "radio") return await ServeHls(http, radio.FileFor, target.ChannelId, target.Url, radio.IsAsleep);
+        if (target.Url.Scheme == "radio") return await ServeHls(http, radio.FileFor, target.ChannelId, target.Url, asleep: radio.IsAsleep);
         // A converted playlist channel (raw MPEG-TS, HLS browsers can't decode): our own HLS too.
-        if (target.Url.Scheme == "live") return await ServeHls(http, playlists.FileFor, target.ChannelId, target.Url);
+        if (target.Url.Scheme == "live") return await ServeHls(http, playlists.FileFor, target.ChannelId, target.Url, playlists.TextFor);
 
         await using var db = await dbFactory.CreateDbContextAsync(http.RequestAborted);
         var row = await db.TvChannels.AsNoTracking().Where(c => c.Id == target.ChannelId && !c.Hidden)
             .Select(c => new { c.Id, c.Name, c.StreamUrl, c.UserAgent, c.Referrer, c.M3uSourceId, c.TunerSourceId, Kind = c.SniffedKind ?? c.Kind })
             .FirstOrDefaultAsync(http.RequestAborted);
         if (row is null) return TypedResults.NotFound();
-        if (row.TunerSourceId is not null) return await ServeHls(http, tuners.FileFor, row.Id, target.Url);
+        if (row.TunerSourceId is not null) return await ServeHls(http, tuners.FileFor, row.Id, target.Url, tuners.TextFor);
         var source = await db.M3uSources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == row.M3uSourceId, http.RequestAborted);
         if (source is null) return TypedResults.NotFound();
         // Being recorded: it plays from the recording's conversion now (one upstream connection); the player asks again.
@@ -132,11 +133,29 @@ public static class LiveTvProxyEndpoint
     /// HLS we make (a tuner channel, a radio station): the playlist and its segments, from the conversion folder. Gone
     /// (404) when the stream stopped: the player asks for play info again and gets the reason. A viewer whose sleep
     /// timer ran out (<paramref name="asleep"/>, radio) gets the playlist as finished, so its player stops at the end.
+    /// <paramref name="textFor"/> makes the files of the subtitle track (<see cref="LiveSubtitles"/>).
     /// </summary>
     private static async Task<IResult> ServeHls(HttpContext http, Func<Guid, string, string, string?> fileFor, Guid id, Uri target,
-        Func<string, bool>? asleep = null)
+        Func<Guid, string, string, CancellationToken, Task<string?>>? textFor = null, Func<string, bool>? asleep = null)
     {
         var name = Path.GetFileName(target.AbsolutePath);
+        if (textFor is not null && (name is LiveSubtitles.MasterName or LiveSubtitles.PlaylistName || name.EndsWith(".vtt", StringComparison.Ordinal)))
+        {
+            string? made;
+            try
+            {
+                made = await textFor(id, name, Viewer(http), http.RequestAborted);
+            }
+            catch (OperationCanceledException)
+            {
+                return TypedResults.Empty; // the player went away
+            }
+            if (made is null) return TypedResults.NotFound();
+            SetSafetyHeaders(http.Response);
+            var isVtt = name.EndsWith(".vtt", StringComparison.Ordinal);
+            http.Response.Headers.CacheControl = isVtt ? "private, max-age=1800" : "no-store";
+            return TypedResults.Text(isVtt ? made : WithViewer(http, made), isVtt ? "text/vtt" : PlaylistType, Encoding.UTF8);
+        }
         if (fileFor(id, name, Viewer(http)) is not { } path) return TypedResults.NotFound();
         SetSafetyHeaders(http.Response);
         if (name != HlsFfmpeg.PlaylistName)
@@ -144,7 +163,7 @@ public static class LiveTvProxyEndpoint
             http.Response.Headers.CacheControl = "private, max-age=1800"; // names are unique per stream
             return new SharedFileResult(path, "video/mp2t", enableRangeProcessing: true);
         }
-        // The playlist changes every segment. Its segment links carry the player's id, so every request tells who it is.
+        // The playlist changes every segment.
         http.Response.Headers.CacheControl = "no-store";
         string text;
         try
@@ -155,12 +174,23 @@ public static class LiveTvProxyEndpoint
         {
             return TypedResults.NotFound();
         }
-        var viewer = http.Request.Query["viewer"].ToString();
-        if (IsPlayerId(viewer))
-            text = string.Join('\n', text.Split('\n').Select(line => line.EndsWith(".ts", StringComparison.Ordinal) ? $"{line}?viewer={viewer}" : line));
+        text = WithViewer(http, text);
         if (asleep?.Invoke(Viewer(http)) == true && !text.Contains("#EXT-X-ENDLIST", StringComparison.Ordinal))
             text = text.TrimEnd('\n') + "\n#EXT-X-ENDLIST\n";
-        return TypedResults.Text(text, "application/vnd.apple.mpegurl");
+        return TypedResults.Text(text, PlaylistType);
+    }
+
+    private const string PlaylistType = "application/vnd.apple.mpegurl";
+
+    /// <summary>One of our playlists with the player's id on every link in it, so every request tells who it is.</summary>
+    private static string WithViewer(HttpContext http, string playlist)
+    {
+        var viewer = http.Request.Query["viewer"].ToString();
+        if (!IsPlayerId(viewer)) return playlist;
+        return string.Join('\n', playlist.Split('\n').Select(line =>
+            line.Length == 0 ? line
+            : line[0] != '#' ? $"{line}?viewer={viewer}"
+            : line.Replace($"URI=\"{LiveSubtitles.PlaylistName}\"", $"URI=\"{LiveSubtitles.PlaylistName}?viewer={viewer}\"", StringComparison.Ordinal)));
     }
 
     private static bool IsGone(Exception ex) =>

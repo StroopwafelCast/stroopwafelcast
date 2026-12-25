@@ -10708,9 +10708,11 @@ export interface components {
             channel: components["schemas"]["LiveChannel"];
             url: null | string;
             converted: boolean;
+            subtitles: boolean;
         };
         LiveSignalResponse: {
             signal: null | components["schemas"]["SignalLevel"];
+            subtitles: boolean;
         };
         /** @enum {unknown} */
         LiveSourceKind: "Playlist" | "Guide" | "Xtream" | "Tvheadend";

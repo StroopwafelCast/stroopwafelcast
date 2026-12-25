@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.LiveTv.Hls;
 using StroopwafelCast.Core.LiveTv.Tuners.Si;
@@ -36,6 +37,7 @@ public sealed class TunerHub(
     public static TimeSpan FirstSegmentTimeout { get; set; } = TimeSpan.FromSeconds(15);
 
     private readonly HlsStreams<ChannelStream> _streams = new(Path.Combine(paths.CacheDir, "tuner"), time, loggers.CreateLogger<TunerHub>());
+    private readonly ConcurrentDictionary<Guid, bool> _subtitled = new();
     private readonly Lock _tapsGate = new();
     private ServiceTap[] _taps = [];
 
@@ -215,6 +217,16 @@ public sealed class TunerHub(
     /// <summary>A file of the channel's stream (only the playlist and its segments), counting the viewer.</summary>
     public string? FileFor(Guid channelId, string name, string viewer) => _streams.FileFor(channelId, name, viewer);
 
+    /// <summary>Subtitles came by on this channel, now or earlier since the server started (so the player offers them at once).</summary>
+    public bool HasSubtitles(Guid channelId)
+    {
+        if (_streams.Get(channelId) is { HasSubtitles: true }) _subtitled[channelId] = true;
+        return _subtitled.ContainsKey(channelId);
+    }
+
+    /// <summary>A playlist or WebVTT file of the channel's subtitle track, counting the viewer.</summary>
+    public Task<string?> TextFor(Guid channelId, string name, string viewer, CancellationToken ct) => _streams.TextFor(channelId, name, viewer, ct);
+
     /// <summary>The viewer left (changed channel, closed the player).</summary>
     public void Leave(Guid channelId, string viewer) => _streams.Leave(channelId, viewer);
 
@@ -243,6 +255,7 @@ public sealed class TunerHub(
         private IDisposable? _subscription;
         private readonly TsSectionPacketizer _patPackets = new(SiIds.PatPid);
         private int _videoPid, _audioPid, _pmtPid, _pmtVersion = -1;
+        private PmtStream? _teletext;
         private byte[]? _pat;
         private readonly SectionAssembler _pmtAssembler = new();
         private long _scrambled, _clear;
@@ -273,11 +286,14 @@ public sealed class TunerHub(
             var audio = ChooseAudio(pmt.Streams) ?? throw new ChannelUnavailableException("This channel has no sound.");
             _videoPid = video.Pid;
             _audioPid = audio.Pid;
+            _teletext = pmt.Streams.FirstOrDefault(s => s.Kind == EsKind.Teletext);
             _pmtVersion = pmt.Version;
             _pat = SectionWriter.Pat(pat.TransportStreamId, 0, [new PatProgram(channel.ServiceId, _pmtPid)]);
 
             session.SignalChanged += OnSignalChanged;
-            _subscription = session.Subscribe([SiIds.PatPid, _pmtPid, pmt.PcrPid, _videoPid, _audioPid], OnPacket);
+            List<int> pids = [SiIds.PatPid, _pmtPid, pmt.PcrPid, _videoPid, _audioPid];
+            if (_teletext is not null) pids.Add(_teletext.Pid);
+            _subscription = session.Subscribe(pids, OnPacket);
             return new ConversionInput.Piped(() => new NoSignalException($"Nothing arrives on {channel.Tuning.Label}: check the antenna."));
         }
 
@@ -292,7 +308,8 @@ public sealed class TunerHub(
             var video = probe.Video ?? throw new ChannelUnavailableException("The channel's picture couldn't be read (weak signal?).");
             var audio = probe.Streams.FirstOrDefault(s => s.Type == "audio" && s.Channels > 0) ?? probe.Streams.FirstOrDefault(s => s.Type == "audio")
                         ?? throw new ChannelUnavailableException("The channel's sound couldn't be read (weak signal?).");
-            return new ConversionChoice(video, audio, LiveTranscode.Pid(_videoPid), LiveTranscode.Pid(_audioPid));
+            return new ConversionChoice(video, audio, LiveTranscode.Pid(_videoPid), LiveTranscode.Pid(_audioPid),
+                _teletext is null ? null : new TeletextChoice(LiveTranscode.Pid(_teletext.Pid), _teletext.Language));
         }
 
         protected override ValueTask CloseAsync()

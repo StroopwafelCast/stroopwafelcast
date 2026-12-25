@@ -6,9 +6,10 @@ namespace StroopwafelCast.Core.LiveTv.Tuners;
 
 /// <summary>
 /// What ffmpeg reads: its input options ending with <c>-i …</c>, the <c>-map</c> of the picture and the sound, and
-/// whether the picture is copied as it is.
+/// whether the picture is copied as it is. <paramref name="TeletextMap"/>: teletext to copy to stdout
+/// (<see cref="Hls.LiveSubtitles"/>).
 /// </summary>
-public sealed record LiveTranscodeInput(IReadOnlyList<string> InputArgs, string VideoMap, string AudioMap, bool Copy);
+public sealed record LiveTranscodeInput(IReadOnlyList<string> InputArgs, string VideoMap, string AudioMap, bool Copy, string? TeletextMap = null);
 
 /// <summary>
 /// ffmpeg arguments for one live channel: a transport stream on stdin (a tuner's service, an HTTP MPEG-TS stream) or
@@ -28,6 +29,22 @@ public static class LiveTranscode
     /// <summary>A transport stream on stdin. Default probing waits 5 s (7 with a listed PID that never gets packets); the stream is known from our probe.</summary>
     public static readonly IReadOnlyList<string> PipedInput =
         ["-analyzeduration", "500000", "-probesize", "1000000", "-fpsprobesize", "0", "-f", "mpegts", "-i", "pipe:0"];
+
+    /// <summary>
+    /// The teletext as an output of its own (MPEG-TS on stdout): ffmpeg gives it the same clock as the segments. When the
+    /// broadcast's clock jumps, ffmpeg corrects it once it sees that in the picture or the sound, a few teletext packets
+    /// later. Those would push the times of all later ones forward, so the filter gives a packet more than a minute off
+    /// the time of the one before it.
+    /// </summary>
+    private static IEnumerable<string> TeletextOutput(string map) =>
+        ["-map", map, "-c:s", "copy", "-bsf:s", "setts=ts='if(eq(N,0)+lte(abs(PTS-PREV_OUTPTS)*TB,60),PTS,PREV_OUTPTS+1)'",
+            .. SameStart, "-f", "mpegts", "-flush_packets", "1", "pipe:1"];
+
+    /// <summary>
+    /// ffmpeg moves an output whose first time is below zero (a picture with B-frames, text sent before the picture), and
+    /// only that one. Starting both at 10 s keeps the segments and the teletext on one clock.
+    /// </summary>
+    private static readonly string[] SameStart = ["-output_ts_offset", "10"];
 
     public static bool IsInterlaced(ProbeStream video) => video.FieldOrder is "tt" or "bb" or "tb" or "bt";
 
@@ -55,6 +72,7 @@ public static class LiveTranscode
         {
             args.AddRange(["-fflags", "+genpts+discardcorrupt"]);
             args.AddRange(input.InputArgs);
+            if (input.TeletextMap is { } teletext) args.AddRange(TeletextOutput(teletext));
             args.AddRange(["-map", input.VideoMap, "-map", input.AudioMap, "-c:v", "copy"]);
             var (w, h) = TranscodePlan.DisplaySize(video);
             output = new TranscodeOutput(w, h, 0, false, encoder, $"{TranscodePlan.Name(video)} {video.Width}×{video.Height} copied");
@@ -108,6 +126,7 @@ public static class LiveTranscode
                 chain.Add("setsar=1");
                 chain.Add(hdr ? "tonemapx=tonemap=bt2390:p=bt709:t=bt709:m=bt709:format=yuv420p" : "format=yuv420p");
             }
+            if (input.TeletextMap is { } teletext) args.AddRange(TeletextOutput(teletext));
             args.AddRange(["-map", input.VideoMap, "-map", input.AudioMap, "-vf", string.Join(',', chain)]);
 
             var rate = $"{maxrate}k";
@@ -129,6 +148,7 @@ public static class LiveTranscode
         var flags = "delete_segments+independent_segments+program_date_time+temp_file";
         // A restart continues the same playlist: ffmpeg reads it, keeps the media sequence and marks a discontinuity.
         if (append) flags += "+append_list";
+        if (input.TeletextMap is not null) args.AddRange(SameStart);
         args.AddRange(["-f", "hls", "-hls_time", SegmentSeconds.ToString(CultureInfo.InvariantCulture),
             "-hls_list_size", windowSegments.ToString(CultureInfo.InvariantCulture), "-hls_delete_threshold", "8",
             "-hls_flags", flags, "-hls_segment_type", "mpegts",

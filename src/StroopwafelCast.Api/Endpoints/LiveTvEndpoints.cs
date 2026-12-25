@@ -9,6 +9,7 @@ using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.LiveTv;
+using StroopwafelCast.Core.LiveTv.Hls;
 using StroopwafelCast.Core.LiveTv.Tuners;
 using StroopwafelCast.Core.LiveTv.Tvheadend;
 using StroopwafelCast.Core.LiveTv.Xtream;
@@ -56,8 +57,9 @@ public static class LiveTvEndpoints
         group.MapGet("/channels/{id:guid}/play", Play);
         // Ad breaks of a playlist channel being watched (wall clock), so the player can say "Ad break" over the filler.
         group.MapGet("/channels/{id:guid}/breaks", (Guid id, LiveStreamHub hub) => hub.AdBreaks(id).ToList()).RequireChannelAccess();
-        // The signal of a TV-stick channel being watched (the player's bars); null when it isn't playing from a tuner.
-        group.MapGet("/channels/{id:guid}/signal", (Guid id, TunerHub tuners) => new LiveSignalResponse(tuners.SignalOf(id))).RequireChannelAccess();
+        // The signal of a TV-stick channel being watched (the player's bars), and whether a converted channel has subtitles.
+        group.MapGet("/channels/{id:guid}/signal", (Guid id, TunerHub tuners, PlaylistHub playlists) =>
+            new LiveSignalResponse(tuners.SignalOf(id), tuners.HasSubtitles(id) || playlists.HasSubtitles(id))).RequireChannelAccess();
         // The player left (changed channel, closed it): a conversion, a tuner or a playlist connection is free at once.
         group.MapPost("/channels/{id:guid}/leave", (Guid id, string? viewer, HttpContext http, TunerHub tuners, PlaylistHub playlists) =>
         {
@@ -281,9 +283,10 @@ public static class LiveTvEndpoints
             {
                 return problem;
             }
-            return TypedResults.Ok(new LivePlayInfo(channel, tokens.UrlFor(id, new Uri($"tuner://{id:N}/{LiveTranscode.PlaylistName}")) + playerQuery, true));
+            return TypedResults.Ok(new LivePlayInfo(channel, tokens.UrlFor(id, new Uri($"tuner://{id:N}/{EntryOf(tuners.Get(id))}")) + playerQuery, true,
+                tuners.HasSubtitles(id)));
         }
-        if (resolved is not ResolvedChannel.Playlist playlist) return TypedResults.Ok(new LivePlayInfo(channel, null, false));
+        if (resolved is not ResolvedChannel.Playlist playlist) return TypedResults.Ok(new LivePlayInfo(channel, null, false, false));
 
         if (convert == true && playlist.Kind == ChannelKind.Hls && !playlist.Converted)
         {
@@ -301,11 +304,15 @@ public static class LiveTvEndpoints
             return problem;
         }
         if (converted)
-            return TypedResults.Ok(new LivePlayInfo(channel, tokens.UrlFor(id, new Uri($"live://{id:N}/{LiveTranscode.PlaylistName}")) + playerQuery, true));
+            return TypedResults.Ok(new LivePlayInfo(channel, tokens.UrlFor(id, new Uri($"live://{id:N}/{EntryOf(playlists.Get(id))}")) + playerQuery, true,
+                playlists.HasSubtitles(id)));
         // Always the proxy: browsers never see a stream's own URL, and viewers of a channel share one upstream stream.
         var url = Uri.TryCreate(playlist.Channel.StreamUrl, UriKind.Absolute, out var upstream) ? tokens.UrlFor(id, upstream) : null;
-        return TypedResults.Ok(new LivePlayInfo(channel, url, false));
+        return TypedResults.Ok(new LivePlayInfo(channel, url, false, false));
     }
+
+    /// <summary>What a player opens: the master playlist when the channel has teletext (it names the subtitle track), else the stream itself.</summary>
+    private static string EntryOf(LiveConversion? stream) => stream is { HasTeletext: true } ? LiveSubtitles.MasterName : LiveTranscode.PlaylistName;
 
     /// <summary>Why a channel can't play, as a problem whose title the player shows.</summary>
     private static ProblemHttpResult? PlayProblem(Exception ex) => ex switch

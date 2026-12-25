@@ -13,6 +13,10 @@ public interface IHlsStream
     HlsViewers Viewers { get; }
     void Start();
     void Served(long bytes);
+
+    /// <summary>A text file made on request (a subtitle track's playlists and WebVTT files), or null when the stream has no such file.</summary>
+    Task<string?> TextAsync(string name, CancellationToken ct) => Task.FromResult<string?>(null);
+
     Task StopAsync(string reason);
 }
 
@@ -114,6 +118,14 @@ public sealed partial class HlsStreams<T>(string root, TimeProvider time, ILogge
         stream.Viewers.Touch(viewer, segment, Now);
         if (segment) stream.Served(new FileInfo(path).Length);
         return path;
+    }
+
+    /// <summary>A text file the stream makes on request (<see cref="IHlsStream.TextAsync"/>), counting the viewer.</summary>
+    public async Task<string?> TextFor(Guid id, string name, string viewer, CancellationToken ct)
+    {
+        if (Get(id) is not { } stream || await stream.TextAsync(name, ct) is not { } text) return null;
+        stream.Viewers.Touch(viewer, segment: false, Now);
+        return text;
     }
 
     /// <summary>The viewer left (changed channel or station, closed the player).</summary>
