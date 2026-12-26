@@ -36,7 +36,8 @@ public sealed record LrclibRecord(long Id, string Title, string Artist, string? 
 /// keys. MusicBrainz is held to its one request a second for the whole app. LRCLIB's address is
 /// <see cref="MetadataSettings.Lrclib"/> (lrclib.net without <paramref name="settings"/>).
 /// </summary>
-public sealed class MusicInfoClients(IHttpClientFactory http, IOptions<StroopwafelCastOptions> options, MetadataSettingsStore? settings = null)
+public sealed class MusicInfoClients(
+    IHttpClientFactory http, IOptions<StroopwafelCastOptions> options, MetadataSettingsStore? settings = null, TimeProvider? time = null)
 {
     public const string HttpClientName = "music-info";
 
@@ -54,7 +55,12 @@ public sealed class MusicInfoClients(IHttpClientFactory http, IOptions<Stroopwaf
 
     // ---- MusicBrainz --------------------------------------------------------------------------------------------------
 
-    private static readonly TimeSpan[] MusicBrainzBackoff = [TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15)];
+    /// <summary>
+    /// The waits between tries of a refused request, 69 seconds in all. MusicBrainz refuses about half of all requests
+    /// at busy times, however slowly we ask, and an artist takes 4 requests or more: with few tries most artists fail.
+    /// </summary>
+    public static readonly IReadOnlyList<TimeSpan> MusicBrainzBackoff =
+        new[] { 1, 1, 2, 2, 3, 5, 5, 10, 10, 15, 15 }.Select(s => TimeSpan.FromSeconds(s)).ToArray();
 
     /// <summary>Artists whose name or alias is this name (MusicBrainz's search, best first).</summary>
     public async Task<List<MbArtist>> SearchArtistsAsync(string name, CancellationToken ct)
@@ -131,11 +137,11 @@ public sealed class MusicInfoClients(IHttpClientFactory http, IOptions<Stroopwaf
                 if (!lease.IsAcquired) throw new MusicInfoUnavailableException("MusicBrainz is busy.");
             }
             var (status, doc) = await GetJsonAsync(new Uri(new Uri(Options.MusicBrainzUrl), pathAndQuery), ct);
-            // 503: we're too fast, or (mostly) MusicBrainz sheds load for everyone for a moment ("search-shed",
-            // retry-after 0; the same request answers seconds later): wait longer each time.
-            if (status is HttpStatusCode.ServiceUnavailable or HttpStatusCode.TooManyRequests && attempt < MusicBrainzBackoff.Length)
+            // 503: we're too fast, or (mostly) MusicBrainz refuses requests from everyone for a moment ("global",
+            // "search-shed", retry-after 0 or 1; the same request answers seconds later): try again, slower each time.
+            if (status is HttpStatusCode.ServiceUnavailable or HttpStatusCode.TooManyRequests && attempt < MusicBrainzBackoff.Count)
             {
-                await Task.Delay(MusicBrainzBackoff[attempt], ct);
+                await Task.Delay(MusicBrainzBackoff[attempt], time ?? TimeProvider.System, ct);
                 continue;
             }
             return Checked(status, doc, "MusicBrainz");
