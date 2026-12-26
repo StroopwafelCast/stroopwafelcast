@@ -104,7 +104,6 @@ public sealed class JellyfinClient : IImportSource
             Content = JsonContent.Create(new SignInBody(username.Trim(), password ?? ""), options: JsonSerializerOptions.Default),
         };
         request.Headers.TryAddWithoutValidation("Accept", "application/json");
-        request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
         // Jellyfin wants the client and device in its Authorization header; Emby in X-Emby-Authorization.
         request.Headers.TryAddWithoutValidation(jellyfin ? "Authorization" : "X-Emby-Authorization", ClientHeader(jellyfin ? "MediaBrowser" : "Emby", deviceId, null));
 
@@ -169,8 +168,6 @@ public sealed class JellyfinClient : IImportSource
         return new Found(server, product, version, info.ServerName ?? server.Host);
     }
 
-    private const string UserAgent = "StroopwafelCast/0.1";
-
     /// <summary>The client and device as Jellyfin and Emby want them, with the token once signed in.</summary>
     private static string ClientHeader(string scheme, string deviceId, string? token) =>
         $"{scheme} Client=\"{ImportClient.Product}\", Device=\"{ImportClient.Product}\", DeviceId=\"{deviceId}\", Version=\"{ImportClient.Version}\"" +
@@ -186,7 +183,6 @@ public sealed class JellyfinClient : IImportSource
     {
         var request = new HttpRequestMessage(method, url);
         request.Headers.TryAddWithoutValidation("Accept", "application/json");
-        request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
         foreach (var (name, value) in AuthHeaders())
             request.Headers.TryAddWithoutValidation(name, value);
         return request;
@@ -356,10 +352,7 @@ public sealed class JellyfinClient : IImportSource
         {
             using var request = auth?.Request(HttpMethod.Get, url) ?? new HttpRequestMessage(HttpMethod.Get, url);
             if (auth is null)
-            {
                 request.Headers.TryAddWithoutValidation("Accept", "application/json");
-                request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
-            }
 
             using (var response = await SendAsync(http, request, ct))
             {

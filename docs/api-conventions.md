@@ -13,3 +13,6 @@
 - **Signed in** by the cookie (the web app) or `Authorization: Bearer swc_…` (the phone app's token, [Phone app](phone-app.md)); endpoints don't care which.
 - **Times:** every `DateTime` is UTC. A global converter fixes the Kind on read. Don't use `DateTimeOffset` with SQLite, because it can't be ordered or compared in queries.
 - **Media folders are read-only.** Never write NFO files, artwork, subtitles or anything else next to media. Generated data goes in the data directory. The recordings folder is our own output folder (TV recording), never a media folder: neither may overlap the other.
+- **Outgoing requests** (the user's call, 2026-12-26): every request the server sends out has one User-Agent, `StroopwafelCast/{version} ( https://stroopwafelcast.org )` (`AppUserAgent`). MusicBrainz and Wikimedia ask for the app, its version and a contact. The contact is the app's and has no setting.
+  - `Program` makes it the default of every `HttpClient` from the factory (`ConfigureHttpClientDefaults`), so a new client needs nothing. Do not set it on a request.
+  - A User-Agent set on a playlist, account, channel or station replaces it, because some providers accept only certain players. `AppUserAgent.Or` chooses between the two. ffmpeg opens its own connections, so it gets the result as `-user_agent`.

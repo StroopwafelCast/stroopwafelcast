@@ -386,7 +386,7 @@ public sealed class PlaylistHub(
             {
                 "-allowed_extensions", "ALL", "-allowed_segment_extensions", "ALL", "-extension_picky", "0",
                 "-seg_max_retry", "3", "-m3u8_hold_counters", "15",
-                "-user_agent", string.IsNullOrWhiteSpace(channel.UserAgent) ? LiveTvHttp.DefaultUserAgent : channel.UserAgent,
+                "-user_agent", AppUserAgent.Or(channel.UserAgent),
             };
             if (!string.IsNullOrWhiteSpace(channel.Referrer)) args.AddRange(["-referer", channel.Referrer]);
             args.AddRange(["-i", url.AbsoluteUri]);

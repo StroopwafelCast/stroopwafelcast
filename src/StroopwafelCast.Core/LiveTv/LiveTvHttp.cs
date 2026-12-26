@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
+using StroopwafelCast.Core.Configuration;
 
 namespace StroopwafelCast.Core.LiveTv;
 
@@ -27,7 +28,6 @@ public static partial class LiveTvHttp
 
     public const string ClientName = "livetv";
     public const string StreamClientName = "livetv-stream";
-    public const string DefaultUserAgent = "StroopwafelCast/0.1";
     public const int MaxRedirects = 5;
 
     /// <summary>
@@ -45,7 +45,7 @@ public static partial class LiveTvHttp
         for (var hop = 0; ; hop++)
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
-            request.Headers.TryAddWithoutValidation("User-Agent", string.IsNullOrWhiteSpace(userAgent) ? DefaultUserAgent : userAgent);
+            request.Headers.TryAddWithoutValidation("User-Agent", AppUserAgent.Or(userAgent));
             if (!string.IsNullOrWhiteSpace(referrer)) request.Headers.TryAddWithoutValidation("Referer", referrer);
             if (authorization is not null) HttpChallenge.Apply(request, authorization);
             configure?.Invoke(request);

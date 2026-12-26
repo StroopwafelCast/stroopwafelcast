@@ -36,7 +36,7 @@ The rest of this guidance lives in `docs/`, one file per subject. Read the "Star
 |---|---|
 | [layout.md](docs/layout.md) | The projects and folders: the API host, Core's domain services by folder, the web app (no tests for now). |
 | [development.md](docs/development.md) | Running the dev servers (`dev:lan`, `dotnet watch` quirks, polling, the orphaned-app guard), the ffmpeg and radio tools, the CI policy and keeping CI quick, every test command, the e2e walkthrough and its fakes, hardware tests. |
-| [api-conventions.md](docs/api-conventions.md) | Generated API types, build-time side effects, JSON, status codes and validation, CSRF, UTC times, read-only media folders. |
+| [api-conventions.md](docs/api-conventions.md) | Generated API types, build-time side effects, JSON, status codes and validation, CSRF, UTC times, read-only media folders, the User-Agent of outgoing requests. |
 | [ui-rules.md](docs/ui-rules.md) | Density, motion, shadcn components, ScrollRow, the home-screen app, safe areas, text fields on touch screens, icons, data fetching. |
 | [plan.md](docs/plan.md) | The plan: context, the stack and its versions, the data model, and every milestone (M0–M20) with the user's choices. |
 | [guide/](docs/guide/README.md) | The user guide people get (not for Claude), published on stroopwafelcast.org: installing, Windows, updating, TrueNAS, Synology, video conversion, away from home, libraries and file names, watching, DVDs, music, music apps, live TV, recording, radio, the sticks, the TV, people, signing in with Authentik and others, name and logo, open-source parts. |

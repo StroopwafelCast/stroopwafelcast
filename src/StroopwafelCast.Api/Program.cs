@@ -152,21 +152,20 @@ builder.Services.AddSingleton<UserImages>();
 builder.Services.AddSingleton<StroopwafelCast.Core.Branding.BrandingStore>();
 builder.Services.AddSingleton<ArtworkPrefetcher>();
 
+// Every client says the same about us. A User-Agent set on a request (a playlist's, a channel's) replaces it.
+builder.Services.ConfigureHttpClientDefaults(b => b.ConfigureHttpClient(
+    c => c.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", AppUserAgent.Value)));
+
 // ---- Metadata (TMDB) -------------------------------------------------------------------------
 // No HttpClient loggers: the API key travels in the query string. TmdbClient logs paths only.
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHttpClient(TmdbClient.HttpClientName, c =>
     {
         c.Timeout = Timeout.InfiniteTimeSpan; // per-attempt timeouts live in TmdbClient
-        c.DefaultRequestHeaders.UserAgent.ParseAdd("StroopwafelCast/0.1");
         c.DefaultRequestHeaders.Accept.ParseAdd("application/json");
     })
     .RemoveAllLoggers();
-builder.Services.AddHttpClient(TmdbClient.ImageHttpClientName, c =>
-    {
-        c.Timeout = Timeout.InfiniteTimeSpan;
-        c.DefaultRequestHeaders.UserAgent.ParseAdd("StroopwafelCast/0.1");
-    })
+builder.Services.AddHttpClient(TmdbClient.ImageHttpClientName, c => c.Timeout = Timeout.InfiniteTimeSpan)
     .RemoveAllLoggers();
 builder.Services.AddSingleton<TmdbClient>();
 builder.Services.AddSingleton<TmdbStatus>();
@@ -246,11 +245,7 @@ builder.Services.AddHttpClient(LiveTvHttp.StreamClientName, c => c.Timeout = Tim
 builder.Services.AddHttpClient(RadioHttp.ClientName, c => c.Timeout = Timeout.InfiniteTimeSpan)
     .ConfigurePrimaryHttpMessageHandler(RadioHttp.CreateHandler)
     .RemoveAllLoggers();
-builder.Services.AddHttpClient(ImageStore.RemoteHttpClientName, c =>
-    {
-        c.Timeout = Timeout.InfiniteTimeSpan;
-        c.DefaultRequestHeaders.UserAgent.ParseAdd(LiveTvHttp.DefaultUserAgent); // Wikimedia refuses requests without one
-    })
+builder.Services.AddHttpClient(ImageStore.RemoteHttpClientName, c => c.Timeout = Timeout.InfiniteTimeSpan)
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All, ConnectTimeout = TimeSpan.FromSeconds(10) })
     .RemoveAllLoggers();
 builder.Services.AddSingleton<ISecretProtector, DataProtectionSecrets>();
