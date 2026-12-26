@@ -9,6 +9,8 @@ Go to Administration → **Live TV** → **Add** and choose a source:
 
 - **M3U playlist:** a link or a file on the server (`.m3u`, `.m3u8`).
   - Many playlists contain the address of their own guide. The page then suggests that guide.
+  - A playlist on the internet cannot use addresses in your home network, such as a tuner box. Save such a playlist as a
+    file on the server and add that file.
   - For a large playlist (more than 1000 channels), the page asks which groups you want to add.
   - **Channels at once** is the number of streams that your provider allows at the same time.
 - **Xtream Codes:** an IPTV subscription with a server, username and password. If you paste the `get.php?…` link of the

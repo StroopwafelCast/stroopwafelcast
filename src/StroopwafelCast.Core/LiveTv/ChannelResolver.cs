@@ -66,7 +66,7 @@ public static class ChannelResolver
             if (TvheadendSources.ChannelId(row.StreamUrl) is not { } channelId) return new ResolvedChannel.Missing();
             return new ResolvedChannel.Playlist(new PlaylistChannel(id, row.Name, source.Id, source.Name, source.MaxStreams,
                 TvheadendClient.StreamUrl(credentials.Server, channelId).AbsoluteUri, row.UserAgent ?? source.UserAgent, null, PlaylistPlayMode.ConvertTs,
-                Login: credentials.Login, SourceKind: PlaylistKind.Tvheadend), row.StreamUrl, ChannelKind.Ts, row.Convert);
+                Login: credentials.Login, SourceKind: PlaylistKind.Tvheadend, AtHome: credentials.AtHome), row.StreamUrl, ChannelKind.Ts, row.Convert);
         }
         // An Xtream channel's link becomes the account's stream URL only now (the password is in one row).
         if (XtreamSources.StreamUrl(source, row.StreamUrl, row.Kind, secrets) is not { } streamUrl)
@@ -81,6 +81,6 @@ public static class ChannelResolver
             : row.Convert || convert ? PlaylistPlayMode.ConvertHls
             : PlaylistPlayMode.Proxy;
         return new ResolvedChannel.Playlist(new PlaylistChannel(id, row.Name, source.Id, source.Name, limit, streamUrl,
-            row.UserAgent ?? source.UserAgent, row.Referrer ?? source.Referrer, mode, refused), row.StreamUrl, row.Kind, row.Convert);
+            row.UserAgent ?? source.UserAgent, row.Referrer ?? source.Referrer, mode, refused, AtHome: source.AtHome == true), row.StreamUrl, row.Kind, row.Convert);
     }
 }

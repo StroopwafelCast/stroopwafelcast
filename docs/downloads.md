@@ -71,6 +71,8 @@
     416: N past the end of a ready file.
 - `DELETE /api/downloads/{id}`: the app has the file, or doesn't want it: a queued or running conversion stops, the
   file goes.
+- **Who may** ask for, read or remove a conversion: a person who has the file's item. Others get 404, also when they
+  still know the id. `RequireDownloadAccess` reads the file's id from the conversion's id.
 - `POST /api/files/versions` `{ ids }` → `[{ id, version }]`: the files' versions (`FileVersion`: the id, size and
   modification time every cache uses as the file's identity; nothing is hashed); null for a file that's gone (removed
   or missing on disk), an offline folder's files keep theirs. `PlaybackInfo.version` is the same. The app marks a

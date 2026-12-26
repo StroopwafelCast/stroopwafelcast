@@ -139,6 +139,25 @@ public sealed class LibraryAccessTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_converted_download_is_only_for_who_has_the_film()
+    {
+        // The administrator's conversion, ready in the cache. The child kept its id from when it still had the library.
+        var id = $"{_hiddenFile:N}-3e8-8dd0000000000-copy";
+        var folder = Path.Combine(_data, "cache", "downloads");
+        Directory.CreateDirectory(folder);
+        await File.WriteAllBytesAsync(Path.Combine(folder, $"{id}.0123456789ab.mp4"), new byte[64]);
+        var url = $"/api/downloads/{id}";
+
+        Assert.Equal(HttpStatusCode.NotFound, (await _child.GetAsync(url)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _child.GetAsync($"{url}/file")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _child.DeleteAsync(url)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await _admin.GetAsync(url)).StatusCode);
+        Assert.Equal(64, (await _admin.GetByteArrayAsync($"{url}/file")).Length);
+        Assert.Equal(HttpStatusCode.NoContent, (await _admin.DeleteAsync(url)).StatusCode);
+    }
+
+    [Fact]
     public async Task Without_live_tv_and_radio_there_are_no_channels_and_stations()
     {
         var childs = await JsonAsync(_child, "/api/navigation");

@@ -407,6 +407,7 @@ public static class LiveTvEndpoints
         if (source is { Kind: PlaylistKind.Tvheadend, Purpose: SourcePurpose.Radio }) errors["kind"] = ["A tvheadend server is added in Live TV."];
         ApplyPlaylist(request, source, secrets, errors);
         if (errors.Count > 0) return TypedResults.ValidationProblem(errors);
+        source.AtHome = await SourceHome.LookAsync(source.Location, ct);
         db.M3uSources.Add(source);
         await db.SaveChangesAsync(ct);
         logos.Invalidate();
@@ -420,7 +421,7 @@ public static class LiveTvEndpoints
     {
         var source = await db.M3uSources.FirstOrDefaultAsync(s => s.Id == id, ct);
         if (source is null) return TypedResults.NotFound();
-        var before = (source.Location, source.UserAgent, source.Referrer, source.Username, source.ProtectedPassword, source.PreferTs, source.IncludedGroupsJson);
+        var before = (source.Location, source.UserAgent, source.Referrer, source.Username, source.ProtectedPassword, source.PreferTs, source.IncludedGroupsJson, source.AtHome);
         var errors = new Dictionary<string, string[]>();
         if (request.Purpose is { } purpose && purpose != source.Purpose)
             errors["purpose"] = ["A playlist can't move between Live TV and Radio; add it again there."];
@@ -428,12 +429,13 @@ public static class LiveTvEndpoints
             errors["kind"] = ["A source can't change between a playlist, an Xtream account and a tvheadend server; add it again."];
         ApplyPlaylist(request, source, secrets, errors);
         if (errors.Count > 0) return TypedResults.ValidationProblem(errors);
+        source.AtHome = await SourceHome.LookAsync(source.Location, ct) ?? (source.Location == before.Location ? source.AtHome : null);
         // An Xtream account's or tvheadend server's own guide is named after it.
         var guideName = LiveTvRefresher.OwnedGuideName(source);
         await db.EpgSources.Where(g => g.M3uSourceId == id).ExecuteUpdateAsync(u => u.SetProperty(g => g.Name, guideName), ct);
         await db.SaveChangesAsync(ct);
         logos.Invalidate();
-        if (before != (source.Location, source.UserAgent, source.Referrer, source.Username, source.ProtectedPassword, source.PreferTs, source.IncludedGroupsJson))
+        if (before != (source.Location, source.UserAgent, source.Referrer, source.Username, source.ProtectedPassword, source.PreferTs, source.IncludedGroupsJson, source.AtHome))
             queue.Enqueue(new LiveTvJob(LiveTvJobKind.RefreshPlaylist, source.Id));
         return TypedResults.Ok(ToResponse(source, queue));
     }
@@ -522,6 +524,7 @@ public static class LiveTvEndpoints
         if (errors.Count == 0 && await db.EpgSources.AnyAsync(s => s.Location == source.Location, ct))
             errors["location"] = ["That guide is already added."];
         if (errors.Count > 0) return TypedResults.ValidationProblem(errors);
+        source.AtHome = await SourceHome.LookAsync(source.Location, ct);
         db.EpgSources.Add(source);
         await db.SaveChangesAsync(ct);
         queue.Enqueue(new LiveTvJob(LiveTvJobKind.RefreshGuide, source.Id));
@@ -535,12 +538,13 @@ public static class LiveTvEndpoints
         if (source is null) return TypedResults.NotFound();
         if (source.Kind == EpgSourceKind.OverTheAir) return TunerGuide();
         if (source.M3uSourceId is { } owner) return await OwnedGuideAsync(db, owner, ct);
-        var (location, order) = (source.Location, source.SortOrder);
+        var (location, order, home) = (source.Location, source.SortOrder, source.AtHome);
         var errors = new Dictionary<string, string[]>();
         ApplyGuide(request, source, errors);
         if (errors.Count > 0) return TypedResults.ValidationProblem(errors);
+        source.AtHome = await SourceHome.LookAsync(source.Location, ct) ?? (source.Location == location ? home : null);
         await db.SaveChangesAsync(ct);
-        if (location != source.Location) queue.Enqueue(new LiveTvJob(LiveTvJobKind.RefreshGuide, source.Id));
+        if (location != source.Location || home != source.AtHome) queue.Enqueue(new LiveTvJob(LiveTvJobKind.RefreshGuide, source.Id));
         else if (order != source.SortOrder) queue.Enqueue(new LiveTvJob(LiveTvJobKind.Remap));
         return TypedResults.Ok(ToResponse(source, queue));
     }

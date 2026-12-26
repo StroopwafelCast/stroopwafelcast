@@ -1605,7 +1605,7 @@ if ((perPath["/alpha/media.m3u8"] ?? 0) > 12)
     `the playlist was reloaded ${perPath["/alpha/media.m3u8"]} times in 8 s by two devices`
   )
 const agents = [...new Set(shared.map((r) => r.ua))]
-if (agents.join() !== "StroopwafelCast/0.1")
+if (!/^StroopwafelCast\/\d[\w.-]* \( https:\/\/stroopwafelcast\.org \)$/.test(agents.join()))
   throw new Error(`the provider saw these clients: ${agents.join(", ")}`)
 const streams = await liveApi("/api/livetv/streams")
 const alphaStream = streams.find((s) => s.channelId === ch.Alpha.id)

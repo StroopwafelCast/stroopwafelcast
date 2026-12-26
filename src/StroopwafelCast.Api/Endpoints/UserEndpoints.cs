@@ -229,6 +229,8 @@ public static class UserEndpoints
         return TypedResults.Ok(await ResponseAsync(db, user, ct));
     }
 
+    private static readonly SemaphoreSlim PictureSlots = new(2);
+
     /// <summary>The picture in the request body (up to 20 MB), kept cropped and small: its hash, or why it can't be.</summary>
     internal static async Task<(string? Hash, ValidationProblem? Problem)> ReadPictureAsync(
         HttpRequest http, UserImages images, CancellationToken ct)
@@ -237,9 +239,18 @@ public static class UserEndpoints
         using var buffer = new MemoryStream();
         await http.Body.CopyToAsync(buffer, ct);
         if (buffer.Length > UserImages.MaxBytes) return (null, InvalidImage("At most 20 MB."));
-        return images.Save(buffer.ToArray()) is { } hash
-            ? (hash, null)
-            : (null, InvalidImage("That isn't a picture this server can read."));
+        // Anyone signed in can send these: a few at a time, however many come in.
+        await PictureSlots.WaitAsync(ct);
+        try
+        {
+            return images.Save(buffer.ToArray()) is { } hash
+                ? (hash, null)
+                : (null, InvalidImage("That isn't a picture this server can read."));
+        }
+        finally
+        {
+            PictureSlots.Release();
+        }
     }
 
     private static async Task<Results<NoContent, NotFound>> RemoveImageAsync(Guid id, StroopwafelCastDbContext db, UserImages images, CancellationToken ct)

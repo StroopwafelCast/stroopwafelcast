@@ -26,9 +26,9 @@ public static class TvheadendSources
     public static TvheadendCredentials? Credentials(M3uSource source, ISecretProtector secrets)
     {
         if (source.Kind != PlaylistKind.Tvheadend || TvheadendClient.Server(source.Location) is not { } server) return null;
-        if (source.Username is not { Length: > 0 } user) return new TvheadendCredentials(server, null);
+        if (source.Username is not { Length: > 0 } user) return new TvheadendCredentials(server, null, source.AtHome == true);
         return source.ProtectedPassword is { } protectedPassword && secrets.Unprotect(protectedPassword) is { } password
-            ? new TvheadendCredentials(server, new HttpLogin(user, password))
+            ? new TvheadendCredentials(server, new HttpLogin(user, password), source.AtHome == true)
             : null;
     }
 

@@ -1,3 +1,4 @@
+using StroopwafelCast.Core.Network;
 using System.Collections.Concurrent;
 using System.Net;
 using StroopwafelCast.Core.Configuration;
@@ -23,11 +24,12 @@ public enum PlaylistPlayMode
 /// <summary>
 /// A playlist channel as <see cref="PlaylistHub"/> needs it. <c>Refused</c>: what to say when the stream refuses the
 /// connection (an Xtream account at its connection limit), instead of the bare status. <c>Login</c>: answers the
-/// stream's 401 (a tvheadend server's user); <c>SourceKind</c>: a tvheadend stream's refusals are worded by status.
+/// stream's 401 (a tvheadend server's user); <c>SourceKind</c>: a tvheadend stream's refusals are worded by status;
+/// <c>AtHome</c>: its playlist is at home, so the stream may be (<see cref="SourceHome"/>).
 /// </summary>
 public sealed record PlaylistChannel(
     Guid Id, string Name, Guid SourceId, string SourceName, int? MaxStreams, string StreamUrl, string? UserAgent, string? Referrer, PlaylistPlayMode Mode,
-    string? Refused = null, HttpLogin? Login = null, PlaylistKind SourceKind = PlaylistKind.M3u);
+    string? Refused = null, HttpLogin? Login = null, PlaylistKind SourceKind = PlaylistKind.M3u, bool AtHome = false);
 
 /// <summary>A converted playlist channel now, for the admin.</summary>
 public sealed record PlaylistStreamStatus(Guid ChannelId, string ChannelName, ConversionStatus Status, bool Recording);
@@ -54,7 +56,8 @@ public sealed class PlaylistHub(
     StroopwafelCastPaths paths,
     IOptions<StroopwafelCastOptions> options,
     TimeProvider time,
-    ILoggerFactory loggers) : IAsyncDisposable
+    ILoggerFactory loggers,
+    OutgoingProxy outgoing) : IAsyncDisposable
 {
     public static TimeSpan FirstSegmentTimeout { get; set; } = TimeSpan.FromSeconds(20);
 
@@ -66,6 +69,7 @@ public sealed class PlaylistHub(
     private ConversionSettings Settings => new(options.Value.LiveTv.PauseMinutes, options.Value.LiveTv.MaxrateKbps, FirstSegmentTimeout);
     private HttpClient Client => http.CreateClient(LiveTvHttp.StreamClientName);
     private DateTime Now => time.GetUtcNow().UtcDateTime;
+    private OutgoingProxy Outgoing => outgoing;
 
     public string Root => _streams.Root;
 
@@ -169,7 +173,7 @@ public sealed class PlaylistHub(
     {
         if (channel.Mode == PlaylistPlayMode.Proxy)
         {
-            hub.Open(new LiveUpstream(channel.Id, channel.Name, channel.UserAgent, channel.Referrer, channel.SourceId), viewer);
+            hub.Open(new LiveUpstream(channel.Id, channel.Name, channel.UserAgent, channel.Referrer, channel.SourceId, channel.AtHome), viewer);
             return null;
         }
         return _streams.Join(channel.Id, () => new PlaylistConversion(this, channel), viewer);
@@ -329,7 +333,8 @@ public sealed class PlaylistHub(
             Uri finalUri;
             try
             {
-                (response, finalUri) = await LiveTvHttp.GetAsync(owner.Client, url, channel.UserAgent, channel.Referrer, timeout.Token, login: channel.Login);
+                (response, finalUri) = await LiveTvHttp.GetAsync(owner.Client, url, channel.UserAgent, channel.Referrer, timeout.Token, login: channel.Login,
+                    atHome: channel.AtHome);
             }
             catch (Exception ex) when (ex is HttpRequestException or LiveTvException || (ex is OperationCanceledException && !ct.IsCancellationRequested))
             {
@@ -389,6 +394,7 @@ public sealed class PlaylistHub(
                 "-user_agent", AppUserAgent.Or(channel.UserAgent),
             };
             if (!string.IsNullOrWhiteSpace(channel.Referrer)) args.AddRange(["-referer", channel.Referrer]);
+            args.AddRange(owner.Outgoing.Arguments(url, channel.AtHome));
             args.AddRange(["-i", url.AbsoluteUri]);
             return args;
         }

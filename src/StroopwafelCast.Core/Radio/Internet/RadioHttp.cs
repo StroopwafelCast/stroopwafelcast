@@ -1,5 +1,3 @@
-using System.Net.Sockets;
-
 namespace StroopwafelCast.Core.Radio.Internet;
 
 /// <summary>
@@ -17,22 +15,11 @@ public static class RadioHttp
         ConnectTimeout = TimeSpan.FromSeconds(15),
         AutomaticDecompression = System.Net.DecompressionMethods.None,
         PooledConnectionLifetime = TimeSpan.FromMinutes(5),
-        ConnectCallback = async (context, ct) =>
-        {
-            var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-            try
-            {
-                await socket.ConnectAsync(context.DnsEndPoint, ct);
-            }
-            catch
-            {
-                socket.Dispose();
-                throw;
-            }
-            var stream = new NetworkStream(socket, ownsSocket: true);
-            return context.InitialRequestMessage.RequestUri?.Scheme == Uri.UriSchemeHttp ? new IcyStatusStream(stream) : stream;
-        },
     };
+
+    /// <summary>Around a connection: over plain http, an old server's status line is made one the handler reads.</summary>
+    public static Stream Wrap(HttpRequestMessage request, Stream connection) =>
+        request.RequestUri?.Scheme == Uri.UriSchemeHttp ? new IcyStatusStream(connection) : connection;
 }
 
 /// <summary>Rewrites a response that starts with <c>ICY </c> to start with <c>HTTP/1.0 </c>; everything else passes through.</summary>

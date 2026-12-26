@@ -38,6 +38,9 @@ public sealed record M3uPlaylist(IReadOnlyList<string> GuideUrls, IReadOnlyList<
 /// </summary>
 public static class M3uParser
 {
+    /// <summary>More than any provider lists: a playlist within its 32 MB could name millions, and take gigabytes.</summary>
+    public const int MaxEntries = 300_000;
+
     private static readonly string[] GuideAttributes = ["url-tvg", "x-tvg-url", "tvg-url"];
     private static readonly string[] UnsupportedExtensions = [".mpd", ".mp4", ".mkv", ".flv", ".avi", ".mp3", ".aac"];
 
@@ -56,7 +59,11 @@ public static class M3uParser
             var key = line[..eq].Trim();
             var value = line[(eq + 1)..].Trim();
             if (value.Length == 0) continue;
-            if (key.StartsWith("File", StringComparison.OrdinalIgnoreCase) && int.TryParse(key[4..], out var file)) files[file] = value;
+            if (key.StartsWith("File", StringComparison.OrdinalIgnoreCase) && int.TryParse(key[4..], out var file))
+            {
+                if (files.Count >= MaxEntries) throw new LiveTvException($"The playlist has more than {MaxEntries} channels.");
+                files[file] = value;
+            }
             else if (key.StartsWith("Title", StringComparison.OrdinalIgnoreCase) && int.TryParse(key[5..], out var title)) titles[title] = value;
         }
         var entries = files.Select(f => new M3uEntry(titles.GetValueOrDefault(f.Key) ?? NameFromUrl(f.Value), f.Value,
@@ -118,6 +125,7 @@ public static class M3uParser
                 var entryName = !string.IsNullOrWhiteSpace(name) ? name.Trim()
                     : attrs.TryGetValue("tvg-name", out var tvgName) && !string.IsNullOrWhiteSpace(tvgName) ? tvgName.Trim()
                     : NameFromUrl(line);
+                if (entries.Count >= MaxEntries) throw new LiveTvException($"The playlist has more than {MaxEntries} channels.");
                 entries.Add(new M3uEntry(entryName, line, attrs, NullIfEmpty(userAgent), NullIfEmpty(referrer)));
                 attributes = null;
                 name = group = userAgent = referrer = null;

@@ -102,6 +102,9 @@ public sealed partial class DownloadConversions(
     /// <summary>Whether a string is shaped like an id (never a path).</summary>
     public static bool IsId(string id) => IdPattern().IsMatch(id);
 
+    /// <summary>The media file a conversion is of, from its id; null for something that isn't an id.</summary>
+    public static Guid? SourceFileOf(string id) => IsId(id) ? Guid.ParseExact(id.AsSpan(0, 32), "N") : null;
+
     [GeneratedRegex("^[0-9a-f]{32}-[0-9a-f]{1,16}-[0-9a-f]{1,16}-(copy|[0-9]{3,4})(-a[0-9]{1,3}(\\.[0-9]{1,3})*)?$")]
     private static partial Regex IdPattern();
 

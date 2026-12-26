@@ -91,7 +91,7 @@ public static class SubsonicRadio
     }
 
     public static void MapSubsonicRadio(this IEndpointRouteBuilder app) =>
-        app.MapMethods("/rest/radio/{key}/{file}", ["GET", "HEAD"], ServeAsync).ExcludeFromDescription();
+        app.MapMethods("/rest/radio/{key}/{file}", ["GET", "HEAD"], ServeAsync).AllowAnonymous().ExcludeFromDescription();
 
     /// <summary>
     /// A station for as long as the app's player listens: checked against the person's app password, started or

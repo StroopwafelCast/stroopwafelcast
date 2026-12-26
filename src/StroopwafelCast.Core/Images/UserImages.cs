@@ -15,24 +15,18 @@ public sealed class UserImages(StroopwafelCastPaths paths)
     public const string Folder = "users";
     public const int MaxBytes = 20 * 1024 * 1024;
     public const int Size = 256;
-    private const int MaxSource = 10_000;
 
     private readonly string _dir = Path.Combine(paths.ImagesDir, Folder);
 
-    /// <summary>The picture's hash once saved, or null when it isn't one Skia can read (or it's absurdly large).</summary>
+    /// <summary>The picture's hash once saved, or null when it isn't one Skia can read (or it's too large, <see cref="SafePicture"/>).</summary>
     public string? Save(byte[] bytes) => Render(bytes) is { } jpeg ? Store(jpeg) : null;
 
     /// <summary>The picture as it's kept (the middle square, 256×256 JPEG), or null when it isn't one.</summary>
     public static byte[]? Render(byte[] bytes)
     {
-        using var codec = SKCodec.Create(new MemoryStream(bytes)); // SKBitmap.Decode throws on what isn't a picture
-        if (codec is null) return null;
-        if (codec.Info.Width <= 0 || codec.Info.Height <= 0 || codec.Info.Width > MaxSource || codec.Info.Height > MaxSource) return null;
-        using var decoded = SKBitmap.Decode(codec);
+        using var decoded = SafePicture.Decode(bytes, size => Math.Min(size.Width, size.Height) >= 2 * Size);
         if (decoded is null) return null;
-
-        // Phone photos are stored sideways with an orientation flag; draw them the way they're seen.
-        using var bitmap = Upright(decoded, codec.EncodedOrigin);
+        var bitmap = decoded.Bitmap;
         var side = Math.Min(bitmap.Width, bitmap.Height);
         var target = Math.Min(Size, side);
         using var square = new SKBitmap(new SKImageInfo(target, target));
@@ -43,7 +37,10 @@ public sealed class UserImages(StroopwafelCastPaths paths)
             using var image = SKImage.FromBitmap(bitmap);
             canvas.DrawImage(image, source, SKRect.Create(0, 0, target, target), new SKSamplingOptions(SKCubicResampler.Mitchell));
         }
-        using var jpeg = SKImage.FromBitmap(square).Encode(SKEncodedImageFormat.Jpeg, 90);
+        // Phone photos are stored sideways with an orientation flag: the middle square, turned the way it's seen.
+        using var upright = Upright(square, decoded.Origin);
+        using var result = SKImage.FromBitmap(upright);
+        using var jpeg = result.Encode(SKEncodedImageFormat.Jpeg, 90);
         return jpeg?.ToArray();
     }
 
