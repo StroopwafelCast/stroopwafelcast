@@ -1,5 +1,6 @@
 using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Tasks;
+using StroopwafelCast.Tests.Support;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace StroopwafelCast.Tests.Tasks;
@@ -15,7 +16,7 @@ public sealed class TaskBoardTests : IDisposable
         try { Directory.Delete(_dir, recursive: true); } catch (IOException) { }
     }
 
-    private TaskBoard Board() => new(new StroopwafelCastPaths(_dir), TimeProvider.System, NullLogger<TaskBoard>.Instance);
+    private TaskBoard Board(TimeProvider? time = null) => new(new StroopwafelCastPaths(_dir), time ?? TimeProvider.System, NullLogger<TaskBoard>.Instance);
 
     [Fact]
     public void A_run_reports_progress_and_its_last_run_survives_a_restart()
@@ -32,6 +33,36 @@ public sealed class TaskBoardTests : IDisposable
         var again = Board().Last("artwork");
         Assert.Equal(TaskResult.Partial, again!.Result);
         Assert.Equal("8 of 10 downloaded", again.Summary);
+    }
+
+    [Fact]
+    public void A_run_that_went_as_the_one_before_is_saved_only_now_and_then()
+    {
+        var clock = new TestClock(new DateTime(2026, 1, 1, 0, 0, 0));
+        var board = Board(clock);
+        var first = clock.GetUtcNow().UtcDateTime;
+        Plan(TaskResult.Ok);
+
+        clock.Advance(TimeSpan.FromMinutes(15));
+        Plan(TaskResult.Ok);
+        Assert.Equal(first.AddMinutes(15), board.Last("plan-recordings")!.FinishedAt); // shown at once
+        Assert.Equal(first, Saved());
+
+        clock.Advance(TimeSpan.FromMinutes(15));
+        Plan(TaskResult.Failed);
+        Assert.Equal(first.AddMinutes(30), Saved());
+
+        clock.Advance(TaskBoard.SaveSameEvery);
+        Plan(TaskResult.Failed);
+        Assert.Equal(first.AddMinutes(30) + TaskBoard.SaveSameEvery, Saved());
+
+        void Plan(TaskResult result)
+        {
+            using var run = board.Begin("plan-recordings");
+            run.Finish(result, null);
+        }
+
+        DateTime Saved() => Board().Last("plan-recordings")!.FinishedAt;
     }
 
     [Fact]
