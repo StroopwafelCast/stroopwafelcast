@@ -12,22 +12,21 @@ namespace StroopwafelCast.Core.Images;
 public static class StoredPicture
 {
     public const int MaxBytes = 20 * 1024 * 1024;
-    private const int MaxSource = 10_000;
 
     public sealed record Saved(string RelativePath, string Hash, int Width, int Height);
 
-    /// <summary>The picture saved, or null when it isn't one Skia can read (or it's absurdly large).</summary>
+    /// <summary>The picture saved, or null when it isn't one Skia can read (or it's too large, <see cref="SafePicture"/>).</summary>
     public static Saved? Save(byte[] bytes, string imagesDir, string folderName, int maxWidth, int maxHeight, SKEncodedImageFormat format)
     {
-        using var codec = SKCodec.Create(new MemoryStream(bytes)); // SKBitmap.Decode throws on what isn't a picture
-        if (codec is null) return null;
-        if (codec.Info.Width <= 0 || codec.Info.Height <= 0 || codec.Info.Width > MaxSource || codec.Info.Height > MaxSource) return null;
-        using var bitmap = SKBitmap.Decode(codec);
-        if (bitmap is null) return null;
+        // At least the size it's kept at: the side that decides the scale below gets there first.
+        using var decoded = SafePicture.Decode(bytes, size => size.Width >= maxWidth || size.Height >= maxHeight);
+        if (decoded is null) return null;
+        var bitmap = decoded.Bitmap;
 
-        var scale = Math.Min(1, Math.Min(maxWidth / (double)bitmap.Width, maxHeight / (double)bitmap.Height));
-        var width = Math.Max(1, (int)Math.Round(bitmap.Width * scale));
-        var height = Math.Max(1, (int)Math.Round(bitmap.Height * scale));
+        var original = decoded.Original;
+        var scale = Math.Min(1, Math.Min(maxWidth / (double)original.Width, maxHeight / (double)original.Height));
+        var width = Math.Max(1, (int)Math.Round(original.Width * scale));
+        var height = Math.Max(1, (int)Math.Round(original.Height * scale));
         using var sized = scale < 1 ? bitmap.Resize(new SKImageInfo(width, height), new SKSamplingOptions(SKCubicResampler.Mitchell)) : null;
         using var image = SKImage.FromBitmap(sized ?? bitmap);
         using var encoded = image.Encode(format, 90);

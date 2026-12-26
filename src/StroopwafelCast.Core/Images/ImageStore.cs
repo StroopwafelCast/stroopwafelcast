@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.LiveTv;
@@ -49,7 +50,7 @@ public enum TmdbDownload
 /// Concurrent requests for the same image share one render (and one download), and decoding is limited to the CPU
 /// count so a first grid paint can't flood the machine.
 /// </summary>
-public sealed class ImageStore(
+public sealed partial class ImageStore(
     IDbContextFactory<StroopwafelCastDbContext> dbFactory,
     StroopwafelCastPaths paths,
     TmdbClient tmdb,
@@ -149,7 +150,17 @@ public sealed class ImageStore(
     };
 
     private string TmdbSourcePath(string size, string remotePath) =>
-        Path.Combine(_tmdbDir, size, remotePath.TrimStart('/'));
+        Path.Combine(_tmdbDir, size, TmdbName(remotePath));
+
+    /// <summary>
+    /// TMDB's paths are one file name ("/abc123.jpg"). Anything else is named by its hash, like a remote image: TMDB
+    /// doesn't choose where a file goes.
+    /// </summary>
+    public static string TmdbName(string remotePath) =>
+        TmdbFileName().Match(remotePath) is { Success: true } name ? name.Groups[1].Value : UrlName(remotePath);
+
+    [GeneratedRegex(@"^/?([A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*)\z")]
+    private static partial Regex TmdbFileName();
 
     /// <summary>The smallest bucket at least as wide as requested (the largest bucket without a width).</summary>
     public static int Bucket(int? width) =>
@@ -488,7 +499,7 @@ public sealed class ImageStore(
         var storedFiles = art.Where(a => a.Source == ArtworkSource.Stored).Select(a => StoredPath(a.RelativePath)).OfType<string>()
             .ToHashSet(StringComparer.Ordinal);
         var hashes = art.ToDictionary(a => a.Id.ToString("N"), a => a.Hash);
-        var remote = art.Where(a => a.Source == ArtworkSource.Tmdb && a.RemotePath != null).Select(a => a.RemotePath!.TrimStart('/')).ToHashSet(StringComparer.Ordinal);
+        var remote = art.Where(a => a.Source == ArtworkSource.Tmdb && a.RemotePath != null).Select(a => TmdbName(a.RemotePath!)).ToHashSet(StringComparer.Ordinal);
         var remoteFiles = art.Where(a => a.Source == ArtworkSource.Remote && a.RemoteUrl != null)
             .Select(a => UrlName(a.RemoteUrl!)).ToHashSet(StringComparer.Ordinal);
         var programmeFiles = (await db.Programmes.AsNoTracking().Where(p => p.IconUrl != null).Select(p => p.IconUrl!).Distinct().ToListAsync(ct))
@@ -594,25 +605,9 @@ public sealed class ImageStore(
     /// <summary>Decodes (scaled down where the format allows), resizes to the bucket width and writes WebP atomically.</summary>
     private static (int Width, int Height)? Render(Stream stream, string cachePath, int bucket)
     {
-        using var codec = SKCodec.Create(stream);
-        if (codec is null) return null;
-        var original = codec.Info;
-
-        // JPEG/WebP decode faster at 1/8 steps: pick the smallest step that is still at least the target width.
-        var decodeSize = original.Size;
-        for (var k = 1; k <= 8; k++)
-        {
-            var scaled = codec.GetScaledDimensions(k / 8f);
-            if (scaled.Width >= Math.Min(bucket, original.Width))
-            {
-                decodeSize = scaled;
-                break;
-            }
-        }
-        var decodeInfo = new SKImageInfo(decodeSize.Width, decodeSize.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
-        using var decoded = new SKBitmap(decodeInfo);
-        var result = codec.GetPixels(decodeInfo, decoded.GetPixels());
-        if (result is not (SKCodecResult.Success or SKCodecResult.IncompleteInput)) return null;
+        using var picture = SafePicture.Decode(stream, size => size.Width >= bucket, keepColors: false);
+        if (picture is null) return null;
+        var (decoded, original) = (picture.Bitmap, picture.Original);
 
         var targetWidth = Math.Min(bucket, decoded.Width);
         var targetHeight = Math.Max(1, (int)Math.Round(decoded.Height * (targetWidth / (double)decoded.Width)));

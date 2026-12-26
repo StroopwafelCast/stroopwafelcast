@@ -216,7 +216,10 @@ public sealed class MusicInfoClients(
         if (json is null || Str(json.RootElement, "type") == "disambiguation") return null;
         var extract = Str(json.RootElement, "extract");
         var url = json.RootElement.TryGetProperty("content_urls", out var urls) && urls.TryGetProperty("desktop", out var desktop) ? Str(desktop, "page") : null;
-        return string.IsNullOrWhiteSpace(extract) ? null : new WikiSummary(extract.Trim(), url ?? new Uri(site, $"wiki/{Uri.EscapeDataString(title.Replace(' ', '_'))}").ToString());
+        // The address becomes a link on the artist's page: only one on that Wikipedia.
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var page) || page.Scheme != site.Scheme || page.Host != site.Host)
+            page = new Uri(site, $"wiki/{Uri.EscapeDataString(title.Replace(' ', '_'))}");
+        return string.IsNullOrWhiteSpace(extract) ? null : new WikiSummary(extract.Trim(), page.AbsoluteUri);
     }
 
     // ---- Deezer -------------------------------------------------------------------------------------------------------
