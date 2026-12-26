@@ -3,8 +3,11 @@ using System.Text.Json;
 
 namespace StroopwafelCast.Core.LiveTv.Xtream;
 
-/// <summary>An Xtream Codes login: the server (scheme, host, port and any path before the .php files) and the account.</summary>
-public sealed record XtreamCredentials(Uri Server, string Username, string Password);
+/// <summary>
+/// An Xtream Codes login: the server (scheme, host, port and any path before the .php files), the account, and whether
+/// the server is at home (<see cref="SourceHome"/>).
+/// </summary>
+public sealed record XtreamCredentials(Uri Server, string Username, string Password, bool AtHome = false);
 
 /// <summary>
 /// What the provider says about the account (<c>player_api.php</c>): its status, when it ends, how many streams it
@@ -71,25 +74,26 @@ public static class XtreamClient
     /// <summary>The account, or <see cref="LiveTvException"/> with what to tell the admin (wrong login, not a panel).</summary>
     public static async Task<XtreamAccount> GetAccountAsync(HttpClient http, XtreamCredentials c, string? userAgent, DateTime now, CancellationToken ct)
     {
-        using var json = await GetJsonAsync(http, ApiUrl(c), userAgent, ct, login: true);
+        using var json = await GetJsonAsync(http, c, null, userAgent, ct, login: true);
         return ParseAccount(json.RootElement, now);
     }
 
     public static async Task<IReadOnlyList<XtreamCategory>> GetLiveCategoriesAsync(HttpClient http, XtreamCredentials c, string? userAgent, CancellationToken ct)
     {
-        using var json = await GetJsonAsync(http, ApiUrl(c, "get_live_categories"), userAgent, ct);
+        using var json = await GetJsonAsync(http, c, "get_live_categories", userAgent, ct);
         return ParseCategories(json.RootElement);
     }
 
     public static async Task<IReadOnlyList<XtreamStream>> GetLiveStreamsAsync(HttpClient http, XtreamCredentials c, string? userAgent, CancellationToken ct)
     {
-        using var json = await GetJsonAsync(http, ApiUrl(c, "get_live_streams"), userAgent, ct);
+        using var json = await GetJsonAsync(http, c, "get_live_streams", userAgent, ct);
         return ParseStreams(json.RootElement);
     }
 
-    private static async Task<JsonDocument> GetJsonAsync(HttpClient http, Uri url, string? userAgent, CancellationToken ct, bool login = false)
+    private static async Task<JsonDocument> GetJsonAsync(HttpClient http, XtreamCredentials c, string? action, string? userAgent, CancellationToken ct,
+        bool login = false)
     {
-        var (response, _) = await LiveTvHttp.GetAsync(http, url, userAgent, null, ct);
+        var (response, _) = await LiveTvHttp.GetAsync(http, ApiUrl(c, action), userAgent, null, ct, atHome: c.AtHome);
         using (response)
         {
             if (login && (int)response.StatusCode is 401 or 403)

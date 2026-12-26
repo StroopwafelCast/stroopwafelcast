@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -5,6 +6,7 @@ using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.Images;
+using StroopwafelCast.Core.Network;
 using StroopwafelCast.Core.LiveTv.Tvheadend;
 using StroopwafelCast.Core.LiveTv.Xtream;
 using StroopwafelCast.Core.Radio;
@@ -72,9 +74,12 @@ public sealed class LiveTvRefresher(
     {
         try
         {
+            // An administrator typed it, at home or not.
+            var atHome = await SourceHome.LookAsync(location, ct) == true;
             if (!guide)
             {
-                var playlist = await LoadPlaylistAsync(location, userAgent, referrer, ct);
+                var playlist = await LoadPlaylistAsync(location, userAgent, referrer, atHome, ct);
+                playlist = playlist with { GuideUrls = Guides(playlist, atHome) };
                 return playlist.Entries.Count == 0
                     ? new SourceCheck(false, "The playlist has no channels.", 0, playlist.GuideUrls)
                     : new SourceCheck(true, null, playlist.Entries.Count, playlist.GuideUrls, PlaylistGroups.Count(playlist.Entries));
@@ -84,7 +89,7 @@ public sealed class LiveTvRefresher(
             if (LiveTvHttp.AsUrl(location) is { } url)
             {
                 using var timeout = Timeout(ct);
-                var (response, _) = await LiveTvHttp.GetAsync(http.CreateClient(LiveTvHttp.ClientName), url, userAgent, referrer, timeout.Token);
+                var (response, _) = await LiveTvHttp.GetAsync(http.CreateClient(LiveTvHttp.ClientName), url, userAgent, referrer, timeout.Token, atHome: atHome);
                 using (response)
                 {
                     response.EnsureSuccessStatusCode();
@@ -117,6 +122,7 @@ public sealed class LiveTvRefresher(
         try
         {
             using var timeout = Timeout(ct);
+            credentials = credentials with { AtHome = await SourceHome.LookAsync(credentials.Server.AbsoluteUri, ct) == true };
             var client = http.CreateClient(LiveTvHttp.ClientName);
             account = await XtreamClient.GetAccountAsync(client, credentials, userAgent, Now, timeout.Token);
             if (!account.IsActive) return new SourceCheck(false, $"The account is {account.Status.ToLowerInvariant()}.", 0, [], null, account);
@@ -138,6 +144,7 @@ public sealed class LiveTvRefresher(
         try
         {
             using var timeout = Timeout(ct);
+            credentials = credentials with { AtHome = await SourceHome.LookAsync(credentials.Server.AbsoluteUri, ct) == true };
             server = await TvheadendClient.GetServerAsync(http.CreateClient(LiveTvHttp.ClientName), credentials, userAgent, Now, timeout.Token);
             var playlist = await LoadTvheadendChannelsAsync(credentials, userAgent, timeout.Token);
             return playlist.Entries.Count == 0
@@ -198,6 +205,30 @@ public sealed class LiveTvRefresher(
         return new M3uPlaylist([], entries);
     }
 
+    /// <summary>
+    /// Fills in whether sources from before this was kept are at home. False when a name couldn't be looked up: the
+    /// network isn't there yet, try again.
+    /// </summary>
+    public async Task<bool> LearnHomeAsync(CancellationToken ct)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var all = true;
+        foreach (var source in await db.M3uSources.AsNoTracking().Where(s => s.AtHome == null).Select(s => new { s.Id, s.Location }).ToListAsync(ct))
+        {
+            if (await SourceHome.LookAsync(source.Location, ct) is { } home)
+                await db.M3uSources.Where(s => s.Id == source.Id && s.AtHome == null).ExecuteUpdateAsync(u => u.SetProperty(s => s.AtHome, home), ct);
+            else all = false;
+        }
+        var guides = db.EpgSources.Where(s => s.Kind == EpgSourceKind.Xmltv && s.M3uSourceId == null);
+        foreach (var guide in await guides.AsNoTracking().Where(s => s.AtHome == null).Select(s => new { s.Id, s.Location }).ToListAsync(ct))
+        {
+            if (await SourceHome.LookAsync(guide.Location, ct) is { } home)
+                await db.EpgSources.Where(s => s.Id == guide.Id && s.AtHome == null).ExecuteUpdateAsync(u => u.SetProperty(s => s.AtHome, home), ct);
+            else all = false;
+        }
+        return all;
+    }
+
     // ---- Playlists -------------------------------------------------------------------------------------------------
 
     public async Task RefreshPlaylistAsync(Guid sourceId, CancellationToken ct)
@@ -206,6 +237,7 @@ public sealed class LiveTvRefresher(
         var source = await db.M3uSources.FirstOrDefaultAsync(s => s.Id == sourceId, ct);
         if (source is null) return;
         source.LastAttemptAt = Now;
+        source.AtHome ??= await SourceHome.LookAsync(source.Location, ct);
 
         M3uPlaylist playlist;
         try
@@ -233,7 +265,7 @@ public sealed class LiveTvRefresher(
             }
             else
             {
-                playlist = await LoadPlaylistAsync(source.Location, source.UserAgent, source.Referrer, ct);
+                playlist = await LoadPlaylistAsync(source.Location, source.UserAgent, source.Referrer, source.AtHome == true, ct);
                 if (playlist.Entries.Count == 0) throw new LiveTvException("The playlist has no channels; the previous channels were kept.");
             }
         }
@@ -311,7 +343,7 @@ public sealed class LiveTvRefresher(
         db.TvChannels.RemoveRange(existing.Where(c => !kept.Contains(c.Id)));
 
         source.ChannelCount = playlist.Entries.Count;
-        source.GuideUrlsJson = playlist.GuideUrls.Count == 0 ? null : JsonSerializer.Serialize(playlist.GuideUrls.Take(20));
+        source.GuideUrlsJson = Guides(playlist, source.AtHome == true) is { Count: > 0 } guides ? JsonSerializer.Serialize(guides.Take(20)) : null;
         source.LastRefreshAt = Now;
         source.LastError = null;
         // An Xtream account comes with its guide (xmltv.php), a tvheadend server with its own (/xmltv/channels): a guide
@@ -335,17 +367,22 @@ public sealed class LiveTvRefresher(
         await images.SweepAsync(ct);
     }
 
+    /// <summary>The guides a playlist names, to suggest: one on the internet doesn't get to suggest an address at home.</summary>
+    private static IReadOnlyList<string> Guides(M3uPlaylist playlist, bool atHome) =>
+        atHome ? playlist.GuideUrls
+            : playlist.GuideUrls.Where(u => LiveTvHttp.AsUrl(u) is { } url && !(IPAddress.TryParse(url.IdnHost, out var ip) && HomeAddresses.Contains(ip))).ToList();
+
     /// <summary>The name of the guide an Xtream account or tvheadend server comes with.</summary>
     public static string OwnedGuideName(M3uSource source) =>
         source.Kind == PlaylistKind.Tvheadend ? $"tvheadend · {source.Name}" : $"Provider · {source.Name}";
 
-    private async Task<M3uPlaylist> LoadPlaylistAsync(string location, string? userAgent, string? referrer, CancellationToken ct)
+    private async Task<M3uPlaylist> LoadPlaylistAsync(string location, string? userAgent, string? referrer, bool atHome, CancellationToken ct)
     {
         string text;
         if (LiveTvHttp.AsUrl(location) is { } url)
         {
             using var timeout = Timeout(ct);
-            var (response, _) = await LiveTvHttp.GetAsync(http.CreateClient(LiveTvHttp.ClientName), url, userAgent, referrer, timeout.Token);
+            var (response, _) = await LiveTvHttp.GetAsync(http.CreateClient(LiveTvHttp.ClientName), url, userAgent, referrer, timeout.Token, atHome: atHome);
             using (response)
             {
                 response.EnsureSuccessStatusCode();
@@ -379,7 +416,7 @@ public sealed class LiveTvRefresher(
                 // A tvheadend server's guide: on its current address, with its login.
                 var credentials = TvheadendSources.Credentials(server, secrets)
                                   ?? throw new LiveTvException("The tvheadend password can't be read any more: enter it again.");
-                await DownloadGuideAsync(source, TvheadendClient.GuideUrl(credentials), server.UserAgent, ct, credentials.Login);
+                await DownloadGuideAsync(source, TvheadendClient.GuideUrl(credentials), server.UserAgent, credentials.AtHome, ct, credentials.Login);
             }
             else if (source.M3uSourceId is { } xtreamId)
             {
@@ -387,9 +424,13 @@ public sealed class LiveTvRefresher(
                 var account = await db.M3uSources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == xtreamId, ct);
                 var credentials = account is null ? null : XtreamSources.Credentials(account, secrets);
                 if (credentials is null) throw new LiveTvException("The account's password can't be read any more: enter it again.");
-                await DownloadGuideAsync(source, XtreamClient.GuideUrl(credentials), account!.UserAgent, ct);
+                await DownloadGuideAsync(source, XtreamClient.GuideUrl(credentials), account!.UserAgent, credentials.AtHome, ct);
             }
-            else if (LiveTvHttp.AsUrl(source.Location) is { } url) await DownloadGuideAsync(source, url, null, ct);
+            else if (LiveTvHttp.AsUrl(source.Location) is { } url)
+            {
+                source.AtHome ??= await SourceHome.LookAsync(source.Location, ct);
+                await DownloadGuideAsync(source, url, null, source.AtHome == true, ct);
+            }
             var path = GuidePath(source);
             var channels = await Task.Run(() =>
             {
@@ -423,7 +464,7 @@ public sealed class LiveTvRefresher(
     }
 
     /// <summary>Streams the guide into a temp file next to its cached copy, then swaps it in; the old copy stays on failure.</summary>
-    private async Task DownloadGuideAsync(EpgSource source, Uri url, string? userAgent, CancellationToken ct, HttpLogin? login = null)
+    private async Task DownloadGuideAsync(EpgSource source, Uri url, string? userAgent, bool atHome, CancellationToken ct, HttpLogin? login = null)
     {
         Directory.CreateDirectory(_epgDir);
         var destination = Path.Combine(_epgDir, source.Id.ToString("N"));
@@ -432,7 +473,8 @@ public sealed class LiveTvRefresher(
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
-            var (response, _) = await LiveTvHttp.GetAsync(http.CreateClient(LiveTvHttp.ClientName), url, userAgent, null, linked.Token, login: login);
+            var (response, _) = await LiveTvHttp.GetAsync(http.CreateClient(LiveTvHttp.ClientName), url, userAgent, null, linked.Token, login: login,
+                atHome: atHome);
             using (response)
             {
                 response.EnsureSuccessStatusCode();

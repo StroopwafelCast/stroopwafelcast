@@ -1,3 +1,4 @@
+using StroopwafelCast.Core.Network;
 using StroopwafelCast.Core.Naming;
 
 namespace StroopwafelCast.Core.Import;
@@ -109,6 +110,7 @@ public static class ImportPictures
                 request.Headers.TryAddWithoutValidation("Accept", "image/*");
                 foreach (var (name, value) in headers ?? new Dictionary<string, string>())
                     request.Headers.TryAddWithoutValidation(name, value);
+                request.MayGoHome(headers is { Count: > 0 }); // the server itself; an avatar's address comes from plex.tv
                 using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token);
                 if ((int)response.StatusCode is >= 300 and < 400 && response.Headers.Location is { } location)
                 {

@@ -1,3 +1,4 @@
+using StroopwafelCast.Core.Network;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
@@ -368,9 +369,12 @@ public sealed partial class ImageStore(
                 var uri = new Uri(url);
                 // A tvheadend server's logos are behind its login, which only that server gets.
                 var login = logins is null ? null : await logins.FindAsync(uri, timeout.Token);
+                var atHome = logins is not null && await HomeAddresses.ContainsAsync(uri.IdnHost, timeout.Token) == true
+                                                && await logins.IsFromHomeAsync(url, timeout.Token);
+                using var request = new HttpRequestMessage(HttpMethod.Get, uri).MayGoHome(atHome);
                 using var response = login is null
-                    ? await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, timeout.Token)
-                    : (await LiveTvHttp.GetAsync(client, uri, null, null, timeout.Token, login: login)).Response;
+                    ? await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token)
+                    : (await LiveTvHttp.GetAsync(client, uri, null, null, timeout.Token, login: login, atHome: atHome)).Response;
                 response.EnsureSuccessStatusCode();
                 if (response.Content.Headers.ContentLength > MaxRemoteBytes) throw new IOException("larger than 10 MB");
                 await using var body = await response.Content.ReadAsStreamAsync(timeout.Token);

@@ -49,6 +49,12 @@ public sealed class M3uSource
     /// <summary>An http(s) URL or an absolute file path. Files are only read.</summary>
     public required string Location { get; set; }
 
+    /// <summary>
+    /// It's at home (or a file), so its channels, logos and guide may be at home too (<see cref="LiveTv.SourceHome"/>).
+    /// Looked up when an admin saves it, never by itself later. Null: not known yet, treated as on the internet.
+    /// </summary>
+    public bool? AtHome { get; set; }
+
     /// <summary>Sent when fetching the playlist and, through the proxy, its streams.</summary>
     public string? UserAgent { get; set; }
 
@@ -131,6 +137,10 @@ public sealed class EpgSource
     /// <c>Location = tvh:{id}</c>) whose guide this is; it goes with it.
     /// </summary>
     public Guid? M3uSourceId { get; set; }
+
+    /// <summary>As <see cref="M3uSource.AtHome"/>; of a guide that belongs to an account or server, that one's counts.</summary>
+    public bool? AtHome { get; set; }
+
     public int RefreshHours { get; set; } = 12;
 
     /// <summary>When two guides have a channel with the same id, the lower order wins.</summary>

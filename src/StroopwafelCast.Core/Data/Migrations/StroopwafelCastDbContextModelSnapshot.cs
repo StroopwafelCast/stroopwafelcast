@@ -350,6 +350,9 @@ namespace StroopwafelCast.Core.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<bool?>("AtHome")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("ChannelCount")
                         .HasColumnType("INTEGER");
 
@@ -524,6 +527,9 @@ namespace StroopwafelCast.Core.Data.Migrations
                     b.Property<string>("AccountJson")
                         .HasMaxLength(4096)
                         .HasColumnType("TEXT");
+
+                    b.Property<bool?>("AtHome")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int>("ChannelCount")
                         .HasColumnType("INTEGER");

@@ -1,3 +1,4 @@
+using StroopwafelCast.Core.Network;
 using System.Globalization;
 using System.Net;
 using System.Runtime.CompilerServices;
@@ -102,7 +103,7 @@ public sealed class PlexServerClient
             HttpResponseMessage response;
             try
             {
-                response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+                response = await http.SendAsync(request.MayGoHome(), HttpCompletionOption.ResponseHeadersRead, ct);
             }
             catch (HttpRequestException ex)
             {
@@ -171,7 +172,7 @@ public sealed class PlexServerClient
         HttpResponseMessage response;
         try
         {
-            response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            response = await _http.SendAsync(request.MayGoHome(), HttpCompletionOption.ResponseHeadersRead, ct);
         }
         catch (HttpRequestException ex)
         {

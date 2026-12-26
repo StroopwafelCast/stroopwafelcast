@@ -137,7 +137,7 @@ public static class RadioEndpoints
 
     // ---- Listening ------------------------------------------------------------------------------------------------
 
-    private sealed record Row(RadioStation Station, string? SourceUserAgent, string? SourceReferrer, string? DeviceKey);
+    private sealed record Row(RadioStation Station, string? SourceUserAgent, string? SourceReferrer, string? DeviceKey, bool AtHome);
 
     /// <summary>The admin's order (drag and drop), then by name; stations added since the last move come last.</summary>
     internal static IOrderedQueryable<RadioStation> InOrder(IQueryable<RadioStation> stations) =>
@@ -200,7 +200,8 @@ public static class RadioEndpoints
             .Select(s => new Row(s,
                 db.M3uSources.Where(p => p.Id == s.M3uSourceId).Select(p => p.UserAgent).FirstOrDefault(),
                 db.M3uSources.Where(p => p.Id == s.M3uSourceId).Select(p => p.Referrer).FirstOrDefault(),
-                db.RadioTunerSources.Where(t => t.Id == s.RadioTunerSourceId).Select(t => t.DeviceKey).FirstOrDefault()))
+                db.RadioTunerSources.Where(t => t.Id == s.RadioTunerSourceId).Select(t => t.DeviceKey).FirstOrDefault(),
+                db.M3uSources.Any(p => p.Id == s.M3uSourceId && p.AtHome == true)))
             .FirstOrDefaultAsync(ct);
         if (row is null) return null;
         var s = row.Station;
@@ -213,7 +214,7 @@ public static class RadioEndpoints
             : [];
         var info = new RadioStationInfo(s.Id, s.Name, s.RadioTunerSourceId is null ? s.StreamUrl : null, s.UserAgent ?? row.SourceUserAgent,
             s.Referrer ?? row.SourceReferrer, row.DeviceKey, s.ServiceId, s.PreferFm,
-            receptions.Select(r => new RadioReceptionInfo(r.Band, r.FrequencyHz, r.Label, r.EnsembleId, r.Quality, r.SignalDb)).ToList(), neighbours);
+            receptions.Select(r => new RadioReceptionInfo(r.Band, r.FrequencyHz, r.Label, r.EnsembleId, r.Quality, r.SignalDb)).ToList(), neighbours, row.AtHome);
         return new StationToPlay(s, receptions, info);
     }
 

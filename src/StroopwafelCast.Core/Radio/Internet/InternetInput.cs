@@ -1,3 +1,4 @@
+using StroopwafelCast.Core.Network;
 using System.Net;
 using System.Text;
 using System.Threading.Channels;
@@ -35,7 +36,7 @@ public sealed class InternetInput : IRadioInput
     public string? EndReason { get; private set; }
 
     public static async Task<InternetInput> OpenAsync(HttpClient client, string url, string? userAgent, string? referrer, NowPlaying now,
-        TimeProvider time, CancellationToken ct)
+        TimeProvider time, CancellationToken ct, bool atHome = false, OutgoingProxy? proxy = null)
     {
         var current = LiveTvHttp.AsUrl(url) ?? throw new StationUnavailableException("The station's link isn't a web address.");
         for (var hop = 0; ; hop++)
@@ -44,6 +45,7 @@ public sealed class InternetInput : IRadioInput
             request.Headers.TryAddWithoutValidation("Icy-MetaData", "1");
             request.Headers.TryAddWithoutValidation("User-Agent", AppUserAgent.Or(userAgent));
             if (referrer is not null) request.Headers.TryAddWithoutValidation("Referer", referrer);
+            request.MayGoHome(atHome);
             HttpResponseMessage response;
             using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct))
             {
@@ -76,7 +78,7 @@ public sealed class InternetInput : IRadioInput
                 var text = Encoding.UTF8.GetString(head) + await ReadTextAsync(body, TextLimit - got, ct);
                 response.Dispose();
                 if (text.Contains("#EXT-X-", StringComparison.Ordinal))
-                    return Hls(final, userAgent, referrer);
+                    return Hls(final, userAgent, referrer, proxy?.Arguments(final, atHome) ?? []);
                 var next = (M3uParser.IsPls(text) ? M3uParser.ParsePls(new StringReader(text)) : M3uParser.Parse(new StringReader(text)))
                     .Entries.Select(e => Resolve(final, e.Url)).FirstOrDefault(u => u is not null);
                 if (next is null) throw new StationUnavailableException(text.TrimStart().StartsWith('<')
@@ -100,10 +102,11 @@ public sealed class InternetInput : IRadioInput
         }
     }
 
-    private static InternetInput Hls(Uri url, string? userAgent, string? referrer)
+    private static InternetInput Hls(Uri url, string? userAgent, string? referrer, IReadOnlyList<string> proxy)
     {
         var args = new List<string> { "-user_agent", AppUserAgent.Or(userAgent) };
         if (referrer is not null) args.AddRange(["-headers", $"Referer: {referrer}\r\n"]);
+        args.AddRange(proxy);
         args.AddRange(["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5", "-i", url.AbsoluteUri]);
         return new InternetInput(args, $"HLS · {url.Host}", null, null);
     }

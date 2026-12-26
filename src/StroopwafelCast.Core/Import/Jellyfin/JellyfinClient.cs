@@ -1,3 +1,4 @@
+using StroopwafelCast.Core.Network;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
@@ -107,7 +108,7 @@ public sealed class JellyfinClient : IImportSource
         // Jellyfin wants the client and device in its Authorization header; Emby in X-Emby-Authorization.
         request.Headers.TryAddWithoutValidation(jellyfin ? "Authorization" : "X-Emby-Authorization", ClientHeader(jellyfin ? "MediaBrowser" : "Emby", deviceId, null));
 
-        using var response = await SendAsync(http, request, ct);
+        using var response = await SendAsync(http, request.MayGoHome(), ct);
         if ((int)response.StatusCode is >= 300 and < 400 && response.Headers.Location is { } location)
             throw new ImportException($"{found.Product} sends its requests on to {new Uri(signInUrl, location).GetLeftPart(UriPartial.Authority)}: enter that address.");
         if (response.StatusCode == HttpStatusCode.Unauthorized)
@@ -143,7 +144,7 @@ public sealed class JellyfinClient : IImportSource
     {
         if (_login is null) return;
         using var request = Request(HttpMethod.Post, new Uri(_base, "Sessions/Logout"));
-        using var response = await SendAsync(_http, request, ct);
+        using var response = await SendAsync(_http, request.MayGoHome(), ct);
         // Already signed out there (someone removed the device) is just as good.
         if (!response.IsSuccessStatusCode && response.StatusCode != HttpStatusCode.Unauthorized)
             throw new ImportException($"{Product} answered {(int)response.StatusCode}.");
@@ -348,11 +349,14 @@ public sealed class JellyfinClient : IImportSource
     /// <summary>A GET and its JSON, and the URL it came from after redirects (only without a key or token: see FindAsync).</summary>
     private static async Task<(T? Value, Uri Url)> GetAsync<T>(HttpClient http, Uri url, JellyfinClient? auth, CancellationToken ct)
     {
+        var atHome = auth is null && await HomeAddresses.ContainsAsync(url.IdnHost, ct) == true;
         for (var hop = 0; ; hop++)
         {
             using var request = auth?.Request(HttpMethod.Get, url) ?? new HttpRequestMessage(HttpMethod.Get, url);
             if (auth is null)
                 request.Headers.TryAddWithoutValidation("Accept", "application/json");
+            // The address was typed by an administrator; one it sends us on to wasn't.
+            request.MayGoHome(auth is not null || hop == 0 || atHome);
 
             using (var response = await SendAsync(http, request, ct))
             {

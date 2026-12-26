@@ -27,7 +27,7 @@ public static class XtreamSources
     public static XtreamCredentials? Credentials(M3uSource source, ISecretProtector secrets) =>
         source.Kind == PlaylistKind.Xtream && XtreamClient.Server(source.Location) is { } server && source.Username is { Length: > 0 } user
         && source.ProtectedPassword is { } protectedPassword && secrets.Unprotect(protectedPassword) is { } password
-            ? new XtreamCredentials(server, user, password)
+            ? new XtreamCredentials(server, user, password, source.AtHome == true)
             : null;
 
     public static XtreamAccount? Account(string? json)

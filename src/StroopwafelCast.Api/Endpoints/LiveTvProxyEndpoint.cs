@@ -68,7 +68,7 @@ public static class LiveTvProxyEndpoint
         {
             // "bytes=0-" is the whole file: answered in full (allowed for a range request), it shares the download.
             var range = http.Request.Headers.Range is { Count: > 0 } r && r.ToString() is var asked && asked != "bytes=0-" ? asked : null;
-            fetch = await hub.GetAsync(new LiveUpstream(channel.Id, channel.Name, channel.UserAgent, channel.Referrer, channel.M3uSourceId),
+            fetch = await hub.GetAsync(new LiveUpstream(channel.Id, channel.Name, channel.UserAgent, channel.Referrer, channel.M3uSourceId, source.AtHome == true),
                 target.Url, range, isEntry, Viewer(http), cancel.Token);
         }
         catch (OperationCanceledException)

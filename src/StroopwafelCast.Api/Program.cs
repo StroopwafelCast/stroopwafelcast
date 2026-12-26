@@ -1,3 +1,4 @@
+using StroopwafelCast.Core.Network;
 using System.Net;
 using System.Reflection;
 using System.Text.Json.Serialization;
@@ -155,8 +156,15 @@ builder.Services.AddSingleton<StroopwafelCast.Core.Branding.BrandingStore>();
 builder.Services.AddSingleton<ArtworkPrefetcher>();
 
 // Every client says the same about us. A User-Agent set on a request (a playlist's, a channel's) replaces it.
-builder.Services.ConfigureHttpClientDefaults(b => b.ConfigureHttpClient(
-    c => c.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", AppUserAgent.Value)));
+// And every client goes through the guard (docs/outside-data.md): no server leads us to the home network, or sends without
+// end. A client with settings of its own passes them to Guarded, never a bare SocketsHttpHandler.
+builder.Services.AddSingleton<OutgoingGuard>();
+builder.Services.AddSingleton<OutgoingProxy>();
+builder.Services.ConfigureHttpClientDefaults(b => b
+    .ConfigureHttpClient(c => c.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", AppUserAgent.Value))
+    .ConfigurePrimaryHttpMessageHandler(sp => sp.GetRequiredService<OutgoingGuard>().Handler()));
+static Func<IServiceProvider, HttpMessageHandler> Guarded(Func<SocketsHttpHandler> create, bool unlimited = false,
+    Func<HttpRequestMessage, Stream, Stream>? wrap = null) => sp => sp.GetRequiredService<OutgoingGuard>().Handler(create, unlimited, wrap);
 
 // ---- Metadata (TMDB) -------------------------------------------------------------------------
 // No HttpClient loggers: the API key travels in the query string. TmdbClient logs paths only.
@@ -181,7 +189,7 @@ builder.Services.AddSingleton<CollectionDetailsService>();
 // Redirects are followed by JellyfinClient, and only before the key or token is attached (a handler would carry
 // X-Emby-Token along to any host).
 builder.Services.AddHttpClient(JellyfinClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(60))
-    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(15) })
+    .ConfigurePrimaryHttpMessageHandler(Guarded(() => new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(15) }))
     .RemoveAllLoggers();
 builder.Services.AddSingleton<WatchImporter>();
 builder.Services.AddSingleton<PlexTv>();
@@ -212,7 +220,6 @@ builder.Services.AddSingleton<StroopwafelCast.Core.Music.Online.LyricsService>()
 builder.Services.AddSingleton<StroopwafelCast.Core.Music.Online.ListenBrainzService>();
 // MusicBrainz, Wikidata, Wikipedia, Deezer, LRCLIB: no keys, and no loggers (nothing logs a URL); redirects followed (Commons).
 builder.Services.AddHttpClient(StroopwafelCast.Core.Music.Online.MusicInfoClients.HttpClientName, c => c.Timeout = Timeout.InfiniteTimeSpan)
-    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(15) })
     .RemoveAllLoggers();
 builder.Services.AddSingleton<PlaybackService>();
 builder.Services.AddSingleton<TranscodingSettingsStore>();
@@ -239,16 +246,16 @@ SocketsHttpHandler LiveTvHandler(TimeSpan connect) => new()
     PooledConnectionLifetime = TimeSpan.FromMinutes(5),
 };
 builder.Services.AddHttpClient(LiveTvHttp.ClientName, c => c.Timeout = Timeout.InfiniteTimeSpan)
-    .ConfigurePrimaryHttpMessageHandler(() => LiveTvHandler(TimeSpan.FromSeconds(15)))
+    .ConfigurePrimaryHttpMessageHandler(Guarded(() => LiveTvHandler(TimeSpan.FromSeconds(15)), unlimited: true)) // each caller has its own limit
     .RemoveAllLoggers();
 builder.Services.AddHttpClient(LiveTvHttp.StreamClientName, c => c.Timeout = Timeout.InfiniteTimeSpan)
-    .ConfigurePrimaryHttpMessageHandler(() => LiveTvHandler(TimeSpan.FromSeconds(10)))
+    .ConfigurePrimaryHttpMessageHandler(Guarded(() => LiveTvHandler(TimeSpan.FromSeconds(10)), unlimited: true))
     .RemoveAllLoggers();
 builder.Services.AddHttpClient(RadioHttp.ClientName, c => c.Timeout = Timeout.InfiniteTimeSpan)
-    .ConfigurePrimaryHttpMessageHandler(RadioHttp.CreateHandler)
+    .ConfigurePrimaryHttpMessageHandler(Guarded(RadioHttp.CreateHandler, unlimited: true, RadioHttp.Wrap))
     .RemoveAllLoggers();
 builder.Services.AddHttpClient(ImageStore.RemoteHttpClientName, c => c.Timeout = Timeout.InfiniteTimeSpan)
-    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All, ConnectTimeout = TimeSpan.FromSeconds(10) })
+    .ConfigurePrimaryHttpMessageHandler(Guarded(() => new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All, ConnectTimeout = TimeSpan.FromSeconds(10) }))
     .RemoveAllLoggers();
 builder.Services.AddSingleton<ISecretProtector, DataProtectionSecrets>();
 builder.Services.AddSingleton<TvheadendImageLogins>();
@@ -361,7 +368,7 @@ builder.Services.AddHttpClient(StroopwafelCast.Api.Auth.Oidc.OidcClient.HttpClie
 {
     c.Timeout = TimeSpan.FromSeconds(15);
     c.MaxResponseContentBufferSize = 1024 * 1024;
-}).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+}).ConfigurePrimaryHttpMessageHandler(Guarded(() => new SocketsHttpHandler { AllowAutoRedirect = false }));
 builder.Services.AddSingleton<TwoFactor>();
 builder.Services.AddSingleton<AppTokens>();
 builder.Services.AddSingleton<Devices>();

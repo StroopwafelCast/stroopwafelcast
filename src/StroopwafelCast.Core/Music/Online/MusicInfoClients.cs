@@ -1,3 +1,4 @@
+using StroopwafelCast.Core.Network;
 using System.Net;
 using System.Text.Json;
 using System.Threading.RateLimiting;
@@ -304,7 +305,8 @@ public sealed class MusicInfoClients(
         await _lrclibGate.WaitAsync(ct);
         try
         {
-            var (status, doc) = await GetJsonAsync(new Uri(new Uri(settings?.Current.Lrclib ?? MetadataSettings.DefaultLrclibUrl), pathAndQuery), ct);
+            var (status, doc) = await GetJsonAsync(new Uri(new Uri(settings?.Current.Lrclib ?? MetadataSettings.DefaultLrclibUrl), pathAndQuery), ct,
+                mayGoHome: !string.IsNullOrWhiteSpace(settings?.Current.LrclibUrl));
             return Checked(status, doc, "LRCLIB");
         }
         finally
@@ -321,7 +323,7 @@ public sealed class MusicInfoClients(
     {
         try
         {
-            var (status, doc) = await GetJsonAsync(new Uri(new Uri(baseUrl), "api/search?q=hello"), ct);
+            var (status, doc) = await GetJsonAsync(new Uri(new Uri(baseUrl), "api/search?q=hello"), ct, mayGoHome: true);
             using (doc)
                 return doc?.RootElement.ValueKind == JsonValueKind.Array ? null
                     : doc is null ? $"It answered HTTP {(int)status}: is this an LRCLIB server?"
@@ -349,7 +351,7 @@ public sealed class MusicInfoClients(
 
     // ---- Shared ---------------------------------------------------------------------------------------------------------
 
-    private async Task<(HttpStatusCode Status, JsonDocument? Doc)> GetJsonAsync(Uri url, CancellationToken ct)
+    private async Task<(HttpStatusCode Status, JsonDocument? Doc)> GetJsonAsync(Uri url, CancellationToken ct, bool mayGoHome = false)
     {
         try
         {
@@ -357,6 +359,7 @@ public sealed class MusicInfoClients(
             timeout.CancelAfter(TimeSpan.FromSeconds(20));
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
             request.Headers.Accept.ParseAdd("application/json");
+            request.MayGoHome(mayGoHome); // someone's own LRCLIB
             using var response = await http.CreateClient(HttpClientName).SendAsync(request, timeout.Token);
             if (!response.IsSuccessStatusCode) return (response.StatusCode, null);
             await using var body = await response.Content.ReadAsStreamAsync(timeout.Token);
