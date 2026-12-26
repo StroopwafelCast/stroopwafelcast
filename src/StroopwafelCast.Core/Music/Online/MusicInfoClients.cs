@@ -3,7 +3,6 @@ using System.Text.Json;
 using System.Threading.RateLimiting;
 using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Metadata;
-using StroopwafelCast.Core.Import;
 using Microsoft.Extensions.Options;
 
 namespace StroopwafelCast.Core.Music.Online;
@@ -43,15 +42,6 @@ public sealed class MusicInfoClients(
     public const string HttpClientName = "music-info";
 
     private MusicInfoOptions Options => options.Value.MusicInfo;
-
-    /// <summary>
-    /// What every request says it is: the app, its version and the app's contact (MusicBrainz and Wikimedia ask for
-    /// all three). The contact does not lower the number of 503s from MusicBrainz.
-    /// </summary>
-    public string UserAgent => UserAgentFor(Options.Contact);
-
-    public static string UserAgentFor(string? contact) =>
-        string.IsNullOrWhiteSpace(contact) ? $"StroopwafelCast/{ImportClient.Version}" : $"StroopwafelCast/{ImportClient.Version} ( {contact.Trim()} )";
 
     private readonly Lazy<RateLimiter> _musicBrainzLimit = new(() => new TokenBucketRateLimiter(new TokenBucketRateLimiterOptions
     {
@@ -363,7 +353,6 @@ public sealed class MusicInfoClients(
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(20));
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
-            request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
             request.Headers.Accept.ParseAdd("application/json");
             using var response = await http.CreateClient(HttpClientName).SendAsync(request, timeout.Token);
             if (!response.IsSuccessStatusCode) return (response.StatusCode, null);
