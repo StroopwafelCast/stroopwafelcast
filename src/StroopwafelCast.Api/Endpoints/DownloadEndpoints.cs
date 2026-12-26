@@ -20,7 +20,7 @@ public static class DownloadEndpoints
         api.MapPost("/files/{id:guid}/downloads", RequestAsync).WithTags("Downloads").RequireAuthorization().RequireFileAccess();
         api.MapPost("/files/versions", VersionsAsync).WithTags("Downloads").RequireAuthorization();
         api.MapPost("/downloads/sizes", SizesAsync).WithTags("Downloads").RequireAuthorization();
-        var downloads = api.MapGroup("/downloads/{download}").WithTags("Downloads").RequireAuthorization();
+        var downloads = api.MapGroup("/downloads/{download}").WithTags("Downloads").RequireAuthorization().RequireDownloadAccess();
         downloads.MapGet("", Status);
         downloads.MapGet("/file", FileOf).ExcludeFromDescription();
         downloads.MapDelete("", RemoveAsync);
