@@ -494,11 +494,18 @@ app.UseWhen(c => c.Request.Path.StartsWithSegments("/api/livetv/proxy"), live =>
 
 if (app.Environment.IsDevelopment())
 {
+    // Scalar's page has scripts of its own in it.
+    app.UseWhen(c => c.Request.Path.StartsWithSegments("/scalar"), scalar => scalar.Use((ctx, next) =>
+    {
+        ctx.Response.Headers.ContentSecurityPolicy = "frame-ancestors 'self'";
+        return next(ctx);
+    }));
     app.MapOpenApi();
     app.MapScalarApiReference();
 }
 
-var api = app.MapGroup("/api");
+// Everything needs someone signed in, unless it says AllowAnonymous: a forgotten RequireAuthorization opens nothing.
+var api = app.MapGroup("/api").RequireAuthorization();
 api.MapHealthEndpoints();
 api.MapBrandingEndpoints();
 api.MapLicenseEndpoints();
@@ -533,8 +540,8 @@ api.MapLiveTvProxy();
 // Music apps (the Subsonic API): outside /api, signed in per request with an app password, no cookie or CSRF header.
 app.MapSubsonicEndpoints();
 
-app.MapFallback("/api/{**path}", () => Results.NotFound());
-app.MapFallbackToFile("index.html", spaFiles);
+app.MapFallback("/api/{**path}", () => Results.NotFound()).AllowAnonymous();
+app.MapFallbackToFile("index.html", spaFiles).AllowAnonymous();
 
 app.Run();
 
