@@ -46,7 +46,7 @@ public sealed class MusicInfoClients(
 
     /// <summary>
     /// What every request says it is: the app, its version and the app's contact (MusicBrainz and Wikimedia ask for
-    /// all three; without a contact MusicBrainz puts a client in its shared anonymous bucket, which answers mostly 503).
+    /// all three). The contact does not lower the number of 503s from MusicBrainz.
     /// </summary>
     public string UserAgent => UserAgentFor(Options.Contact);
 
