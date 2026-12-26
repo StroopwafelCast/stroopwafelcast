@@ -1,6 +1,6 @@
 # The phone app (M26)
 
-- **What** (the user's choices, 2026-12-10): a native app for Android and iPhone, not a browser around the web app. React Native with Expo (no Mac here: iPhone builds come from CI later), Android first (an emulator here, then the user's phone). Films and series only for now; music stays with the music apps ([Subsonic](subsonic.md)). On the iPhone, Apple's own player (AVPlayer) with HLS from the server, later.
+- **What** (the user's choices, 2026-12-10): a native app for Android and iPhone, not a browser around the web app. React Native with Expo (no Mac here: iPhone builds come from CI later), Android first (an emulator here, then the user's phone). Films, series and live TV (2026-12-25); music stays with the music apps ([Subsonic](subsonic.md)). On the iPhone, Apple's own player (AVPlayer) with HLS from the server, later.
 - **Where:** its own repo, `StroopwafelCast/stroopwafelcast-app`, cloned next to this one (`../stroopwafelcast-app`).
 
 ## Signing in: a token
@@ -39,6 +39,17 @@
 ## Watching offline
 
 - **Watch state kept on the phone** (the user's idea, 2026-12-13): progress the app couldn't send (a download watched offline, a stream whose connection dropped) and played or unplayed marked on a download in the Downloads tab without the server are queued on the phone, and sent when the server answers again. Each says how long ago it happened, and a change made elsewhere since wins: [Playback](playback.md), "Watched offline". Behind `watch-sync`; an older server gets them without an age, and they overwrite as before.
+
+## Live TV
+
+- **What** (the user's choices, 2026-12-25): a tab for people who have channels, a player, a guide as a list for each channel (no grid, which is hard to use on a small screen), and On now on Home. Later: recordings, picture-in-picture and sound in the background.
+- **The API** is the web's, and older than the app's floor: `/api/livetv/channels`, `guide`, `programmes/{id}`, `play`, `leave` and `favorite`. Only the subtitles have a feature name (`live-subtitles`, [Live TV subtitles](live-tv-subtitles.md)).
+- **Its requests for the stream carry no sign-in token**: the proxy's links have their own.
+- **A failure:** neither phone's player says if the link or the decoder failed. `convert=true` converts a channel for everyone from then on, so the app asks for it only when it can read the playlist and a segment itself. A stream that played and broke off starts again after 2, 5 and 10 s, as on the web.
+- **Rewinding** goes by the dates in the playlist (`EXT-X-PROGRAM-DATE-TIME`). A relayed channel without dates only plays live. While the controls show, the app reads the playlist every 15 s, which also keeps a paused channel going on the server.
+- **Subtitles** of a converted channel are drawn by the app from the `.vtt` segments, in the speakers' colours: expo-video turns the colours off on Android. Those that a relayed channel brings itself are drawn by the phone's player.
+- **On mobile data** the app asks each time the player opens, and when the phone leaves Wi-Fi. A channel has one size.
+- **In the background** the players pause, and the app plays on when it comes back. After 30 s away it opens the channel in a new player. The reason: after minutes in the background, Android's player says that it plays, but its picture stands still (seen in the emulator after 140 s, not after 30 s). The new player goes on from the same moment, or from live when the server has let the stream go (after 3 minutes). **Try again** makes a new player too.
 
 ## Its user agent
 
