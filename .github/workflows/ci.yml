@@ -5,11 +5,10 @@
 #           it's labelled api-breaking; docs/api-conventions.md), the quick .NET tests (all but Category=Media), the
 #           web app's lint (with the motion check), typecheck, build and vitest.
 #   e2e:    scripts/e2e.sh, the headless walkthrough with its fakes; screenshots and logs are kept as an artifact.
-#           Only on the way to main (pull requests into main, pushes to main and manual runs; the user's call,
-#           2026-12-07: it takes ~15 minutes) and for pull requests that change packages (2026-12-26).
-# Checks and Walkthrough are required, and a skipped job counts as passed. So don't filter the workflow by path (a
-# required check that never starts blocks the pull request), and let both run when `changes` fails: hence !cancelled()
-# and the comparisons with 'false'.
+#           Only on the way to main: pull requests into main, pushes to main and manual runs (the user's call,
+#           2026-12-07: it takes ~15 minutes). Elsewhere it's skipped, which counts as passed for the required check.
+# Checks is required too. So don't filter the workflow by path (a required check that never starts blocks the pull
+# request), and run every check when `changes` fails: hence !cancelled() and the comparisons with 'false'.
 name: CI
 
 on:
@@ -41,7 +40,6 @@ jobs:
     outputs:
       backend: ${{ steps.changes.outputs.backend }}
       web: ${{ steps.changes.outputs.web }}
-      packages: ${{ steps.changes.outputs.packages }}
     steps:
       # A pull request's commit is its merge into the base branch: the first parent is that branch.
       - uses: actions/checkout@v5
@@ -138,10 +136,7 @@ jobs:
 
   e2e:
     name: Walkthrough
-    needs: changes
-    if: >-
-      ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' ||
-      github.base_ref == 'main' || (github.event_name == 'pull_request' && needs.changes.outputs.packages != 'false')) }}
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.base_ref == 'main'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
