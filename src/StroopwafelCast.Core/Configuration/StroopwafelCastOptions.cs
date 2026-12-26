@@ -116,12 +116,6 @@ public sealed class MusicInfoOptions
     /// <summary>Look artists up in the background after a scan and on a first visit; tests turn it off.</summary>
     public bool Enabled { get; set; } = true;
 
-    /// <summary>
-    /// The app's contact in the User-Agent (MusicBrainz's and Wikimedia's rule: who to reach when a client misbehaves);
-    /// the app's, not a user's: every install sends it.
-    /// </summary>
-    public string Contact { get; set; } = "https://github.com/StroopwafelCast/stroopwafelcast";
-
     public string MusicBrainzUrl { get; set; } = "https://musicbrainz.org/ws/2/";
     public string WikidataUrl { get; set; } = "https://www.wikidata.org/";
 

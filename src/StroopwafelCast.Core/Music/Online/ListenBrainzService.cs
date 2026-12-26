@@ -245,7 +245,6 @@ public sealed class ListenBrainzService(IDbContextFactory<StroopwafelCastDbConte
     {
         using var request = new HttpRequestMessage(method, new Uri(new Uri(options.Value.MusicInfo.ListenBrainzUrl), path)) { Content = content };
         request.Headers.TryAddWithoutValidation("Authorization", $"Token {token}");
-        request.Headers.TryAddWithoutValidation("User-Agent", MusicInfoClients.UserAgentFor(options.Value.MusicInfo.Contact));
         return await http.CreateClient(MusicInfoClients.HttpClientName).SendAsync(request, ct);
     }
 }

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Threading.Channels;
+using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.LiveTv;
 
 namespace StroopwafelCast.Core.Radio.Internet;
@@ -41,7 +42,7 @@ public sealed class InternetInput : IRadioInput
         {
             var request = new HttpRequestMessage(HttpMethod.Get, current);
             request.Headers.TryAddWithoutValidation("Icy-MetaData", "1");
-            request.Headers.TryAddWithoutValidation("User-Agent", userAgent ?? "StroopwafelCast/1.0");
+            request.Headers.TryAddWithoutValidation("User-Agent", AppUserAgent.Or(userAgent));
             if (referrer is not null) request.Headers.TryAddWithoutValidation("Referer", referrer);
             HttpResponseMessage response;
             using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct))
@@ -101,7 +102,7 @@ public sealed class InternetInput : IRadioInput
 
     private static InternetInput Hls(Uri url, string? userAgent, string? referrer)
     {
-        var args = new List<string> { "-user_agent", userAgent ?? "StroopwafelCast/1.0" };
+        var args = new List<string> { "-user_agent", AppUserAgent.Or(userAgent) };
         if (referrer is not null) args.AddRange(["-headers", $"Referer: {referrer}\r\n"]);
         args.AddRange(["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5", "-i", url.AbsoluteUri]);
         return new InternetInput(args, $"HLS · {url.Host}", null, null);
