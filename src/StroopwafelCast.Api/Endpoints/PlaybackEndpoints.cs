@@ -151,7 +151,7 @@ public static class PlaybackEndpoints
     private static async Task<Results<NoContent, NotFound, ProblemHttpResult>> ShowSubtitlesAsync(
         ShowSubtitlesRequest request, ClaimsPrincipal principal, StroopwafelCastDbContext db, CancellationToken ct)
     {
-        var choice = request.Choice;
+        if (request.Choice is not { } choice) return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Choose the subtitles.");
         if (choice.Language?.Length > 16 || choice.Label?.Length > 256)
             return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, title: "The subtitle choice is too long.");
         var item = await db.Items.AsNoTracking().Where(i => i.Id == request.ItemId)
