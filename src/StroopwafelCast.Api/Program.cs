@@ -45,6 +45,8 @@ using Serilog.Events;
 // (migrations, background services, file logging) in that mode.
 var isGeneratingOpenApi = Assembly.GetEntryAssembly()?.GetName().Name == "GetDocument.Insider";
 
+// Every regular expression gives up in the end: some take ages on a text made for it, and texts come from outside.
+AppContext.SetData("REGEX_DEFAULT_MATCH_TIMEOUT", TimeSpan.FromSeconds(10));
 // First, before anything slow: under dotnet watch, the parent may be killed while the app is still starting.
 ParentProcessWatch.Capture();
 // A Windows service starts in System32: its content root (appsettings, wwwroot, relative settings) is the app's folder.

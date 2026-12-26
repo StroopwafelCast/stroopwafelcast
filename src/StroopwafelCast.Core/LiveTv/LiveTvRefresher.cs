@@ -89,7 +89,7 @@ public sealed class LiveTvRefresher(
                 {
                     response.EnsureSuccessStatusCode();
                     await using var body = await response.Content.ReadAsStreamAsync(timeout.Token);
-                    channels = await Task.Run(() => XmltvReader.ReadChannels(XmltvReader.Decompress(body), stopAtFirstProgramme: true), timeout.Token);
+                    channels = await Task.Run(() => XmltvReader.ReadChannels(XmltvReader.Decompress(body), stopAtFirstProgramme: true, timeout.Token), timeout.Token);
                 }
             }
             else
@@ -97,7 +97,7 @@ public sealed class LiveTvRefresher(
                 channels = await Task.Run(() =>
                 {
                     using var stream = XmltvReader.Open(location.Trim());
-                    return XmltvReader.ReadChannels(stream, stopAtFirstProgramme: true);
+                    return XmltvReader.ReadChannels(stream, stopAtFirstProgramme: true, ct);
                 }, ct);
             }
             return channels.Count == 0
@@ -394,7 +394,7 @@ public sealed class LiveTvRefresher(
             var channels = await Task.Run(() =>
             {
                 using var stream = XmltvReader.Open(path);
-                return XmltvReader.ReadChannels(stream);
+                return XmltvReader.ReadChannels(stream, ct: ct);
             }, ct);
             if (channels.Count == 0) throw new LiveTvException("The guide lists no channels.");
 
@@ -535,7 +535,7 @@ public sealed class LiveTvRefresher(
                 programmes = await Task.Run(() =>
                 {
                     using var stream = XmltvReader.Open(path);
-                    return XmltvReader.ReadProgrammes(stream, wanted, now - PastWindow, now + FutureWindow);
+                    return XmltvReader.ReadProgrammes(stream, wanted, now - PastWindow, now + FutureWindow, ct);
                 }, ct);
             }
             catch (Exception ex) when (IsSourceError(ex, ct))

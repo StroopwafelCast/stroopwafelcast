@@ -23,3 +23,18 @@ broadcasts, and files next to media. Do not call `SKBitmap.Decode` on such a pic
   Recordings are named after the programme, through `RecordingRules.SafeName`.
 - **Links:** the address of an artist's Wikipedia page is used only when it is on that Wikipedia, because it becomes a
   link on the artist's page.
+
+## Guides and playlists
+
+1 MB of gzip can unpack to 1 GB, and `XmlReader` holds a whole text or attribute in memory. `XmltvReader.Limits` has the
+limits, and a guide past one is refused. The reason shows on the guide in Administration, and the old programmes stay.
+
+- **512 MB** as downloaded, **4 GB** unpacked, **4 MB** for one channel or programme, **200,000** channels.
+- **Programmes in memory:** a quarter of the server's memory, between 256 MB and 1 GB. A programme outside the days that
+  are imported costs only its times.
+- **Playlists:** 32 MB and 300,000 channels (`M3uParser.MaxEntries`).
+
+## Patterns
+
+Some regular expressions take ages on a text that is made for it. `Program` gives every one of them a limit of 10
+seconds (`REGEX_DEFAULT_MATCH_TIMEOUT`). Cut a text from outside to a sane length before you match it.
