@@ -353,6 +353,21 @@ describe("Bandwidth", () => {
     // Enough to climb back to a 10 Mbps original (60 % of the speed: 17 Mbps).
     expect(b.estimate!).toBeGreaterThan(17 * Mbps)
   })
+
+  it("trusts an ordinary speed that holds for a few parts, not a burst", () => {
+    const b = new Bandwidth()
+    for (let i = 0; i < 60; i++) b.sample(375_000, 1) // a minute at 3 Mbps
+    // Then 1 MB parts at 40 Mbps, two measurements each.
+    for (let i = 0; i < 5; i++) b.sample(524_288, 0.105)
+    expect(b.steady).toBe(b.estimate)
+    expect(b.steady!).toBeLessThan(7 * Mbps)
+    b.sample(524_288, 0.105)
+    expect(b.estimate!).toBeLessThan(7 * Mbps)
+    expect(b.steady!).toBeCloseTo(40 * Mbps, -6)
+    // One slow measurement, and the averages decide again.
+    b.sample(375_000, 1)
+    expect(b.steady!).toBe(b.estimate)
+  })
 })
 
 it("speedText", () => {
