@@ -1,9 +1,9 @@
+using StroopwafelCast.Core.Network;
 using System.Net;
 using System.Text.Json;
 using System.Threading.RateLimiting;
 using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Metadata;
-using StroopwafelCast.Core.Import;
 using Microsoft.Extensions.Options;
 
 namespace StroopwafelCast.Core.Music.Online;
@@ -37,20 +37,12 @@ public sealed record LrclibRecord(long Id, string Title, string Artist, string? 
 /// keys. MusicBrainz is held to its one request a second for the whole app. LRCLIB's address is
 /// <see cref="MetadataSettings.Lrclib"/> (lrclib.net without <paramref name="settings"/>).
 /// </summary>
-public sealed class MusicInfoClients(IHttpClientFactory http, IOptions<StroopwafelCastOptions> options, MetadataSettingsStore? settings = null)
+public sealed class MusicInfoClients(
+    IHttpClientFactory http, IOptions<StroopwafelCastOptions> options, MetadataSettingsStore? settings = null, TimeProvider? time = null)
 {
     public const string HttpClientName = "music-info";
 
     private MusicInfoOptions Options => options.Value.MusicInfo;
-
-    /// <summary>
-    /// What every request says it is: the app, its version and the app's contact (MusicBrainz and Wikimedia ask for
-    /// all three; without a contact MusicBrainz puts a client in its shared anonymous bucket, which answers mostly 503).
-    /// </summary>
-    public string UserAgent => UserAgentFor(Options.Contact);
-
-    public static string UserAgentFor(string? contact) =>
-        string.IsNullOrWhiteSpace(contact) ? $"StroopwafelCast/{ImportClient.Version}" : $"StroopwafelCast/{ImportClient.Version} ( {contact.Trim()} )";
 
     private readonly Lazy<RateLimiter> _musicBrainzLimit = new(() => new TokenBucketRateLimiter(new TokenBucketRateLimiterOptions
     {
@@ -64,7 +56,12 @@ public sealed class MusicInfoClients(IHttpClientFactory http, IOptions<Stroopwaf
 
     // ---- MusicBrainz --------------------------------------------------------------------------------------------------
 
-    private static readonly TimeSpan[] MusicBrainzBackoff = [TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15)];
+    /// <summary>
+    /// The waits between tries of a refused request, 69 seconds in all. MusicBrainz refuses about half of all requests
+    /// at busy times, however slowly we ask, and an artist takes 4 requests or more: with few tries most artists fail.
+    /// </summary>
+    public static readonly IReadOnlyList<TimeSpan> MusicBrainzBackoff =
+        new[] { 1, 1, 2, 2, 3, 5, 5, 10, 10, 15, 15 }.Select(s => TimeSpan.FromSeconds(s)).ToArray();
 
     /// <summary>Artists whose name or alias is this name (MusicBrainz's search, best first).</summary>
     public async Task<List<MbArtist>> SearchArtistsAsync(string name, CancellationToken ct)
@@ -141,11 +138,11 @@ public sealed class MusicInfoClients(IHttpClientFactory http, IOptions<Stroopwaf
                 if (!lease.IsAcquired) throw new MusicInfoUnavailableException("MusicBrainz is busy.");
             }
             var (status, doc) = await GetJsonAsync(new Uri(new Uri(Options.MusicBrainzUrl), pathAndQuery), ct);
-            // 503: we're too fast, or (mostly) MusicBrainz sheds load for everyone for a moment ("search-shed",
-            // retry-after 0; the same request answers seconds later): wait longer each time.
-            if (status is HttpStatusCode.ServiceUnavailable or HttpStatusCode.TooManyRequests && attempt < MusicBrainzBackoff.Length)
+            // 503: we're too fast, or (mostly) MusicBrainz refuses requests from everyone for a moment ("global",
+            // "search-shed", retry-after 0 or 1; the same request answers seconds later): try again, slower each time.
+            if (status is HttpStatusCode.ServiceUnavailable or HttpStatusCode.TooManyRequests && attempt < MusicBrainzBackoff.Count)
             {
-                await Task.Delay(MusicBrainzBackoff[attempt], ct);
+                await Task.Delay(MusicBrainzBackoff[attempt], time ?? TimeProvider.System, ct);
                 continue;
             }
             return Checked(status, doc, "MusicBrainz");
@@ -220,7 +217,10 @@ public sealed class MusicInfoClients(IHttpClientFactory http, IOptions<Stroopwaf
         if (json is null || Str(json.RootElement, "type") == "disambiguation") return null;
         var extract = Str(json.RootElement, "extract");
         var url = json.RootElement.TryGetProperty("content_urls", out var urls) && urls.TryGetProperty("desktop", out var desktop) ? Str(desktop, "page") : null;
-        return string.IsNullOrWhiteSpace(extract) ? null : new WikiSummary(extract.Trim(), url ?? new Uri(site, $"wiki/{Uri.EscapeDataString(title.Replace(' ', '_'))}").ToString());
+        // The address becomes a link on the artist's page: only one on that Wikipedia.
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var page) || page.Scheme != site.Scheme || page.Host != site.Host)
+            page = new Uri(site, $"wiki/{Uri.EscapeDataString(title.Replace(' ', '_'))}");
+        return string.IsNullOrWhiteSpace(extract) ? null : new WikiSummary(extract.Trim(), page.AbsoluteUri);
     }
 
     // ---- Deezer -------------------------------------------------------------------------------------------------------
@@ -305,7 +305,8 @@ public sealed class MusicInfoClients(IHttpClientFactory http, IOptions<Stroopwaf
         await _lrclibGate.WaitAsync(ct);
         try
         {
-            var (status, doc) = await GetJsonAsync(new Uri(new Uri(settings?.Current.Lrclib ?? MetadataSettings.DefaultLrclibUrl), pathAndQuery), ct);
+            var (status, doc) = await GetJsonAsync(new Uri(new Uri(settings?.Current.Lrclib ?? MetadataSettings.DefaultLrclibUrl), pathAndQuery), ct,
+                mayGoHome: !string.IsNullOrWhiteSpace(settings?.Current.LrclibUrl));
             return Checked(status, doc, "LRCLIB");
         }
         finally
@@ -322,7 +323,7 @@ public sealed class MusicInfoClients(IHttpClientFactory http, IOptions<Stroopwaf
     {
         try
         {
-            var (status, doc) = await GetJsonAsync(new Uri(new Uri(baseUrl), "api/search?q=hello"), ct);
+            var (status, doc) = await GetJsonAsync(new Uri(new Uri(baseUrl), "api/search?q=hello"), ct, mayGoHome: true);
             using (doc)
                 return doc?.RootElement.ValueKind == JsonValueKind.Array ? null
                     : doc is null ? $"It answered HTTP {(int)status}: is this an LRCLIB server?"
@@ -350,15 +351,15 @@ public sealed class MusicInfoClients(IHttpClientFactory http, IOptions<Stroopwaf
 
     // ---- Shared ---------------------------------------------------------------------------------------------------------
 
-    private async Task<(HttpStatusCode Status, JsonDocument? Doc)> GetJsonAsync(Uri url, CancellationToken ct)
+    private async Task<(HttpStatusCode Status, JsonDocument? Doc)> GetJsonAsync(Uri url, CancellationToken ct, bool mayGoHome = false)
     {
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(20));
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
-            request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
             request.Headers.Accept.ParseAdd("application/json");
+            request.MayGoHome(mayGoHome); // someone's own LRCLIB
             using var response = await http.CreateClient(HttpClientName).SendAsync(request, timeout.Token);
             if (!response.IsSuccessStatusCode) return (response.StatusCode, null);
             await using var body = await response.Content.ReadAsStreamAsync(timeout.Token);

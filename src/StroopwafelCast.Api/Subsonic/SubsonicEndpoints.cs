@@ -140,7 +140,7 @@ public static class SubsonicEndpoints
 
     public static void MapSubsonicEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapMethods("/rest/{method}", ["GET", "POST", "HEAD"], DispatchAsync).ExcludeFromDescription();
+        app.MapMethods("/rest/{method}", ["GET", "POST", "HEAD"], DispatchAsync).AllowAnonymous().ExcludeFromDescription();
         app.MapSubsonicRadio();
     }
 

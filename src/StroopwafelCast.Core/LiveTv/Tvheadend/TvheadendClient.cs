@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace StroopwafelCast.Core.LiveTv.Tvheadend;
 
 /// <summary>A tvheadend server: its address (scheme, host, port and any path it's served under) and the login, if it asks for one.</summary>
-public sealed record TvheadendCredentials(Uri Server, HttpLogin? Login);
+public sealed record TvheadendCredentials(Uri Server, HttpLogin? Login, bool AtHome = false);
 
 /// <summary>What <c>/api/serverinfo</c> says: the server's name and version.</summary>
 public sealed record TvheadendServer(string Name, string Version, DateTime CheckedAt);
@@ -103,7 +103,7 @@ public static class TvheadendClient
 
     private static async Task<JsonDocument> GetJsonAsync(HttpClient http, TvheadendCredentials c, string path, string? userAgent, CancellationToken ct)
     {
-        var (response, _) = await LiveTvHttp.GetAsync(http, new Uri(c.Server, path), userAgent, null, ct, login: c.Login);
+        var (response, _) = await LiveTvHttp.GetAsync(http, new Uri(c.Server, path), userAgent, null, ct, login: c.Login, atHome: c.AtHome);
         using (response)
         {
             switch ((int)response.StatusCode)

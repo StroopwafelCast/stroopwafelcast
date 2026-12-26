@@ -4,28 +4,65 @@ using Microsoft.Extensions.Logging;
 
 namespace StroopwafelCast.Core.Radio.Sdr;
 
-/// <summary>An RTL-SDR stick on another device, reached through rtl_tcp there. Its key is <c>rtltcp:{host}:{port}</c>.</summary>
+/// <summary>The programs on other devices that share a radio.</summary>
+public enum NetworkStickKind { RtlTcp, SpyServer, SoapySdr }
+
+/// <summary>A radio on another device, reached through a program there. Its key is the program's prefix, <c>host:port</c> (<c>rtltcp:pi.local:1234</c>).</summary>
 public static class NetworkStick
 {
-    public const int DefaultPort = 1234;
-    private const string Prefix = "rtltcp:";
+    private sealed record Program(string Prefix, int Port, string Name);
+
+    private static readonly Dictionary<NetworkStickKind, Program> Programs = new()
+    {
+        [NetworkStickKind.RtlTcp] = new("rtltcp:", 1234, "RTL-SDR"),
+        [NetworkStickKind.SpyServer] = new("spyserver:", 5555, "SpyServer"),
+        [NetworkStickKind.SoapySdr] = new("soapysdr:", 55132, "SoapySDR"),
+    };
+
+    public static int DefaultPort(NetworkStickKind kind) => Programs[kind].Port;
 
     /// <summary>The key of an address someone typed ("192.168.1.20", "pi.local:1234", "rtl_tcp://…"), or null when it isn't one.</summary>
-    public static string? KeyOf(string? address)
+    public static string? KeyOf(string? address, NetworkStickKind kind = NetworkStickKind.RtlTcp)
     {
         var text = (address ?? "").Trim();
         if (text.IndexOf("://", StringComparison.Ordinal) is >= 0 and var scheme) text = text[(scheme + 3)..];
         if (text.Length is 0 or > 255 || !Uri.TryCreate("tcp://" + text, UriKind.Absolute, out var uri)) return null;
         if (uri.Host.Length == 0 || uri.UserInfo.Length > 0 || uri.PathAndQuery.Trim('/').Length > 0 || uri.Fragment.Length > 0) return null;
-        return $"{Prefix}{uri.Host}:{(uri.Port > 0 ? uri.Port : DefaultPort)}";
+        return $"{Programs[kind].Prefix}{uri.Host}:{(uri.Port > 0 ? uri.Port : Programs[kind].Port)}";
     }
 
-    public static bool IsKey(string? key) => key is not null && key.StartsWith(Prefix, StringComparison.Ordinal) && KeyOf(key[Prefix.Length..]) == key;
+    /// <summary>Which program a key is of; null for a stick in this server.</summary>
+    public static NetworkStickKind? KindOf(string? key)
+    {
+        foreach (var (kind, program) in Programs)
+            if (key is not null && key.StartsWith(program.Prefix, StringComparison.Ordinal) && KeyOf(key[program.Prefix.Length..], kind) == key) return kind;
+        return null;
+    }
+
+    public static bool IsKey(string? key) => KindOf(key) is not null;
 
     /// <summary>"192.168.1.20:1234"; null for a stick in this server.</summary>
-    public static string? Address(string key) => IsKey(key) ? key[Prefix.Length..] : null;
+    public static string? Address(string key) => KindOf(key) is { } kind ? key[Programs[kind].Prefix.Length..] : null;
 
-    public static RadioDevice Device(string key) => new(key, $"RTL-SDR at {Address(key)}");
+    public static RadioDevice Device(string key) => new(key, $"{Programs[KindOf(key)!.Value].Name} at {Address(key)}");
+
+    /// <summary>Connects to a program there; <paramref name="program"/> is what the message calls it when nothing answers.</summary>
+    internal static async Task<TcpClient> ConnectAsync(string address, string program, TimeSpan timeout)
+    {
+        var uri = new Uri("tcp://" + address);
+        var client = new TcpClient { NoDelay = true };
+        using var connecting = new CancellationTokenSource(timeout);
+        try
+        {
+            await client.ConnectAsync(uri.IdnHost.Trim('[', ']'), uri.Port, connecting.Token);
+            return client;
+        }
+        catch (Exception ex) when (ex is SocketException or OperationCanceledException)
+        {
+            client.Dispose();
+            throw new RadioTunerException($"Nothing answers at {address}. Check that {program} runs there.");
+        }
+    }
 }
 
 /// <summary>The sticks of this server, and those on other devices.</summary>
@@ -36,8 +73,13 @@ public sealed class NetworkRadioBackend(IRadioBackend sticks, ILoggerFactory log
     public string? Problem => sticks.Problem;
     public IReadOnlyList<RadioDevice> Discover() => sticks.Discover();
 
-    public IIqSource Open(RadioDevice device) =>
-        NetworkStick.IsKey(device.Key) ? RtlTcpSource.Open(device, loggers.CreateLogger<RtlTcpSource>()) : sticks.Open(device);
+    public IIqSource Open(RadioDevice device) => NetworkStick.KindOf(device.Key) switch
+    {
+        NetworkStickKind.RtlTcp => RtlTcpSource.Open(device, loggers.CreateLogger<RtlTcpSource>()),
+        NetworkStickKind.SpyServer => SpyServerSource.Open(device, loggers.CreateLogger<SpyServerSource>()),
+        NetworkStickKind.SoapySdr => SoapySdrSource.Open(device, loggers.CreateLogger<SoapySdrSource>()),
+        _ => sticks.Open(device),
+    };
 }
 
 /// <summary>
@@ -95,21 +137,9 @@ public sealed class RtlTcpSource : IIqSource
     private static async Task<IIqSource> ConnectAsync(RadioDevice device, ILogger logger)
     {
         var address = NetworkStick.Address(device.Key)!;
-        var uri = new Uri("tcp://" + address);
-        var client = new TcpClient { NoDelay = true };
+        var client = await NetworkStick.ConnectAsync(address, "rtl_tcp", ConnectTimeout);
         try
         {
-            using (var connecting = new CancellationTokenSource(ConnectTimeout))
-            {
-                try
-                {
-                    await client.ConnectAsync(uri.IdnHost.Trim('[', ']'), uri.Port, connecting.Token);
-                }
-                catch (Exception ex) when (ex is SocketException or OperationCanceledException)
-                {
-                    throw new RadioTunerException($"Nothing answers at {address}. Check that rtl_tcp runs there.");
-                }
-            }
             var header = new byte[12];
             using (var greeting = new CancellationTokenSource(HeaderTimeout))
             {

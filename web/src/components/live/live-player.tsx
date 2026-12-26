@@ -157,7 +157,7 @@ export function LivePlayer({
   } | null>(null)
   const [audio, setAudio] = useState<AudioOption[]>([])
   const [audioId, setAudioId] = useState(0)
-  const [texts, setTexts] = useState<TextTrackOption[]>([])
+  const [tracks, setTracks] = useState<TextTrackOption[]>([])
   const [textKey, setTextKey] = useState<string | null>(null)
   const [cues, setCues] = useState<Cue[]>([])
   const [guideOpen, setGuideOpen] = useState(false)
@@ -236,13 +236,20 @@ export function LivePlayer({
     )
   ).data
 
-  // A TV stick's reception, while one of its channels plays.
-  const signal = useQuery(
+  // A TV stick's reception, while one of its channels plays. And whether a converted channel has subtitles: it has a
+  // track whenever it has teletext, so the menu waits until the first subtitles came by.
+  const tuned = info?.channel.id === channelId ? info : null
+  const sent = useQuery(
     liveSignalQuery(
       channelId,
-      info?.channel.id === channelId && info.channel.source === "Tuner"
+      tuned?.channel.source === "Tuner" ||
+        (tuned?.converted === true && !tuned.subtitles && tracks.length > 0),
+      tuned?.channel.source !== "Tuner"
     )
-  ).data?.signal
+  ).data
+  const signal = sent?.signal
+  const texts =
+    tuned?.converted && !tuned.subtitles && !sent?.subtitles ? [] : tracks
   useEffect(() => {
     const ranges = (breaks ?? []).map((b) => [
       Date.parse(b.start),
@@ -277,7 +284,7 @@ export function LivePlayer({
       },
       onTracks: (a, t) => {
         setAudio(a)
-        setTexts(t)
+        setTracks(t)
         // Subtitles on if they were on last time, once per channel.
         const s = visit.current
         if (
@@ -379,7 +386,7 @@ export function LivePlayer({
     setSlate(false)
     setBehind(false)
     setAudio([])
-    setTexts([])
+    setTracks([])
     setTextKey(null)
     setCues([])
     setInfo(null)
@@ -740,6 +747,10 @@ export function LivePlayer({
             return true
           case "g":
             openGuide(!guideOpen)
+            return true
+          case "c":
+            if (texts.length === 0) return false
+            chooseText(textKey ? null : texts[0].key)
             return true
           case "ArrowUp":
           case "PageUp":

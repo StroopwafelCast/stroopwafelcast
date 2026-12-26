@@ -269,17 +269,20 @@ public sealed class MigrationTests : IDisposable
         await using (var db = new StroopwafelCastDbContext(options))
         {
             await db.GetInfrastructure().GetRequiredService<IMigrator>().MigrateAsync("20261223104631_SignInProvider");
-            var playlist = new M3uSource { Name = "List", Location = "http://iptv.test/tv.m3u" };
-            var server = new M3uSource { Name = "Server", Location = "http://tvh.test", Kind = PlaylistKind.Tvheadend };
             var tuner = new TunerSource { Name = "Stick", DeviceKey = "sim:t", DeviceName = "Made-up stick", ChannelCount = 2 };
-            // In SQL: today's RadioTunerSource has columns that came later.
-            var radio = Guid.CreateVersion7();
+            // In SQL: today's RadioTunerSource and M3uSource have columns that came later.
+            var (radio, playlist, server) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO M3uSources (Id, Name, Location, Kind, Purpose, RefreshHours, CreatedAt, ChannelCount, PreferTs)
+                VALUES ({playlist}, 'List', 'http://iptv.test/tv.m3u', 'M3u', 'Tv', 24, {start}, 1, 0),
+                       ({server}, 'Server', 'http://tvh.test', 'Tvheadend', 'Tv', 24, {start}, 1, 0)
+                """);
             await db.Database.ExecuteSqlAsync($"""
                 INSERT INTO RadioTunerSources (Id, Name, DeviceKey, DeviceName, ScanFm, ScanDab, CreatedAt, StationCount)
                 VALUES ({radio}, 'Radio stick', 'sim:r', 'Made-up stick', 1, 1, {start}, 2)
                 """);
-            TvChannel Channel(string name, bool hidden, M3uSource? list = null) =>
-                new() { Name = name, StreamUrl = name, Hidden = hidden, M3uSourceId = list?.Id, TunerSourceId = list is null ? tuner.Id : null };
+            TvChannel Channel(string name, bool hidden, Guid? list = null) =>
+                new() { Name = name, StreamUrl = name, Hidden = hidden, M3uSourceId = list, TunerSourceId = list is null ? tuner.Id : null };
             var gone = Channel("Stick deleted", true);
             var kept = Channel("Stick", false);
             Recording Planned(TvChannel channel, RecordingStatus status) => new()
@@ -287,7 +290,7 @@ public sealed class MigrationTests : IDisposable
                 ChannelId = channel.Id, ChannelName = channel.Name, Title = "Show", TitleKey = "show", Status = status,
                 ProgrammeStartUtc = start, ProgrammeEndUtc = start.AddHours(1),
             };
-            db.AddRange(playlist, server, tuner, gone, kept, Channel("List deleted", true, playlist), Channel("Server deleted", true, server),
+            db.AddRange(tuner, gone, kept, Channel("List deleted", true, playlist), Channel("Server deleted", true, server),
                 new RadioStation { RadioTunerSourceId = radio, Name = "Station", StreamUrl = "pi:4001" },
                 new RadioStation { RadioTunerSourceId = radio, Name = "Station deleted", StreamUrl = "pi:4002", Hidden = true },
                 Planned(gone, RecordingStatus.Scheduled), Planned(gone, RecordingStatus.Done), Planned(kept, RecordingStatus.Scheduled),

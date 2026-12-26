@@ -9,6 +9,7 @@ using StroopwafelCast.Core.Configuration;
 using StroopwafelCast.Core.Data;
 using StroopwafelCast.Core.Entities;
 using StroopwafelCast.Core.LiveTv;
+using StroopwafelCast.Core.LiveTv.Hls;
 using StroopwafelCast.Core.LiveTv.Tuners;
 using StroopwafelCast.Core.LiveTv.Tvheadend;
 using StroopwafelCast.Core.LiveTv.Xtream;
@@ -56,8 +57,9 @@ public static class LiveTvEndpoints
         group.MapGet("/channels/{id:guid}/play", Play);
         // Ad breaks of a playlist channel being watched (wall clock), so the player can say "Ad break" over the filler.
         group.MapGet("/channels/{id:guid}/breaks", (Guid id, LiveStreamHub hub) => hub.AdBreaks(id).ToList()).RequireChannelAccess();
-        // The signal of a TV-stick channel being watched (the player's bars); null when it isn't playing from a tuner.
-        group.MapGet("/channels/{id:guid}/signal", (Guid id, TunerHub tuners) => new LiveSignalResponse(tuners.SignalOf(id))).RequireChannelAccess();
+        // The signal of a TV-stick channel being watched (the player's bars), and whether a converted channel has subtitles.
+        group.MapGet("/channels/{id:guid}/signal", (Guid id, TunerHub tuners, PlaylistHub playlists) =>
+            new LiveSignalResponse(tuners.SignalOf(id), tuners.HasSubtitles(id) || playlists.HasSubtitles(id))).RequireChannelAccess();
         // The player left (changed channel, closed it): a conversion, a tuner or a playlist connection is free at once.
         group.MapPost("/channels/{id:guid}/leave", (Guid id, string? viewer, HttpContext http, TunerHub tuners, PlaylistHub playlists) =>
         {
@@ -281,9 +283,10 @@ public static class LiveTvEndpoints
             {
                 return problem;
             }
-            return TypedResults.Ok(new LivePlayInfo(channel, tokens.UrlFor(id, new Uri($"tuner://{id:N}/{LiveTranscode.PlaylistName}")) + playerQuery, true));
+            return TypedResults.Ok(new LivePlayInfo(channel, tokens.UrlFor(id, new Uri($"tuner://{id:N}/{EntryOf(tuners.Get(id))}")) + playerQuery, true,
+                tuners.HasSubtitles(id)));
         }
-        if (resolved is not ResolvedChannel.Playlist playlist) return TypedResults.Ok(new LivePlayInfo(channel, null, false));
+        if (resolved is not ResolvedChannel.Playlist playlist) return TypedResults.Ok(new LivePlayInfo(channel, null, false, false));
 
         if (convert == true && playlist.Kind == ChannelKind.Hls && !playlist.Converted)
         {
@@ -301,11 +304,15 @@ public static class LiveTvEndpoints
             return problem;
         }
         if (converted)
-            return TypedResults.Ok(new LivePlayInfo(channel, tokens.UrlFor(id, new Uri($"live://{id:N}/{LiveTranscode.PlaylistName}")) + playerQuery, true));
+            return TypedResults.Ok(new LivePlayInfo(channel, tokens.UrlFor(id, new Uri($"live://{id:N}/{EntryOf(playlists.Get(id))}")) + playerQuery, true,
+                playlists.HasSubtitles(id)));
         // Always the proxy: browsers never see a stream's own URL, and viewers of a channel share one upstream stream.
         var url = Uri.TryCreate(playlist.Channel.StreamUrl, UriKind.Absolute, out var upstream) ? tokens.UrlFor(id, upstream) : null;
-        return TypedResults.Ok(new LivePlayInfo(channel, url, false));
+        return TypedResults.Ok(new LivePlayInfo(channel, url, false, false));
     }
+
+    /// <summary>What a player opens: the master playlist when the channel has teletext (it names the subtitle track), else the stream itself.</summary>
+    private static string EntryOf(LiveConversion? stream) => stream is { HasTeletext: true } ? LiveSubtitles.MasterName : LiveTranscode.PlaylistName;
 
     /// <summary>Why a channel can't play, as a problem whose title the player shows.</summary>
     private static ProblemHttpResult? PlayProblem(Exception ex) => ex switch
@@ -400,6 +407,7 @@ public static class LiveTvEndpoints
         if (source is { Kind: PlaylistKind.Tvheadend, Purpose: SourcePurpose.Radio }) errors["kind"] = ["A tvheadend server is added in Live TV."];
         ApplyPlaylist(request, source, secrets, errors);
         if (errors.Count > 0) return TypedResults.ValidationProblem(errors);
+        source.AtHome = await SourceHome.LookAsync(source.Location, ct);
         db.M3uSources.Add(source);
         await db.SaveChangesAsync(ct);
         logos.Invalidate();
@@ -413,7 +421,7 @@ public static class LiveTvEndpoints
     {
         var source = await db.M3uSources.FirstOrDefaultAsync(s => s.Id == id, ct);
         if (source is null) return TypedResults.NotFound();
-        var before = (source.Location, source.UserAgent, source.Referrer, source.Username, source.ProtectedPassword, source.PreferTs, source.IncludedGroupsJson);
+        var before = (source.Location, source.UserAgent, source.Referrer, source.Username, source.ProtectedPassword, source.PreferTs, source.IncludedGroupsJson, source.AtHome);
         var errors = new Dictionary<string, string[]>();
         if (request.Purpose is { } purpose && purpose != source.Purpose)
             errors["purpose"] = ["A playlist can't move between Live TV and Radio; add it again there."];
@@ -421,12 +429,13 @@ public static class LiveTvEndpoints
             errors["kind"] = ["A source can't change between a playlist, an Xtream account and a tvheadend server; add it again."];
         ApplyPlaylist(request, source, secrets, errors);
         if (errors.Count > 0) return TypedResults.ValidationProblem(errors);
+        source.AtHome = await SourceHome.LookAsync(source.Location, ct) ?? (source.Location == before.Location ? source.AtHome : null);
         // An Xtream account's or tvheadend server's own guide is named after it.
         var guideName = LiveTvRefresher.OwnedGuideName(source);
         await db.EpgSources.Where(g => g.M3uSourceId == id).ExecuteUpdateAsync(u => u.SetProperty(g => g.Name, guideName), ct);
         await db.SaveChangesAsync(ct);
         logos.Invalidate();
-        if (before != (source.Location, source.UserAgent, source.Referrer, source.Username, source.ProtectedPassword, source.PreferTs, source.IncludedGroupsJson))
+        if (before != (source.Location, source.UserAgent, source.Referrer, source.Username, source.ProtectedPassword, source.PreferTs, source.IncludedGroupsJson, source.AtHome))
             queue.Enqueue(new LiveTvJob(LiveTvJobKind.RefreshPlaylist, source.Id));
         return TypedResults.Ok(ToResponse(source, queue));
     }
@@ -515,6 +524,7 @@ public static class LiveTvEndpoints
         if (errors.Count == 0 && await db.EpgSources.AnyAsync(s => s.Location == source.Location, ct))
             errors["location"] = ["That guide is already added."];
         if (errors.Count > 0) return TypedResults.ValidationProblem(errors);
+        source.AtHome = await SourceHome.LookAsync(source.Location, ct);
         db.EpgSources.Add(source);
         await db.SaveChangesAsync(ct);
         queue.Enqueue(new LiveTvJob(LiveTvJobKind.RefreshGuide, source.Id));
@@ -528,12 +538,13 @@ public static class LiveTvEndpoints
         if (source is null) return TypedResults.NotFound();
         if (source.Kind == EpgSourceKind.OverTheAir) return TunerGuide();
         if (source.M3uSourceId is { } owner) return await OwnedGuideAsync(db, owner, ct);
-        var (location, order) = (source.Location, source.SortOrder);
+        var (location, order, home) = (source.Location, source.SortOrder, source.AtHome);
         var errors = new Dictionary<string, string[]>();
         ApplyGuide(request, source, errors);
         if (errors.Count > 0) return TypedResults.ValidationProblem(errors);
+        source.AtHome = await SourceHome.LookAsync(source.Location, ct) ?? (source.Location == location ? home : null);
         await db.SaveChangesAsync(ct);
-        if (location != source.Location) queue.Enqueue(new LiveTvJob(LiveTvJobKind.RefreshGuide, source.Id));
+        if (location != source.Location || home != source.AtHome) queue.Enqueue(new LiveTvJob(LiveTvJobKind.RefreshGuide, source.Id));
         else if (order != source.SortOrder) queue.Enqueue(new LiveTvJob(LiveTvJobKind.Remap));
         return TypedResults.Ok(ToResponse(source, queue));
     }

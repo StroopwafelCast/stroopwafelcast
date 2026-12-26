@@ -1,3 +1,4 @@
+using StroopwafelCast.Core.Network;
 using System.Diagnostics;
 using System.Globalization;
 using StroopwafelCast.Core.Configuration;
@@ -15,7 +16,10 @@ namespace StroopwafelCast.Core.Radio;
 /// <summary>Where a tuner station can be heard, as the hub and the pool need it.</summary>
 public sealed record RadioReceptionInfo(RadioBand Band, long FrequencyHz, string Label, int? EnsembleId, ReceptionQuality Quality, double? SignalDb);
 
-/// <summary>A station as the hub needs it: a stream URL (playlist) or a tuner with receptions.</summary>
+/// <summary>
+/// A station as the hub needs it: a stream URL (playlist; <c>AtHome</c>: <see cref="SourceHome"/>) or a tuner with
+/// receptions.
+/// </summary>
 public sealed record RadioStationInfo(
     Guid Id,
     string Name,
@@ -26,7 +30,8 @@ public sealed record RadioStationInfo(
     int? ServiceId,
     bool PreferFm,
     IReadOnlyList<RadioReceptionInfo> Receptions,
-    IReadOnlyList<long>? FmNeighbours = null)
+    IReadOnlyList<long>? FmNeighbours = null,
+    bool AtHome = false)
 {
     public bool IsTuner => DeviceKey is not null;
 }
@@ -54,7 +59,8 @@ public sealed class RadioHub(
     IOptions<StroopwafelCastOptions> options,
     TimeProvider time,
     RadioLogos logos,
-    ILoggerFactory loggers) : IAsyncDisposable
+    ILoggerFactory loggers,
+    OutgoingProxy? outgoing = null) : IAsyncDisposable
 {
     public static TimeSpan Linger { get; set; } = TimeSpan.FromMinutes(3);
     public static TimeSpan UnusedLinger { get; set; } = TimeSpan.FromSeconds(10);
@@ -239,7 +245,7 @@ public sealed class RadioHub(
         {
             if (station.IsTuner) return await hub.Tuners.OpenAsync(station, NowPlaying, ct);
             return await InternetInput.OpenAsync(hub.HttpFactory.CreateClient(RadioHttp.ClientName), station.StreamUrl!, station.UserAgent, station.Referrer,
-                NowPlaying, hub.Time, ct);
+                NowPlaying, hub.Time, ct, station.AtHome, hub.Outgoing);
         }
 
         private async Task LaunchAsync(string ffmpeg, bool append, CancellationToken ct)
@@ -337,4 +343,5 @@ public sealed class RadioHub(
     private IRadioTuners Tuners => tuners;
     private TimeProvider Time => time;
     private IHttpClientFactory HttpFactory => http;
+    private OutgoingProxy? Outgoing => outgoing;
 }

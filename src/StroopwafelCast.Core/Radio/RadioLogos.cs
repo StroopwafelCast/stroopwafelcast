@@ -158,13 +158,14 @@ public sealed class RadioLogos(IDbContextFactory<StroopwafelCastDbContext> dbFac
         }
     }
 
+    private const int MaxSide = 4096;
+
     /// <summary>The picture centred in a square whose rest is its edges drawn outwards (Skia's clamp tiling).</summary>
     public static (byte[] Png, int Side)? Square(byte[] bytes)
     {
-        using var codec = SKCodec.Create(new MemoryStream(bytes)); // SKBitmap.Decode throws on what isn't a picture
-        if (codec is null) return null;
-        using var bitmap = SKBitmap.Decode(codec);
-        if (bitmap is null || bitmap.Width <= 0 || bitmap.Height <= 0 || bitmap.Width > 4096 || bitmap.Height > 4096) return null;
+        using var decoded = SafePicture.Decode(bytes);
+        if (decoded is null || decoded.Original.Width > MaxSide || decoded.Original.Height > MaxSide) return null;
+        var bitmap = decoded.Bitmap;
         var side = Math.Max(bitmap.Width, bitmap.Height);
         using var surface = SKSurface.Create(new SKImageInfo(side, side, SKColorType.Rgba8888, SKAlphaType.Premul));
         if (surface is null) return null;

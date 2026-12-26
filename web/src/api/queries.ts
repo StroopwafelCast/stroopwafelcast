@@ -271,13 +271,25 @@ export function liveBreaksQuery(id: string, enabled: boolean) {
   )
 }
 
-/** The signal of a TV-stick channel being watched (the player's bars), every 2 s; null when it isn't playing. */
-export function liveSignalQuery(id: string, enabled: boolean) {
+/**
+ * What a channel sends while it plays, every 2 s: a TV stick's signal (the player's bars; null when it isn't playing),
+ * and whether subtitles came by. `untilSubtitles`: only asked for those.
+ */
+export function liveSignalQuery(
+  id: string,
+  enabled: boolean,
+  untilSubtitles: boolean
+) {
   return $api.queryOptions(
     "get",
     "/api/livetv/channels/{id}/signal",
     { params: { path: { id } } },
-    { refetchInterval: 2000, enabled, staleTime: 0 }
+    {
+      refetchInterval: (query) =>
+        untilSubtitles && query.state.data?.subtitles ? false : 2000,
+      enabled,
+      staleTime: 0,
+    }
   )
 }
 

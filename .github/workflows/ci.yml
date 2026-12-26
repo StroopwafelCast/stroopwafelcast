@@ -1,10 +1,14 @@
-# Every check on every push to main and every pull request (the user's call, 2026-11-14: they don't run locally).
+# The checks of every push to main and dev and every pull request (the user's call, 2026-11-14: they don't run locally).
+#   changes: what a pull request changes (scripts/ci-changes.sh), so that it runs only the checks it needs (the user's
+#           call, 2026-12-26). Pushes, manual runs and pull requests into main run them all.
 #   checks: the API types being up to date with the code, no breaking API change in a pull request into dev (unless
 #           it's labelled api-breaking; docs/api-conventions.md), the quick .NET tests (all but Category=Media), the
 #           web app's lint (with the motion check), typecheck, build and vitest.
 #   e2e:    scripts/e2e.sh, the headless walkthrough with its fakes; screenshots and logs are kept as an artifact.
 #           Only on the way to main: pull requests into main, pushes to main and manual runs (the user's call,
 #           2026-12-07: it takes ~15 minutes). Elsewhere it's skipped, which counts as passed for the required check.
+# Checks is required too. So don't filter the workflow by path (a required check that never starts blocks the pull
+# request), and run every check when `changes` fails: hence !cancelled() and the comparisons with 'false'.
 name: CI
 
 on:
@@ -29,14 +33,39 @@ env:
   NODE_VERSION: "26.13.0"
 
 jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.changes.outputs.backend }}
+      web: ${{ steps.changes.outputs.web }}
+    steps:
+      # A pull request's commit is its merge into the base branch: the first parent is that branch.
+      - uses: actions/checkout@v5
+        if: github.event_name == 'pull_request' && github.base_ref != 'main'
+        with:
+          fetch-depth: 2
+
+      - name: What changed
+        id: changes
+        if: github.event_name == 'pull_request' && github.base_ref != 'main'
+        shell: bash # with pipefail, so a failure of the script shows
+        run: scripts/ci-changes.sh HEAD^1 HEAD | tee -a "$GITHUB_OUTPUT"
+
   checks:
     name: Checks
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.web != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      BACKEND: ${{ needs.changes.outputs.backend != 'false' }}
     steps:
       - uses: actions/checkout@v5
 
       - uses: actions/setup-dotnet@v5
+        if: env.BACKEND == 'true'
         with:
           dotnet-version: "10.0.1xx"
 
@@ -50,12 +79,15 @@ jobs:
 
       # Without it the tests of DAB+ sound are skipped.
       - name: libfaad2
+        if: env.BACKEND == 'true'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libfaad2
 
       - name: Build
+        if: env.BACKEND == 'true'
         run: dotnet build
 
       - name: API types are up to date
+        if: env.BACKEND == 'true'
         run: |
           npm --prefix web run gen:api
           git diff --exit-code -- web/openapi.json web/src/api/schema.d.ts || {
@@ -68,7 +100,7 @@ jobs:
       # since each of their changes was checked on its way into dev.
       - name: No breaking API changes
         if: >-
-          github.event_name == 'pull_request' && github.base_ref == 'dev' &&
+          env.BACKEND == 'true' && github.event_name == 'pull_request' && github.base_ref == 'dev' &&
           !contains(github.event.pull_request.labels.*.name, 'api-breaking')
         run: |
           git fetch --quiet --depth=1 origin dev
@@ -86,6 +118,7 @@ jobs:
 
       # The quick tier: everything but Category=Media (docs/development.md).
       - name: .NET tests
+        if: env.BACKEND == 'true'
         env:
           STROOPWAFELCAST_REQUIRE_TOOLS: "1"
         run: dotnet test --project tests/StroopwafelCast.Tests --no-build --filter-not-trait "Category=Media"

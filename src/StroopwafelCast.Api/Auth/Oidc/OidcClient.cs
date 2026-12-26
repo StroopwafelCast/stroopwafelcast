@@ -1,3 +1,4 @@
+using StroopwafelCast.Core.Network;
 using System.Buffers.Text;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -145,7 +146,8 @@ public sealed class OidcClient(IHttpClientFactory clients, ISecretProtector secr
         request.Headers.Accept.ParseAdd("application/json");
         try
         {
-            using var response = await clients.CreateClient(HttpClientName).SendAsync(request, ct);
+            // Often at home, and trusted by its nature: it says who is who.
+            using var response = await clients.CreateClient(HttpClientName).SendAsync(request.MayGoHome(), ct);
             // Not followed: the token request carries the secret.
             if (response.Headers.Location is { } location && (int)response.StatusCode is >= 300 and < 400)
                 throw new OidcException($"The provider sends requests on to {(location.IsAbsoluteUri ? location.GetLeftPart(UriPartial.Authority) : location)}. Use that address.");

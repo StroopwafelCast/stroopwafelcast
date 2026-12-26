@@ -5,7 +5,8 @@ using Microsoft.Extensions.Logging;
 namespace StroopwafelCast.Core.LiveTv;
 
 /// <summary>A channel as the hub fetches it: the headers its playlist asks for, and its playlist (for connection limits).</summary>
-public sealed record LiveUpstream(Guid ChannelId, string ChannelName, string? UserAgent, string? Referrer, Guid? SourceId = null);
+public sealed record LiveUpstream(Guid ChannelId, string ChannelName, string? UserAgent, string? Referrer, Guid? SourceId = null,
+    bool AtHome = false);
 
 /// <summary>What the hub has for a URL.</summary>
 public abstract record LiveFetch
@@ -187,7 +188,7 @@ public sealed class LiveStreamHub : IAsyncDisposable
                 upstream.Referrer, timeout.Token, request =>
                 {
                     if (range is not null) request.Headers.TryAddWithoutValidation("Range", range);
-                });
+                }, atHome: upstream.AtHome);
         }
         catch (Exception ex) when (ex is HttpRequestException or LiveTvException or OperationCanceledException)
         {

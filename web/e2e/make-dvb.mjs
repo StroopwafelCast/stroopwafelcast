@@ -1,10 +1,11 @@
 // Writes a simulated TV tuner for the walkthrough: three multiplexes (MPEG-TS files, 60 s, looped by the simulator)
 // and the setup file for StroopwafelCast:LiveTv:Tuners:Simulate. Like the Dutch antenna: HEVC channels with numbers, plus an
-// encrypted channel and a radio station the scan must skip.
+// encrypted channel and a radio station the scan must skip. Een has teletext subtitles, Twee only an ordinary page 888.
 //   node e2e/make-dvb.mjs <ffmpeg> <out dir>
 import { execFileSync } from "node:child_process"
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { teletext } from "./teletext.mjs"
 
 const [ffmpeg, out] = process.argv.slice(2)
 
@@ -30,9 +31,19 @@ function mux(file, tsid, services) {
       "-f", "lavfi", "-i", `sine=f=${400 + s.sid}:r=48000:d=60`
     )
     maps.push("-map", `${input}:v`, "-map", `${input + 1}:a`, `-c:v:${video}`, s.codec ?? "libx265")
-    programs.push("-program", `program_num=${s.sid}:title=S${s.sid}:st=${stream}:st=${stream + 1}`)
+    let streams = `st=${stream}:st=${stream + 1}`
     input += 2
     stream += 2
+    if (s.teletext) {
+      const text = join(out, `teletext${s.sid}.ts`)
+      writeFileSync(text, s.teletext)
+      args.push("-fix_teletext_pts", "0", "-i", text) // it has no clock of its own to fix them by
+      maps.push("-map", `${input}:s`, "-c:s", "copy")
+      streams += `:st=${stream}`
+      input += 1
+      stream += 1
+    }
+    programs.push("-program", `program_num=${s.sid}:title=S${s.sid}:${streams}`)
     video += 1
   }
   args.push(...maps,
@@ -44,9 +55,16 @@ function mux(file, tsid, services) {
   execFileSync(ffmpeg, args, { stdio: "inherit" })
 }
 
+// A subtitle in every 5 seconds, from the 1st to the 4th, with the second in it (testsrc2 shows it in the picture too).
+const cues = Array.from({ length: 12 }, (_, i) => ({
+  from: i * 5 + 1,
+  until: i * 5 + 4,
+  lines: [["yellow", `Dit is seconde ${i * 5 + 1}.`], ["white", "Tot de vierde."]],
+}))
+
 mux("mux578.ts", 7, [
-  { sid: 101 },
-  { sid: 102 },
+  { sid: 101, teletext: teletext(60, cues) },
+  { sid: 102, teletext: teletext(60, [], { ordinary: true }) },
   { sid: 105, codec: "libx264", size: [64, 36] },
   { sid: 106, radio: true },
 ])

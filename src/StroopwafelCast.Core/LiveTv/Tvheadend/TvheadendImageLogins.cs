@@ -8,7 +8,7 @@ namespace StroopwafelCast.Core.LiveTv.Tvheadend;
 
 /// <summary>
 /// The login of the tvheadend server a logo is on (its <c>imagecache/</c> asks for one): only a URL under a tvheadend
-/// source's own address gets it. The sources are read again at most once a minute.
+/// source's own address gets it. The sources are read again at most once a minute. And which images may be at home.
 /// </summary>
 public sealed class TvheadendImageLogins(IDbContextFactory<StroopwafelCastDbContext> dbFactory, ISecretProtector secrets, TimeProvider time)
     : IRemoteImageLogins
@@ -24,6 +24,17 @@ public sealed class TvheadendImageLogins(IDbContextFactory<StroopwafelCastDbCont
             if (server.Login is not null && Under(url, server.Server)) return server.Login;
         }
         return null;
+    }
+
+    public async Task<bool> IsFromHomeAsync(string url, CancellationToken ct)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var sources = await db.M3uSources.Where(s => s.AtHome == true).Select(s => (Guid?)s.Id).ToListAsync(ct);
+        var guides = await db.EpgSources.Where(g => g.M3uSourceId == null ? g.AtHome == true : sources.Contains(g.M3uSourceId)).Select(g => g.Id).ToListAsync(ct);
+        return sources.Count > 0 && (await db.TvChannels.AnyAsync(c => c.LogoUrl == url && sources.Contains(c.M3uSourceId), ct)
+                                     || await db.RadioStations.AnyAsync(s => s.LogoUrl == url && sources.Contains(s.M3uSourceId), ct))
+               || guides.Count > 0 && (await db.EpgChannels.AnyAsync(c => c.IconUrl == url && guides.Contains(c.EpgSourceId), ct)
+                                       || await db.Programmes.AnyAsync(p => p.IconUrl == url && guides.Contains(p.EpgSourceId), ct));
     }
 
     /// <summary>The same scheme, host and port, and a path inside the server's.</summary>

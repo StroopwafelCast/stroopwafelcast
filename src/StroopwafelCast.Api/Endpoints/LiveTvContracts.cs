@@ -82,7 +82,11 @@ public sealed record ProgrammeDetail(
 /// or scanning; 502 no signal or the stream unreachable; 409 encrypted, moved or unreadable), whose title is the
 /// message to show.
 /// </summary>
-public sealed record LivePlayInfo(LiveChannel Channel, string? Url, bool Converted);
+/// <param name="Subtitles">
+/// A converted channel: subtitles came by on it. Its stream has a subtitle track whenever it has teletext, which is
+/// often without subtitles; ask <c>/signal</c> again while it plays.
+/// </param>
+public sealed record LivePlayInfo(LiveChannel Channel, string? Url, bool Converted, bool Subtitles);
 
 // ---- Administration ------------------------------------------------------------------------------------------------
 
@@ -156,8 +160,11 @@ public sealed record TunerDeviceResponse(string Key, string Name, int Tuners, IR
 /// <summary>One tuner of a device: Free, Watching, Guide (collecting the guide), Idle (just watched), Scanning.</summary>
 public sealed record TunerStateResponse(int Index, string State, string? Multiplex, SignalLevel? Signal);
 
-/// <summary>A TV-stick channel's signal while it plays; null when it isn't playing from a tuner.</summary>
-public sealed record LiveSignalResponse(SignalLevel? Signal);
+/// <summary>
+/// What a channel sends while it plays: a TV-stick channel's signal (null when it isn't playing from a tuner), and
+/// whether subtitles came by on a converted channel.
+/// </summary>
+public sealed record LiveSignalResponse(SignalLevel? Signal, bool Subtitles);
 
 public sealed record TunerScanFound(string Name, string Frequency, SignalLevel Signal);
 

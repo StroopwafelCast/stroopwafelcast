@@ -1,3 +1,4 @@
+using StroopwafelCast.Core.Network;
 using System.Collections.Concurrent;
 using System.Net;
 using StroopwafelCast.Core.Configuration;
@@ -23,11 +24,12 @@ public enum PlaylistPlayMode
 /// <summary>
 /// A playlist channel as <see cref="PlaylistHub"/> needs it. <c>Refused</c>: what to say when the stream refuses the
 /// connection (an Xtream account at its connection limit), instead of the bare status. <c>Login</c>: answers the
-/// stream's 401 (a tvheadend server's user); <c>SourceKind</c>: a tvheadend stream's refusals are worded by status.
+/// stream's 401 (a tvheadend server's user); <c>SourceKind</c>: a tvheadend stream's refusals are worded by status;
+/// <c>AtHome</c>: its playlist is at home, so the stream may be (<see cref="SourceHome"/>).
 /// </summary>
 public sealed record PlaylistChannel(
     Guid Id, string Name, Guid SourceId, string SourceName, int? MaxStreams, string StreamUrl, string? UserAgent, string? Referrer, PlaylistPlayMode Mode,
-    string? Refused = null, HttpLogin? Login = null, PlaylistKind SourceKind = PlaylistKind.M3u);
+    string? Refused = null, HttpLogin? Login = null, PlaylistKind SourceKind = PlaylistKind.M3u, bool AtHome = false);
 
 /// <summary>A converted playlist channel now, for the admin.</summary>
 public sealed record PlaylistStreamStatus(Guid ChannelId, string ChannelName, ConversionStatus Status, bool Recording);
@@ -54,17 +56,20 @@ public sealed class PlaylistHub(
     StroopwafelCastPaths paths,
     IOptions<StroopwafelCastOptions> options,
     TimeProvider time,
-    ILoggerFactory loggers) : IAsyncDisposable
+    ILoggerFactory loggers,
+    OutgoingProxy outgoing) : IAsyncDisposable
 {
     public static TimeSpan FirstSegmentTimeout { get; set; } = TimeSpan.FromSeconds(20);
 
     private readonly HlsStreams<PlaylistConversion> _streams = new(Path.Combine(paths.CacheDir, "live"), time, loggers.CreateLogger<PlaylistHub>());
+    private readonly ConcurrentDictionary<Guid, bool> _subtitled = new();
     private readonly ConcurrentDictionary<Guid, SemaphoreSlim> _sourceGates = new();
 
     private ConversionHost Host { get; } = new(locator, hardware, slots, time, loggers.CreateLogger<PlaylistHub>());
     private ConversionSettings Settings => new(options.Value.LiveTv.PauseMinutes, options.Value.LiveTv.MaxrateKbps, FirstSegmentTimeout);
     private HttpClient Client => http.CreateClient(LiveTvHttp.StreamClientName);
     private DateTime Now => time.GetUtcNow().UtcDateTime;
+    private OutgoingProxy Outgoing => outgoing;
 
     public string Root => _streams.Root;
 
@@ -168,7 +173,7 @@ public sealed class PlaylistHub(
     {
         if (channel.Mode == PlaylistPlayMode.Proxy)
         {
-            hub.Open(new LiveUpstream(channel.Id, channel.Name, channel.UserAgent, channel.Referrer, channel.SourceId), viewer);
+            hub.Open(new LiveUpstream(channel.Id, channel.Name, channel.UserAgent, channel.Referrer, channel.SourceId, channel.AtHome), viewer);
             return null;
         }
         return _streams.Join(channel.Id, () => new PlaylistConversion(this, channel), viewer);
@@ -215,6 +220,16 @@ public sealed class PlaylistHub(
 
     /// <summary>A file of a converted channel (only the playlist and its segments), counting the viewer.</summary>
     public string? FileFor(Guid channelId, string name, string viewer) => _streams.FileFor(channelId, name, viewer);
+
+    /// <summary>Subtitles came by on this channel, now or earlier since the server started (so the player offers them at once).</summary>
+    public bool HasSubtitles(Guid channelId)
+    {
+        if (_streams.Get(channelId) is { HasSubtitles: true }) _subtitled[channelId] = true;
+        return _subtitled.ContainsKey(channelId);
+    }
+
+    /// <summary>A playlist or WebVTT file of a converted channel's subtitle track, counting the viewer.</summary>
+    public Task<string?> TextFor(Guid channelId, string name, string viewer, CancellationToken ct) => _streams.TextFor(channelId, name, viewer, ct);
 
     /// <summary>The viewer left (changed channel, closed the player): its connection is free at once.</summary>
     public void Leave(Guid channelId, string viewer)
@@ -318,7 +333,8 @@ public sealed class PlaylistHub(
             Uri finalUri;
             try
             {
-                (response, finalUri) = await LiveTvHttp.GetAsync(owner.Client, url, channel.UserAgent, channel.Referrer, timeout.Token, login: channel.Login);
+                (response, finalUri) = await LiveTvHttp.GetAsync(owner.Client, url, channel.UserAgent, channel.Referrer, timeout.Token, login: channel.Login,
+                    atHome: channel.AtHome);
             }
             catch (Exception ex) when (ex is HttpRequestException or LiveTvException || (ex is OperationCanceledException && !ct.IsCancellationRequested))
             {
@@ -375,9 +391,10 @@ public sealed class PlaylistHub(
             {
                 "-allowed_extensions", "ALL", "-allowed_segment_extensions", "ALL", "-extension_picky", "0",
                 "-seg_max_retry", "3", "-m3u8_hold_counters", "15",
-                "-user_agent", string.IsNullOrWhiteSpace(channel.UserAgent) ? LiveTvHttp.DefaultUserAgent : channel.UserAgent,
+                "-user_agent", AppUserAgent.Or(channel.UserAgent),
             };
             if (!string.IsNullOrWhiteSpace(channel.Referrer)) args.AddRange(["-referer", channel.Referrer]);
+            args.AddRange(owner.Outgoing.Arguments(url, channel.AtHome));
             args.AddRange(["-i", url.AbsoluteUri]);
             return args;
         }

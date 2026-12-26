@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
+using StroopwafelCast.Core.Configuration;
+using StroopwafelCast.Core.Network;
 
 namespace StroopwafelCast.Core.LiveTv;
 
@@ -27,17 +29,17 @@ public static partial class LiveTvHttp
 
     public const string ClientName = "livetv";
     public const string StreamClientName = "livetv-stream";
-    public const string DefaultUserAgent = "StroopwafelCast/0.1";
     public const int MaxRedirects = 5;
 
     /// <summary>
     /// Sends a GET, following up to 5 redirects; returns the last response (headers only) and its URL. With a
     /// <paramref name="login"/>, a 401 from the first URL's host is answered once (<see cref="HttpChallenge"/>); another
-    /// host never gets it.
+    /// host never gets it. <paramref name="atHome"/>: the source is at home, so it may lead to the home network
+    /// (<see cref="SourceHome"/>).
     /// </summary>
     public static async Task<(HttpResponseMessage Response, Uri FinalUri)> GetAsync(
         HttpClient client, Uri url, string? userAgent, string? referrer, CancellationToken ct, Action<HttpRequestMessage>? configure = null,
-        HttpLogin? login = null)
+        HttpLogin? login = null, bool atHome = false)
     {
         var origin = url.GetLeftPart(UriPartial.Authority);
         string? authorization = null;
@@ -45,10 +47,11 @@ public static partial class LiveTvHttp
         for (var hop = 0; ; hop++)
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
-            request.Headers.TryAddWithoutValidation("User-Agent", string.IsNullOrWhiteSpace(userAgent) ? DefaultUserAgent : userAgent);
+            request.Headers.TryAddWithoutValidation("User-Agent", AppUserAgent.Or(userAgent));
             if (!string.IsNullOrWhiteSpace(referrer)) request.Headers.TryAddWithoutValidation("Referer", referrer);
             if (authorization is not null) HttpChallenge.Apply(request, authorization);
             configure?.Invoke(request);
+            request.MayGoHome(atHome);
             var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
             if (response.StatusCode == HttpStatusCode.Unauthorized && login is not null && !answered
                 && url.GetLeftPart(UriPartial.Authority) == origin && HttpChallenge.Answer(response, login, url) is { } answer)
@@ -137,6 +140,8 @@ public static partial class LiveTvHttp
     public static string Describe(Exception ex) => ex switch
     {
         LiveTvException or XmltvException => ex.Message,
+        HttpRequestException { InnerException: HomeNetworkException home } =>
+            $"{home.Message}, which a source on the internet may not use. Did the source move there? Save it again.",
         HttpRequestException { StatusCode: { } status } => $"The server answered {(int)status}.",
         HttpRequestException h => $"Couldn't connect: {h.Message}",
         TaskCanceledException or TimeoutException => "It took too long to answer.",

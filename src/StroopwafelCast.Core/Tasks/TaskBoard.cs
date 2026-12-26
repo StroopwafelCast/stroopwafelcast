@@ -39,11 +39,18 @@ public sealed class TaskBoard
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    /// <summary>
+    /// How often a run that went as the one before is saved. Recording planning runs every 15 minutes, mostly with nothing
+    /// to do: a write each time would keep the disks of an idle server awake.
+    /// </summary>
+    public static readonly TimeSpan SaveSameEvery = TimeSpan.FromHours(6);
+
     private readonly string _file;
     private readonly TimeProvider _time;
     private readonly ILogger<TaskBoard> _logger;
     private readonly ConcurrentDictionary<string, TaskProgress> _running = new(StringComparer.Ordinal);
     private readonly Dictionary<string, TaskLastRun> _last;
+    private Dictionary<string, TaskLastRun> _saved; // as they are in the file
     private readonly Lock _gate = new();
 
     public TaskBoard(StroopwafelCastPaths paths, TimeProvider time, ILogger<TaskBoard> logger)
@@ -52,6 +59,7 @@ public sealed class TaskBoard
         _time = time;
         _logger = logger;
         _last = Load();
+        _saved = new(_last);
     }
 
     /// <summary>Starts a run; dispose it when done (a run that wasn't finished, stopped by shutting down, records nothing).</summary>
@@ -98,11 +106,14 @@ public sealed class TaskBoard
         lock (_gate)
         {
             _last[key] = run;
+            if (_saved.TryGetValue(key, out var saved) && saved.Result == run.Result && saved.Summary == run.Summary
+                && run.FinishedAt - saved.FinishedAt < SaveSameEvery) return;
             try
             {
                 var temp = _file + ".tmp";
                 File.WriteAllText(temp, JsonSerializer.Serialize(_last, Json));
                 SharedFile.Replace(temp, _file);
+                _saved = new(_last);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

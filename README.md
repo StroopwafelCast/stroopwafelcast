@@ -14,16 +14,17 @@ service on Windows, and plays in the browser: on a computer, a phone or a TV.
   Subtitles, chapters, seek previews and Skip intro come from your own files.
 - **Disc images:** plays Blu-ray and DVD `.iso` files, with the menus of DVDs.
 - **Live TV:** bring your own channels if you want them: M3U playlists with XMLTV guides, Xtream Codes accounts, a
-  tvheadend server, or a DVB-T/T2/C tuner stick.
+  tvheadend server, or a DVB-T/T2/C tuner stick. With the subtitles that channels send as teletext.
 - **Recording:** a programme or a whole series, straight from the TV guide.
 - **Radio:** internet stations, and FM and DAB+ with an RTL-SDR stick, in the server or on
-  another device in your network.
+  another device in your network. SpyServer and SoapySDR servers work too.
 - **Music:** artists, albums and songs from your files' tags, artist pictures and bios, synced lyrics, playlists, even
   loudness between songs, play history to ListenBrainz, and the OpenSubsonic API for phone music apps (Amperfy,
   Symfonium, …).
 - **On your phone:** an [iPhone app](https://apps.apple.com/app/stroopwafelcast/id6849316679) in the App Store, and an
-  [Android app](https://github.com/StroopwafelCast/stroopwafelcast-app/releases/latest) to install as an APK. Download
-  movies and episodes to watch offline; where you got to and what you marked played is synced when the server's back.
+  [Android app](https://github.com/StroopwafelCast/stroopwafelcast-app/releases/latest) to install as an APK. Watch live
+  TV, and download movies and episodes to watch offline; where you got to and what you marked played is synced when the
+  server's back.
 - **On the TV:** an [Xbox app](https://apps.microsoft.com/detail/9PP75K0WPTL7) in the Microsoft Store, and a TV layout for a controller or remote on any TV's browser.
 - **Several people,** each with their own watch history, favourites and playlists, an age limit, and access to the
   libraries, live TV and radio you choose. Two-factor authentication for whoever wants it, or for everyone, and a list

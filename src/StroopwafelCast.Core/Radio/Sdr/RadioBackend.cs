@@ -58,6 +58,15 @@ public interface IIqSource : IDisposable
 
     IDisposable Subscribe(Action<byte[]> onSamples, string name);
 
+    /// <summary>How far from the centre FM stations are usable.</summary>
+    double FmReach => RadioPool.FmReach;
+
+    /// <summary>Whether its band is wide enough for a DAB+ ensemble.</summary>
+    bool CanDab => true;
+
+    /// <summary>What the samples were made stronger by since the last <see cref="Tune"/> (dB), to compare windows.</summary>
+    double LevelDb => 0;
+
     /// <summary>Cancelled when the stick stops delivering (unplugged).</summary>
     CancellationToken Lost { get; }
 }

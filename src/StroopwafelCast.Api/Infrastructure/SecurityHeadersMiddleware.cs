@@ -1,7 +1,8 @@
 namespace StroopwafelCast.Api.Infrastructure;
 
 /// <summary>
-/// Headers on every response (docs/sign-in-security.md): no MIME sniffing, no framing by other sites (a framed
+/// Headers on every response (docs/sign-in-security.md): no MIME sniffing, no scripts but the web app's own files (a
+/// title or name from outside that got into a page as HTML runs nothing), no framing by other sites (a framed
 /// approve-this-code page could be clicked through), no addresses (which may carry tokens) sent to other sites, and
 /// not indexed by search engines (with <c>robots.txt</c>). A header a response already set (the live proxy's own CSP)
 /// is kept.
@@ -12,7 +13,7 @@ public sealed class SecurityHeadersMiddleware(RequestDelegate next)
     [
         ("X-Content-Type-Options", "nosniff"),
         ("X-Frame-Options", "SAMEORIGIN"),
-        ("Content-Security-Policy", "frame-ancestors 'self'"),
+        ("Content-Security-Policy", "script-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"),
         ("Referrer-Policy", "same-origin"),
         ("X-Robots-Tag", "noindex, nofollow"),
     ];

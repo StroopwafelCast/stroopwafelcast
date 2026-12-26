@@ -26,8 +26,11 @@ public abstract record ConversionInput
     public sealed record Opened(IReadOnlyList<string> InputArgs, IReadOnlyList<string> ProbeArgs, string? AudioMap = null) : ConversionInput;
 }
 
-/// <summary>The streams a conversion keeps, and ffmpeg's <c>-map</c> for each.</summary>
-public sealed record ConversionChoice(ProbeStream Video, ProbeStream Audio, string VideoMap, string AudioMap);
+/// <summary>The streams a conversion keeps, and ffmpeg's <c>-map</c> for each. <paramref name="Teletext"/>: read for subtitles.</summary>
+public sealed record ConversionChoice(ProbeStream Video, ProbeStream Audio, string VideoMap, string AudioMap, TeletextChoice? Teletext = null);
+
+/// <summary>The input's teletext: ffmpeg's <c>-map</c>, and its language (ISO 639-2).</summary>
+public sealed record TeletextChoice(string Map, string? Language);
 
 /// <summary>Where conversions live and what they share.</summary>
 public sealed record ConversionHost(
@@ -73,6 +76,9 @@ public abstract class LiveConversion : IHlsStream
     private HlsFfmpeg? _ffmpeg;
     private TranscodeCapability? _hardware;
     private bool _copy;
+    private TeletextChoice? _teletext;
+    private bool _teletextTimes; // its own times are usable
+    private LiveSubtitles? _subtitles;
     private TranscodeOutput? _output;
     private Task? _stopping;
     private DateTime _startedAt;
@@ -123,6 +129,35 @@ public abstract class LiveConversion : IHlsStream
 
     /// <summary>The input comes through the app (raw MPEG-TS, a tuner's packets), so <see cref="TapInput"/> sees it all; not when ffmpeg reads a URL.</summary>
     public bool InputPiped => _input is ConversionInput.Piped;
+
+    /// <summary>The channel has teletext, so players get a subtitle track (<see cref="LiveSubtitles"/>); it may stay empty.</summary>
+    public bool HasTeletext => _subtitles is not null;
+
+    /// <summary>The channel's teletext has subtitles: known once the first subtitle page came.</summary>
+    public bool HasSubtitles => _subtitles is { Seen: true };
+
+    public async Task<string?> TextAsync(string name, CancellationToken ct)
+    {
+        if (_subtitles is not { } subtitles || _output is not { } output) return null;
+        return name switch
+        {
+            LiveSubtitles.MasterName => subtitles.Master(output),
+            LiveSubtitles.PlaylistName => ReadPlaylist() is { } playlist ? LiveSubtitles.Playlist(playlist) : null,
+            _ => await subtitles.SegmentAsync(Folder, name, ct),
+        };
+    }
+
+    private string? ReadPlaylist()
+    {
+        try
+        {
+            return SharedFile.ReadAllText(Path.Combine(Folder, HlsFfmpeg.PlaylistName));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
 
     private Action<byte[]>[] _taps = [];
 
@@ -179,7 +214,9 @@ public abstract class LiveConversion : IHlsStream
         var video = probe.Video ?? throw new ChannelUnavailableException("The stream has no picture this player can use.");
         var audio = probe.Streams.FirstOrDefault(s => s.Type == "audio" && s.Channels > 0) ?? probe.Streams.FirstOrDefault(s => s.Type == "audio")
                     ?? throw new ChannelUnavailableException("The stream has no sound.");
-        return new ConversionChoice(video, audio, $"0:{video.Index}", $"0:{audio.Index}");
+        var teletext = probe.Streams.FirstOrDefault(s => s.Codec == "dvb_teletext");
+        return new ConversionChoice(video, audio, $"0:{video.Index}", $"0:{audio.Index}",
+            teletext is null ? null : new TeletextChoice($"0:{teletext.Index}", teletext.Language?.Split(',')[0]));
     }
 
     // ---- Input --------------------------------------------------------------------------------------------------------
@@ -304,6 +341,12 @@ public abstract class LiveConversion : IHlsStream
         }
         else _choice = Choose(probe);
 
+        if (_input is ConversionInput.Piped && _choice.Teletext is { } teletext)
+        {
+            _teletext = teletext;
+            _teletextTimes = LiveSubtitles.HasGoodTimes(sample);
+            _subtitles = new LiveSubtitles(teletext.Language, maxCues: Math.Max(500, _settings.PauseMinutes * 60));
+        }
         _copy = LiveTranscode.CanCopy(_choice.Video);
         if (!_copy)
         {
@@ -391,9 +434,10 @@ public abstract class LiveConversion : IHlsStream
         var input = _input switch
         {
             ConversionInput.Opened opened => opened.InputArgs,
+            _ when _teletext is not null && _teletextTimes => ["-fix_teletext_pts", "0", .. LiveTranscode.PipedInput],
             _ => LiveTranscode.PipedInput,
         };
-        var args = LiveTranscode.Arguments(new LiveTranscodeInput(input, _choice!.VideoMap, _choice.AudioMap, _copy), _choice.Video, _choice.Audio,
+        var args = LiveTranscode.Arguments(new LiveTranscodeInput(input, _choice!.VideoMap, _choice.AudioMap, _copy, _teletext?.Map), _choice.Video, _choice.Audio,
             _hardware ?? new TranscodeCapability(TranscodeEncoder.Cpu, null, 1), _settings.MaxrateKbps, Folder, Prefix, window, append, out var output);
         _output = output;
         ChannelReader<byte[]>? reader = null;
@@ -408,7 +452,8 @@ public abstract class LiveConversion : IHlsStream
             }
             reader = _queue.Reader;
         }
-        var process = HlsFfmpeg.Start(ffmpeg, args, reader, prefill);
+        var teletext = _teletext is null ? null : _subtitles?.StartRun(append && ReadPlaylist() is { } playlist ? LiveSubtitles.NextSegment(playlist) : 0);
+        var process = HlsFfmpeg.Start(ffmpeg, args, reader, prefill, teletext);
         _ffmpeg = process;
         if (append) return;
         await process.WaitForFirstSegmentAsync(Folder, _settings.FirstSegmentTimeout, "The channel took too long to start.", ct);
@@ -455,6 +500,8 @@ public abstract class LiveConversion : IHlsStream
                     _failures.RemoveAll(f => now - f > TimeSpan.FromMinutes(1));
                     _failures.Add(now);
                     Logger.LogWarning("Live TV: the conversion of {Channel} stopped: {Error}", Name, ErrorTail is { Length: > 0 } tail ? tail : "no message");
+                    // The channel stopped sending teletext: go on without it.
+                    if (_teletext is not null && ErrorTail.Contains("matches no streams", StringComparison.Ordinal)) _teletext = null;
                     if (_failures.Count >= 3)
                     {
                         await StopAsync("the conversion kept failing");

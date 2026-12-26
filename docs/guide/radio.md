@@ -12,6 +12,8 @@ Go to Administration → **Radio** → **Add** and choose a source:
   stations that you can receive, and you choose which ones to add. For the stick itself, see
   [TV and radio sticks](tv-and-radio-sticks.md).
 - **RTL-TCP server:** an RTL-SDR stick on another device in your network.
+- **SpyServer** or **SoapySDR server:** another radio in your network, such as an Airspy or a HackRF. See
+  [Other radios](tv-and-radio-sticks.md#other-radios-airspy-hackrf-and-more).
 
 If a station is on FM and DAB+, it appears as one station. It plays DAB+ if the reception is good, and FM if not. With
 **Prefer FM**, it always plays FM.

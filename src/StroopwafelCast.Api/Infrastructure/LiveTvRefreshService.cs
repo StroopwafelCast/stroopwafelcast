@@ -38,7 +38,30 @@ public sealed class LiveTvRefreshService(
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
         playlists.ClearCache();
-        return Task.WhenAll(queue.RunAsync(RunAsync, stoppingToken), PeriodicAsync(stoppingToken), SweepAsync(stoppingToken));
+        return Task.WhenAll(queue.RunAsync(RunAsync, stoppingToken), PeriodicAsync(stoppingToken), SweepAsync(stoppingToken), LearnHomeAsync(stoppingToken));
+    }
+
+    /// <summary>At once: until it's known, a source from an earlier version at home doesn't play.</summary>
+    private async Task LearnHomeAsync(CancellationToken ct)
+    {
+        try
+        {
+            while (true)
+            {
+                try
+                {
+                    if (await refresher.LearnHomeAsync(ct)) return;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogWarning(ex, "Could not see which Live TV sources are at home");
+                }
+                await Task.Delay(TimeSpan.FromMinutes(1), ct);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     private async Task SweepAsync(CancellationToken ct)

@@ -9,7 +9,7 @@ import {
   VolumeMuteIcon,
 } from "@/lib/icons"
 import { cn } from "@/lib/utils"
-import { activeCues, cueParts, type Cue } from "./subtitles"
+import { activeCues, cueParts, type Cue, type CueColour } from "./subtitles"
 
 /** Pieces shared by the film player and the live player: screens, failure details, controls, volume, subtitles. */
 
@@ -275,6 +275,15 @@ export function ignoresKey(e: KeyboardEvent) {
 }
 
 /** Shows the cues active at the video's time, above the controls when they're showing. */
+const CUE_COLOURS: Record<CueColour, string> = {
+  yellow: "text-yellow-300",
+  lime: "text-green-400",
+  cyan: "text-cyan-300",
+  red: "text-red-400",
+  magenta: "text-fuchsia-400",
+  blue: "text-blue-400",
+}
+
 export function SubtitleOverlay({
   cues,
   videoRef,
@@ -330,7 +339,8 @@ export function SubtitleOverlay({
               className={cn(
                 part.i && "italic",
                 part.b && "font-bold",
-                part.u && "underline"
+                part.u && "underline",
+                part.colour && CUE_COLOURS[part.colour]
               )}
             >
               {part.text}

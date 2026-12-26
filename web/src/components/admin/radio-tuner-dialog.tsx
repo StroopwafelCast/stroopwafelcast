@@ -2,6 +2,7 @@ import { useState } from "react"
 import { useMutation } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { ApiError, fetchClient, unwrap, type RadioTuner } from "@/api/client"
+import { type RadioProgram } from "@/components/admin/radio-servers"
 import { RadioTunerWizard } from "@/components/admin/radio-tuner-wizard"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -48,8 +49,8 @@ export function RadioTunerDialog({
   open: boolean
   tuner?: RadioTuner
   step?: "antenna" | "scan"
-  /** Adds an RTL-TCP server, not a stick in this server. */
-  server?: boolean
+  /** Adds a radio that this program shares, not a stick in this server. */
+  server?: RadioProgram
   /** The tuner scans again: show it. */
   onScan: (tuner: RadioTuner) => void
   onClose: () => void
@@ -135,12 +136,12 @@ function EditForm({
   const [address, setAddress] = useState(tuner.address ?? "")
   const save = useMutation({
     mutationFn: async () => {
-      // Another address: rtl_tcp must answer there first.
+      // Another address: its program must answer there first.
       const moved =
         tuner.address && address.trim() !== tuner.address
           ? await unwrap(
               fetchClient.POST("/api/radio/tuners/network", {
-                body: { address },
+                body: { address, program: tuner.program },
               })
             )
           : null
@@ -223,7 +224,10 @@ function EditForm({
             <TooltipContent className="block">
               Stays on the last channel, so radio starts sooner. Other programs
               can't use the stick
-              {tuner.address && ", and it always takes about 33 Mbit/s"}.
+              {tuner.program === "RtlTcp"
+                ? ", and it always takes about 33 Mbit/s"
+                : tuner.program && ", and it always uses the network"}
+              .
             </TooltipContent>
           </Tooltip>
         </Field>

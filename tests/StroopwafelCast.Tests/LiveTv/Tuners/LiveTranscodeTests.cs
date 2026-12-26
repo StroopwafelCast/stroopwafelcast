@@ -45,6 +45,24 @@ public sealed class LiveTranscodeTests
         Assert.Equal((1920, 1080, "HEVC 1920×1080 → H.264 1920×1080"), (output.Width, output.Height, output.Summary));
     }
 
+    [Theory]
+    [InlineData("hevc")]
+    [InlineData("h264")] // copied
+    public void Teletext_goes_to_stdout_beside_the_segments(string codec)
+    {
+        var video = Video(codec, 1280, 720);
+        var source = new LiveTranscodeInput(LiveTranscode.PipedInput, LiveTranscode.Pid(0x100), LiveTranscode.Pid(0x101), LiveTranscode.CanCopy(video), LiveTranscode.Pid(0x102));
+        var args = LiveTranscode.Arguments(source, video, Stereo, new TranscodeCapability(TranscodeEncoder.Cpu, null, 1), 8000, "/cache/x", "abcd1234", 900, false, out _);
+        var stdout = args.IndexOf("pipe:1");
+        Assert.Equal(["-map", "0:i:258", "-c:s", "copy"], args.GetRange(args.IndexOf("-map"), 4));
+        Assert.InRange(stdout, args.IndexOf("-i"), args.IndexOf("0:i:256")); // an output of its own, before the segments'
+        Assert.Contains("-sn", args.Skip(stdout)); // never in the segments
+        Assert.Equal(2, args.Count(a => a == "-output_ts_offset")); // both, so they stay on one clock
+        Assert.Equal("/cache/x/index.m3u8", args[^1]);
+        Assert.DoesNotContain("pipe:1", Plan(video).Args);
+        Assert.DoesNotContain("-output_ts_offset", Plan(video).Args);
+    }
+
     [Fact]
     public void Interlaced_video_is_deinterlaced_at_field_rate_and_anamorphic_sd_gets_square_pixels()
     {

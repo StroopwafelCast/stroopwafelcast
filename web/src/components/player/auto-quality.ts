@@ -289,6 +289,8 @@ const MIN_SAMPLE_BYTES = 512 * 1024
  * Only the weight: the speed is the measured one (a floor on the time would cap a 512 kB measurement at 84 Mbps).
  */
 const MIN_WEIGHT = 0.05
+/** This many measurements in a row at a speed show that it isn't a burst: two to a part, so about three parts. */
+const STEADY = 6
 
 /**
  * Download speed in bits per second: two exponentially weighted averages over download time (hls.js: 3 s and 9 s
@@ -300,6 +302,7 @@ export class Bandwidth {
   private bytes = 0
   private seconds = 0
   private count = 0
+  private last: number[] = []
 
   /**
    * `bytes` arrived in `seconds` of downloading (from the first byte, so ffmpeg's start isn't counted). Chunks are
@@ -317,6 +320,7 @@ export class Bandwidth {
     const weight = Math.max(this.seconds, MIN_WEIGHT)
     this.fast.add(weight, bps)
     this.slow.add(weight, bps)
+    this.last = [...this.last.slice(1 - STEADY), bps]
     this.bytes = this.seconds = 0
     this.count++
   }
@@ -330,6 +334,18 @@ export class Bandwidth {
     const f = this.fast.value
     const s = this.slow.value
     return f === null || s === null ? null : Math.min(f, s)
+  }
+
+  /**
+   * What the connection can be trusted with before a climb: the estimate, or the slowest of the last measurements when
+   * they're all faster. After a slow minute the averages take over a minute more to follow a connection that's fast
+   * again at an ordinary speed (40 to 100 Mbps), because a full buffer asks for only two measurements each 4 s.
+   */
+  get steady(): number | null {
+    const estimate = this.estimate
+    return estimate === null || this.last.length < STEADY
+      ? estimate
+      : Math.max(estimate, Math.min(...this.last))
   }
 }
 

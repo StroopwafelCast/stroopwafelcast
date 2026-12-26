@@ -71,6 +71,52 @@ public static class TsPacket
     public static bool Discontinuity(ReadOnlySpan<byte> p) => HasAdaptation(p) && p[4] > 0 && (p[5] & 0x80) != 0;
 }
 
+/// <summary>Reading the header of a PES packet (a picture, sound, teletext) at the start of a TS packet's payload.</summary>
+public static class PesHeader
+{
+    /// <summary>The presentation time (90 kHz, 33 bits), when this is the start of a PES packet that has one.</summary>
+    public static bool TryPts(ReadOnlySpan<byte> p, out long pts)
+    {
+        pts = 0;
+        if (p.Length < 14 || p[0] != 0 || p[1] != 0 || p[2] != 1 || (p[7] & 0x80) == 0) return false;
+        pts = ((long)(p[9] & 0x0E) << 29) | ((long)p[10] << 22) | ((long)(p[11] & 0xFE) << 14) | ((long)p[12] << 7) | ((long)p[13] >> 1);
+        return true;
+    }
+}
+
+/// <summary>
+/// Puts the PES packets of a stream's private data (teletext) together again from its TS packets. For a transport
+/// stream with one such stream; packets of others are skipped.
+/// </summary>
+public sealed class PesAssembler
+{
+    private const byte PrivateStream1 = 0xBD;
+    private readonly byte[] _buffer = new byte[6 + ushort.MaxValue];
+    private int _pid = -1, _length, _expected;
+
+    /// <summary>Calls <paramref name="complete"/> with the payload and the time of each whole PES packet that has a time.</summary>
+    public void Push(ReadOnlySpan<byte> packet, PesHandler complete)
+    {
+        var payload = TsPacket.Payload(packet);
+        if (TsPacket.PayloadUnitStart(packet) && payload.Length >= 9 && payload[0] == 0 && payload[1] == 0 && payload[2] == 1 && payload[3] == PrivateStream1)
+        {
+            _pid = TsPacket.Pid(packet);
+            _length = 0;
+            _expected = 6 + ((payload[4] << 8) | payload[5]);
+        }
+        else if (TsPacket.Pid(packet) != _pid || _expected == 0) return;
+        var take = Math.Min(payload.Length, _expected - _length);
+        payload[..take].CopyTo(_buffer.AsSpan(_length));
+        _length += take;
+        if (_length < _expected) return;
+        var pes = _buffer.AsSpan(0, _expected);
+        _expected = 0;
+        if (PesHeader.TryPts(pes, out var pts) && 9 + pes[8] < pes.Length) complete(pes[(9 + pes[8])..], pts);
+    }
+
+    public delegate void PesHandler(ReadOnlySpan<byte> payload, long pts);
+}
+
 /// <summary>
 /// Cuts a byte stream into whole TS packets, finding the sync byte again after garbage. The demux delivers whole
 /// packets, but reads don't have to end on a packet boundary.

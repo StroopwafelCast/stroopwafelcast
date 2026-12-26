@@ -13082,7 +13082,8 @@
         "required": [
           "channel",
           "url",
-          "converted"
+          "converted",
+          "subtitles"
         ],
         "type": "object",
         "properties": {
@@ -13097,12 +13098,16 @@
           },
           "converted": {
             "type": "boolean"
+          },
+          "subtitles": {
+            "type": "boolean"
           }
         }
       },
       "LiveSignalResponse": {
         "required": [
-          "signal"
+          "signal",
+          "subtitles"
         ],
         "type": "object",
         "properties": {
@@ -13115,6 +13120,9 @@
                 "$ref": "#/components/schemas/SignalLevel"
               }
             ]
+          },
+          "subtitles": {
+            "type": "boolean"
           }
         }
       },
@@ -13636,6 +13644,14 @@
           }
         }
       },
+      "NetworkStickKind": {
+        "enum": [
+          "RtlTcp",
+          "SpyServer",
+          "SoapySdr",
+          null
+        ]
+      },
       "NetworkStickRequest": {
         "required": [
           "address"
@@ -13646,6 +13662,16 @@
             "type": [
               "null",
               "string"
+            ]
+          },
+          "program": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NetworkStickKind"
+              }
             ]
           }
         }
@@ -15551,6 +15577,10 @@
           },
           "usb3": {
             "type": "boolean"
+          },
+          "dab": {
+            "type": "boolean",
+            "default": true
           }
         }
       },
@@ -16089,7 +16119,8 @@
           "fmStations",
           "dabStations",
           "gettingLogos",
-          "alwaysOn"
+          "alwaysOn",
+          "program"
         ],
         "type": "object",
         "properties": {
@@ -16180,6 +16211,16 @@
           },
           "alwaysOn": {
             "type": "boolean"
+          },
+          "program": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NetworkStickKind"
+              }
+            ]
           }
         }
       },

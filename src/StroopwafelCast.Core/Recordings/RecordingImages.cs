@@ -14,21 +14,19 @@ namespace StroopwafelCast.Core.Recordings;
 /// </summary>
 public sealed class RecordingImages(StroopwafelCastPaths paths)
 {
-    private const int MaxWidth = 1280, MaxHeight = 1280, MaxSource = 10_000;
+    private const int MaxWidth = 1280, MaxHeight = 1280;
 
     public sealed record Saved(string RelativePath, string Hash, int Width, int Height);
 
-    /// <summary>The picture scaled to fit 1280×1280 and saved as JPEG; null when Skia can't read it.</summary>
+    /// <summary>The picture scaled to fit 1280×1280 and saved as JPEG; null when Skia can't read it, or it's too large.</summary>
     public Saved? Save(byte[] bytes)
     {
-        using var codec = SKCodec.Create(new MemoryStream(bytes));
-        if (codec is null) return null;
-        if (codec.Info.Width <= 0 || codec.Info.Height <= 0 || codec.Info.Width > MaxSource || codec.Info.Height > MaxSource) return null;
-        using var bitmap = SKBitmap.Decode(codec);
-        if (bitmap is null) return null;
-        var scale = Math.Min(1, Math.Min(MaxWidth / (double)bitmap.Width, MaxHeight / (double)bitmap.Height));
-        var width = Math.Max(1, (int)Math.Round(bitmap.Width * scale));
-        var height = Math.Max(1, (int)Math.Round(bitmap.Height * scale));
+        using var decoded = SafePicture.Decode(bytes, size => size.Width >= MaxWidth || size.Height >= MaxHeight);
+        if (decoded is null) return null;
+        var (bitmap, original) = (decoded.Bitmap, decoded.Original);
+        var scale = Math.Min(1, Math.Min(MaxWidth / (double)original.Width, MaxHeight / (double)original.Height));
+        var width = Math.Max(1, (int)Math.Round(original.Width * scale));
+        var height = Math.Max(1, (int)Math.Round(original.Height * scale));
         using var sized = scale < 1 ? bitmap.Resize(new SKImageInfo(width, height), new SKSamplingOptions(SKCubicResampler.Mitchell)) : null;
         using var image = SKImage.FromBitmap(sized ?? bitmap);
         using var jpeg = image.Encode(SKEncodedImageFormat.Jpeg, 88);

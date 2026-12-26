@@ -1259,7 +1259,13 @@ function PlayerView({
       s.fullSince ||= now
       if (now - s.fullSince < FULL_FOR / scale) return
       if (now - s.switchedAt < upHold(s.drops) / scale) return
-      const higher = higherLevel(levels, current, fits, s.barred)
+      const steady = bandwidth.current.steady
+      const higher = higherLevel(
+        levels,
+        current,
+        steady === null ? null : steady / s.rate,
+        s.barred
+      )
       if (!higher) return
       s.switchedAt = now
       s.fullSince = 0
@@ -1267,7 +1273,7 @@ function PlayerView({
       setLowered(
         higher.quality === "auto"
           ? null
-          : { quality: higher.quality, speed, reason: "connection" }
+          : { quality: higher.quality, speed: steady, reason: "connection" }
       )
     }, 1000)
     return () => clearInterval(timer)

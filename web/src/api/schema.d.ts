@@ -10708,9 +10708,11 @@ export interface components {
             channel: components["schemas"]["LiveChannel"];
             url: null | string;
             converted: boolean;
+            subtitles: boolean;
         };
         LiveSignalResponse: {
             signal: null | components["schemas"]["SignalLevel"];
+            subtitles: boolean;
         };
         /** @enum {unknown} */
         LiveSourceKind: "Playlist" | "Guide" | "Xtream" | "Tvheadend";
@@ -10843,8 +10845,11 @@ export interface components {
             musicApps: boolean;
             listenBrainz: boolean;
         };
+        /** @enum {unknown} */
+        NetworkStickKind: "RtlTcp" | "SpyServer" | "SoapySdr" | null;
         NetworkStickRequest: {
             address: null | string;
+            program?: null | components["schemas"]["NetworkStickKind"];
         };
         NewSignIn: {
             /** Format: uuid */
@@ -11302,6 +11307,8 @@ export interface components {
             name: string;
             added: boolean;
             usb3: boolean;
+            /** @default true */
+            dab: boolean;
         };
         RadioDevicesResponse: {
             devices: components["schemas"]["RadioDeviceResponse"][];
@@ -11448,6 +11455,7 @@ export interface components {
             dabStations: number;
             gettingLogos: boolean;
             alwaysOn: boolean;
+            program: null | components["schemas"]["NetworkStickKind"];
         };
         /** @enum {unknown} */
         ReceptionQuality: "Good" | "Weak";

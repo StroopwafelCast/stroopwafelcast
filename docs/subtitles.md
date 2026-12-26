@@ -1,6 +1,6 @@
 # Subtitles
 
-- **Subtitles are drawn by the player** (`SubtitleOverlay`, WebVTT parsed in `subtitles.ts`; only `<i>`, `<b>`, `<u>` become elements, never innerHTML). Native `<track>` isn't used.
+- **Subtitles are drawn by the player** (`SubtitleOverlay`, WebVTT parsed in `subtitles.ts`; only `<i>`, `<b>`, `<u>` and the colours of teletext (`<c.yellow>`) become elements, never innerHTML). Native `<track>` isn't used.
   - **Embedded text tracks** are extracted on first request, one file at a time, all text tracks in one ffmpeg pass (with the picture tracks, below), into `data/cache/subtitles/{fileId}-{size/mtime stamp}/`. Partial files are served while it runs (`X-Subtitle-Complete: false`; the player refetches every 5 s). Cancelled after 60 s without a request; failures are remembered for 10 minutes. Stale folders are swept after a scan.
   - **Sidecars** are found at playback time (`SidecarMatcher`: the video's folder and `Subs/`; the language and forced/SDH come from the name). SRT is converted in C# on every request (`SubtitleText.Decode`: BOM, strict UTF-8, then a code page by language, else 1252); other formats go through ffmpeg and are cached by the sidecar's size and mtime.
   - **Picture subtitles drawn by the player** (the user's call, 2026-12-15: switching subtitles shouldn't restart the stream; feature `picture-subtitles`, `PlaybackSubtitle.pictures`): PGS and DVD tracks, embedded or `.sup` / VobSub `.idx/.sub` sidecars. **The server decodes, the players paint.**
