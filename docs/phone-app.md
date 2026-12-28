@@ -1,6 +1,6 @@
 # The phone app (M26)
 
-- **What** (the user's choices, 2026-12-10): a native app for Android and iPhone, not a browser around the web app. React Native with Expo (no Mac here: iPhone builds come from CI later), Android first (an emulator here, then the user's phone). Films, series and live TV (2026-12-25); music stays with the music apps ([Subsonic](subsonic.md)). On the iPhone, Apple's own player (AVPlayer) with HLS from the server, later.
+- **What** (the user's choices, 2026-12-10): a native app for Android and iPhone, not a browser around the web app. React Native with Expo (no Mac here: iPhone builds come from CI later), Android first (an emulator here, then the user's phone). Films, series, live TV (2026-12-25), and music and radio (2026-12-28). The music apps still work through [Subsonic](subsonic.md). On the iPhone, Apple's own player (AVPlayer) with HLS from the server, later.
 - **Where:** its own repo, `StroopwafelCast/stroopwafelcast-app`, cloned next to this one (`../stroopwafelcast-app`).
 
 ## Signing in: a token
