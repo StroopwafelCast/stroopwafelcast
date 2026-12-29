@@ -43,11 +43,13 @@ RUN GET_FFMPEG_PLATFORM=deb GET_FFMPEG_ARCH=$TARGETARCH bash /tmp/get-ffmpeg.sh 
 # ---- runtime ----------------------------------------------------------------------------------------------------------
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-resolute
 ARG VERSION=0.1.0
+# The upgrade gets Ubuntu's security fixes that the base image does not have yet.
 # librtlsdr0: RTL-SDR sticks, libfaad2: DAB+ sound (both P/Invoke). tini: PID 1. curl: the healthcheck.
 # jellyfin-ffmpeg's .deb (into /usr/lib/jellyfin-ffmpeg, with the Ubuntu libraries it needs), mounted so the package
 # file itself stays out of the image.
 RUN --mount=type=bind,from=tools,source=/out/ffmpeg-deb,target=/tmp/ffmpeg-deb \
-    apt-get update && apt-get install -y --no-install-recommends \
+    apt-get update && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends \
       librtlsdr0 libfaad2 \
       tini curl tzdata ca-certificates /tmp/ffmpeg-deb/*.deb \
     && rm -rf /var/lib/apt/lists/*
