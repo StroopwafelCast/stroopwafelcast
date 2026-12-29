@@ -21,7 +21,8 @@ service on Windows, and plays in the browser: on a computer, a phone or a TV. Th
   [RTL-SDR](https://www.rtl-sdr.com/about-rtl-sdr/) stick? Then you can tune in to FM and DAB+.
 - **Music:** For the audiophiles. StroopwafelCast extracts metadata, and can fill in with data from the internet.
   Automatic lyrics for most songs.
-- **Import from Jellyfin, Emby or Plex:** An easy way to migrate your progress and favorites.
+- **Import from Jellyfin, Emby or Plex:** An easy way to migrate your progress and favorites, or to run
+  StroopwafelCast alongside them.
 
 ## Start
 
