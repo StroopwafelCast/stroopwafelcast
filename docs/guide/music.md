@@ -30,6 +30,14 @@ choose your music folder (`/media/music`).
   **Save as playlist** in the queue. **Shared** lets everyone else play the playlist too.
 - If a browser cannot play a song (WMA, or ALAC in Chrome), StroopwafelCast converts it when you play it.
 
+**In the phone app,** open your music library in the sidebar. It shows albums, artists and songs. The app needs version
+0.1.5 or later.
+
+- The player bar is at the bottom. Tap it to open Now playing, which has the queue, shuffle and repeat.
+- To add a song to the queue, tap the dots in its row. Then choose **Play next** or **Add to queue**.
+- The music continues when the screen is off. The controls are on the lock screen.
+- The app does not have playlists, lyrics or even loudness yet.
+
 ## Even loudness
 
 StroopwafelCast plays songs from different albums at almost the same loudness. To choose how, use **Even out loudness**
