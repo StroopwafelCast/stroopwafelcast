@@ -36,6 +36,9 @@ You can also change the list that everyone sees:
 - Hearts make favourites. The last row on Home is **Radio**, with your favourites first.
 - [Music apps](music-apps.md) also play your stations.
 
+**In the phone app,** open **Radio** in the sidebar. Tap a station to play it, and tap it again to pause. The radio
+continues when the screen is off. The app needs version 0.1.5 or later.
+
 ## One stick, one band
 
 An RTL-SDR stick receives approximately 2 MHz at a time. This is one DAB+ multiplex, or a group of FM stations that are
